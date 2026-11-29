@@ -313,6 +313,15 @@ covers anything the receiver has not submitted yet.
 A write made directly to the database is outside that guarantee: if it is invalid,
 the receiver eventually rejects it and reloads, but a flush need not wait for that.
 
+Flushes that call at the same time share one read of the change stream. A flush
+that arrives while a read is in flight waits for
+the next one, because that read began before the flush called, so its position
+can be behind the flush's writes. Every flush waiting when a read begins shares
+its position, and each then waits for that position on the barrier separately,
+with its own deadline. The barrier chooses which read serves a flush and the
+driver supplies the read, so the barrier stays independent of the format. An
+idle bosk holds no probe cursor, because each read opens and closes its own.
+
 Flush's reads must come from the primary.
 Every write reaches the primary before it's acknowledged, so the primary is the
 only node guaranteed to reflect them all; a secondary can trail writes the client
