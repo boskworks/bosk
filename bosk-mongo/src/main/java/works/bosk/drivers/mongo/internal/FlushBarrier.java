@@ -45,6 +45,13 @@ class FlushBarrier {
 	private Cohort currentCohort = new Cohort();
 	/** Whether a read is running on behalf of a cohort. */
 	private boolean reading;
+	/**
+	 * The newest position a read has reported, or a position before any real one
+	 * until then. The next read starts from here rather than from the submitted
+	 * position, so a burst of flushes reads each event once instead of once per
+	 * cohort.
+	 */
+	private BsonTimestamp probePosition = BEFORE_EVERYTHING;
 
 	FlushBarrier() {
 		LOGGER.debug("New flush barrier [{}]", identityHashCode(this));
@@ -151,8 +158,9 @@ class FlushBarrier {
 	 */
 	private BsonTimestamp serveCohort(ProbeRead read, Cohort cohort, long deadlineNanos) throws InterruptedException, FlushFailureException {
 		try {
-			BsonTimestamp position = read.read(deadlineNanos);
+			BsonTimestamp position = read.read(probeStartPosition(deadlineNanos), deadlineNanos);
 			synchronized (this) {
+				probePosition = later(probePosition, position);
 				cohort.bound = position;
 				reading = false;
 				notifyAll();
@@ -169,6 +177,18 @@ class FlushBarrier {
 	}
 
 	/**
+	 * Returns the position a new read should start from: the newer of the
+	 * receiver's position and the last position a read reported.
+	 */
+	private synchronized BsonTimestamp probeStartPosition(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
+		return later(awaitSubmitted(deadlineNanos), probePosition);
+	}
+
+	private static BsonTimestamp later(BsonTimestamp first, BsonTimestamp second) {
+		return first.compareTo(second) >= 0 ? first : second;
+	}
+
+	/**
 	 * The result of one read, published to the flushes waiting for it.
 	 */
 	private static final class Cohort {
@@ -177,12 +197,12 @@ class FlushBarrier {
 	}
 
 	/**
-	 * Reads the change stream until it can name a position the barrier can be
-	 * asked to reach.
+	 * Reads the change stream from {@code start} until it can name a position the
+	 * barrier can be asked to reach.
 	 */
 	@FunctionalInterface
 	interface ProbeRead {
-		BsonTimestamp read(long deadlineNanos) throws FlushFailureException, InterruptedException;
+		BsonTimestamp read(BsonTimestamp start, long deadlineNanos) throws FlushFailureException, InterruptedException;
 	}
 
 	private void awaitUntil(long deadline, String description) throws InterruptedException, FlushTimeoutException {
@@ -216,6 +236,12 @@ class FlushBarrier {
 	synchronized int waiterCount() {
 		return waiterCount;
 	}
+
+	/**
+	 * A cluster time before any the server can report, so the first read starts
+	 * from the receiver's position.
+	 */
+	private static final BsonTimestamp BEFORE_EVERYTHING = new BsonTimestamp(0, 0);
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(FlushBarrier.class);
 }

@@ -496,8 +496,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	protected abstract Bson lastStateChangeFilter();
 
 	/**
-	 * Reads the change stream until it can name a position the barrier can be
-	 * asked to reach.
+	 * Reads the change stream from {@code start} until it can name a position
+	 * the barrier can be asked to reach.
 	 * <p>
 	 * The position comes from reading the change stream ahead of
 	 * {@link ChangeReceiver}, which is the only source of the negative evidence
@@ -507,18 +507,25 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * backlog probe bounds it when the stream goes quiet, and the arrival probe
 	 * when new events keep arriving.
 	 * <p>
-	 * The backlog probe starts at the barrier's position, so it covers any
-	 * update submitted before the flush that the {@code ChangeReceiver} has not
-	 * yet submitted downstream. Such an update is already in the oplog, and
+	 * The backlog probe starts at {@code start}, which the barrier chooses: the
+	 * newer of the receiver's position and the last position a read reported.
+	 * So it starts no earlier than the receiver's position, and it skips updates
+	 * an earlier read already covered.
+	 * <p>
+	 * An update acknowledged before the flush is already in the oplog, and
 	 * committed: writes use {@link com.mongodb.WriteConcern#MAJORITY}, and the
 	 * primary's change stream has reached the same majority commit point that
-	 * the acknowledgement waited for. So an empty batch means no such update is
-	 * outstanding, and the position it had read through is a safe bound.
+	 * the acknowledgement waited for. If the probe finds nothing, then nothing
+	 * was written after {@code start} while it read, so every update the flush
+	 * must wait for is at or before {@code start}. Some of those may be between
+	 * the receiver's position and {@code start}, where this read deliberately
+	 * did not look; waiting for the barrier to reach {@code start} covers them
+	 * anyway.
 	 * <p>
 	 * The arrival probe opens after the backlog probe has found something, so
 	 * any event it reports postdates this call; the later of the two positions
-	 * covers both. If the barrier's position has aged out of the oplog, the
-	 * backlog probe fails and the flush reloads instead of skipping events.
+	 * covers both. If {@code start} has aged out of the oplog, the probe fails
+	 * and the flush reloads instead of skipping events.
 	 * <p>
 	 * The probes use the query client rather than the change-stream client.
 	 * Every flush waits for {@code ChangeReceiver}, so a flood of flushes
@@ -528,8 +535,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 *
 	 * @see <a href="https://www.mongodb.com/docs/manual/changeStreams/#event-notification">MongoDB change streams: Event Notification</a>
 	 */
-	private BsonTimestamp readCaughtUp(long deadlineNanos) throws FlushFailureException, InterruptedException {
-		BsonTimestamp position = barrier.awaitSubmitted(deadlineNanos);
+	private BsonTimestamp readCaughtUp(BsonTimestamp start, long deadlineNanos) throws FlushFailureException, InterruptedException {
+		BsonTimestamp position = start;
 		checkDeadline(deadlineNanos);
 		try {
 			try (var backlogProbe = openBacklogCursor(position)) {

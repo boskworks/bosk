@@ -3,6 +3,7 @@ package works.bosk.drivers.mongo.internal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -131,7 +132,7 @@ class FlushBarrierTest {
 		CountDownLatch releaseFirstRead = new CountDownLatch(1);
 		CountDownLatch secondReadStarted = new CountDownLatch(1);
 		CountDownLatch releaseSecondRead = new CountDownLatch(1);
-		FlushBarrier.ProbeRead read = deadline -> {
+		FlushBarrier.ProbeRead read = (start, deadline) -> {
 			if (reads.incrementAndGet() == 1) {
 				firstReadStarted.countDown();
 				releaseFirstRead.await();
@@ -176,7 +177,7 @@ class FlushBarrierTest {
 		AtomicInteger reads = new AtomicInteger();
 		CountDownLatch firstReadStarted = new CountDownLatch(1);
 		CountDownLatch releaseFirstRead = new CountDownLatch(1);
-		FlushBarrier.ProbeRead read = deadline -> {
+		FlushBarrier.ProbeRead read = (start, deadline) -> {
 			if (reads.incrementAndGet() == 1) {
 				firstReadStarted.countDown();
 				releaseFirstRead.await();
@@ -221,6 +222,46 @@ class FlushBarrierTest {
 			"Expected the caller that ran the read to get the failure");
 		assertNull(waitingFailure.get(), "Expected the waiting caller to be served by the next read");
 		assertEquals(2, reads.get());
+	}
+
+	@Test
+	void aNewReadStartsWhereThePreviousOneFinished() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		barrier.markSubmitted(ts(10));
+
+		List<BsonTimestamp> starts = new CopyOnWriteArrayList<>();
+		AtomicInteger reads = new AtomicInteger();
+		FlushBarrier.ProbeRead read = (start, deadline) -> {
+			starts.add(start);
+			if (reads.incrementAndGet() == 1) {
+				return ts(30);                  // ahead of the receiver, and not marked
+			} else {
+				barrier.markSubmitted(ts(30));
+				return ts(30);
+			}
+		};
+
+		AtomicReference<Throwable> firstFailure = new AtomicReference<>();
+		CountDownLatch firstDone = new CountDownLatch(1);
+		Thread first = Thread.ofPlatform().start(() -> {
+			try {
+				barrier.awaitCaughtUpTo(read, runDeadline());
+			} catch (Throwable e) {
+				firstFailure.set(e);
+			} finally {
+				firstDone.countDown();
+			}
+		});
+
+		awaitWaiterCount(barrier, 1);       // the first flush is waiting for ts(30)
+
+		barrier.awaitCaughtUpTo(read, runDeadline());
+
+		assertTrue(firstDone.await(1, SECONDS));
+		first.join();
+		assertNull(firstFailure.get());
+		assertEquals(List.of(ts(10), ts(30)), starts,
+			"Expected the second read to start where the first one finished");
 	}
 
 	private static void catchUp(FlushBarrier barrier, FlushBarrier.ProbeRead read, CountDownLatch done, AtomicReference<Throwable> failure) {

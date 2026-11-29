@@ -308,8 +308,9 @@ The write a Pando flush waits for is a `last:` write; in Sequoia it is the
 root document write.
 An acknowledged write is already in the oplog when `flush()` begins, because
 writes use `WriteConcern.MAJORITY` and change streams report only
-majority-committed changes; the probe starts at the barrier position, so it
-covers anything the receiver has not submitted yet.
+majority-committed changes; the probe starts at the barrier position on the
+first read, and later where the previous read finished, so it covers anything
+the receiver has not submitted yet without reading the same updates twice.
 A write made directly to the database is outside that guarantee: if it is invalid,
 the receiver eventually rejects it and reloads, but a flush need not wait for that.
 
@@ -321,6 +322,11 @@ its position, and each then waits for that position on the barrier separately,
 with its own deadline. The barrier chooses which read serves a flush and the
 driver supplies the read, so the barrier stays independent of the format. An
 idle bosk holds no probe cursor, because each read opens and closes its own.
+
+Each read starts where the previous one finished, or at the receiver's position
+if that is newer. A burst of flushes therefore reads each event once, rather
+than each read starting over from a receiver that has not caught up yet. The
+barrier remembers the last position a read reported for that purpose.
 
 Flush's reads must come from the primary.
 Every write reaches the primary before it's acknowledged, so the primary is the
