@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import org.bson.BsonDocument;
 import org.bson.BsonInvalidOperationException;
 import org.bson.BsonNull;
@@ -64,6 +65,16 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	final Identifier epoch;
 
 	final FlushBarrier barrier;
+
+	/**
+	 * Guards {@link #currentBatch} and {@link #roundRunning}, and the result
+	 * published into each batch.
+	 */
+	private final Object batchLock = new Object();
+	/** The batch that flush calls arriving now will wait for. Guarded by {@link #batchLock}. */
+	private Batch currentBatch = new Batch();
+	/** Whether a round is reading on behalf of a batch. Guarded by {@link #batchLock}. */
+	private boolean roundRunning;
 
 	final DocumentFieldTracker fieldTracker = new DocumentFieldTracker();
 
@@ -509,9 +520,86 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	/**
 	 * Returns a position the barrier can be asked to reach, such that every
 	 * state write acknowledged before this call is at or before it.
+	 * <p>
+	 * One read serves every flush that was waiting when it began. A flush that
+	 * arrives while a read is in flight waits for the next one, because that
+	 * read began before the flush called, so its position can be behind the
+	 * flush's writes. Flushes that share a position then wait for it on the
+	 * barrier separately, each with its own deadline.
+	 * <p>
+	 * The position itself comes from {@link #readCaughtUp}.
 	 */
 	private BsonTimestamp catchUpBound(long deadlineNanos) throws FlushFailureException, InterruptedException {
-		return readCaughtUp(deadlineNanos);
+		while (true) {
+			Batch batch;
+			boolean reader = false;
+			synchronized (batchLock) {
+				batch = currentBatch;
+				while (batch.bound == null && !batch.failed) {
+					if (!roundRunning) {
+						roundRunning = true;
+						currentBatch = new Batch();
+						reader = true;
+						break;
+					} else {
+						awaitBatch(deadlineNanos);
+					}
+				}
+			}
+			if (reader) {
+				return runRound(batch, deadlineNanos);
+			} else if (batch.failed) {
+				LOGGER.debug("Flush probe round failed; joining the next one");
+			} else {
+				return requireNonNull(batch.bound);
+			}
+		}
+	}
+
+	/**
+	 * Runs one round for a batch and publishes its result.
+	 * <p>
+	 * A failure goes only to the caller that ran the round. The batch's waiters
+	 * are released to join the next one.
+	 */
+	private BsonTimestamp runRound(Batch batch, long deadlineNanos) throws FlushFailureException, InterruptedException {
+		try {
+			BsonTimestamp position = readCaughtUp(deadlineNanos);
+			synchronized (batchLock) {
+				batch.bound = position;
+				roundRunning = false;
+				batchLock.notifyAll();
+			}
+			return position;
+		} catch (FlushFailureException | InterruptedException | RuntimeException | Error e) {
+			synchronized (batchLock) {
+				batch.failed = true;
+				roundRunning = false;
+				batchLock.notifyAll();
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * Waits for the batch to be served. The caller holds {@link #batchLock},
+	 * which the wait releases.
+	 */
+	private void awaitBatch(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
+		long remainingNanos = deadlineNanos - System.nanoTime();
+		if (remainingNanos <= 0) {
+			throw new FlushTimeoutException("Timed out waiting for a flush probe round");
+		}
+		TimeUnit.NANOSECONDS.timedWait(batchLock, remainingNanos);
+	}
+
+	/**
+	 * The result of one round, published to the flushes waiting for it. The
+	 * round sets one of these fields and notifies {@link #batchLock}.
+	 */
+	private static final class Batch {
+		private @Nullable BsonTimestamp bound;
+		private boolean failed;
 	}
 
 	/**
