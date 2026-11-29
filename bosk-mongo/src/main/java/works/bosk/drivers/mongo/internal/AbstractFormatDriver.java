@@ -2,6 +2,7 @@ package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoException;
 import com.mongodb.MongoInterruptedException;
+import com.mongodb.client.MongoCursor;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.client.model.changestream.UpdateDescription;
 import com.mongodb.client.result.UpdateResult;
@@ -436,10 +437,11 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		// A same-format refurbish keeps the epoch; the receiver's reload catches it.
 		collection.requireNoTransaction();
 		requireExpectedEpoch();
-		// A single absolute deadline for the whole attempt: both waits stop at the
-		// same instant, so their combined time cannot exceed flushTimeout.
+		// A single absolute deadline for the whole attempt: the probe and the
+		// barrier wait stop at the same instant, so their combined time cannot
+		// exceed flushTimeout.
 		long flushDeadline = System.nanoTime() + flushTimeout.toNanos();
-		awaitCaughtUpTo(barrier.awaitSubmitted(flushDeadline), flushDeadline);
+		barrier.awaitCaughtUpTo(this::readCaughtUp, flushDeadline);
 		LOGGER.debug("| Flush downstream");
 		downstream.flush();
 	}
@@ -494,72 +496,73 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	protected abstract Bson lastStateChangeFilter();
 
 	/**
-	 * Waits until {@link FlushBarrier#submittedThrough} is at or past
-	 * {@code startPosition}.
+	 * Reads the change stream from {@code start} until it can name a position
+	 * the barrier can be asked to reach.
 	 * <p>
-	 * Two probes keep the wait bounded whether the stream is quiet or busy: the
+	 * The position comes from reading the change stream ahead of
+	 * {@link ChangeReceiver}, which is the only source of the negative evidence
+	 * the barrier cannot provide: that nothing is outstanding.
+	 * <p>
+	 * Two probes keep the read bounded whether the stream is quiet or busy: the
 	 * backlog probe bounds it when the stream goes quiet, and the arrival probe
 	 * when new events keep arriving.
 	 * <p>
-	 * The backlog probe starts at {@code startPosition}, so it covers any update
-	 * submitted before the flush that the {@code ChangeReceiver} has not yet
-	 * submitted downstream. Such an update is already in the oplog, and
+	 * The backlog probe starts at {@code start}, which the barrier chooses: the
+	 * newer of the receiver's position and the last position a read reported.
+	 * So it starts no earlier than the receiver's position, and it skips updates
+	 * an earlier read already covered.
+	 * <p>
+	 * An update acknowledged before the flush is already in the oplog, and
 	 * committed: writes use {@link com.mongodb.WriteConcern#MAJORITY}, and the
 	 * primary's change stream has reached the same majority commit point that
-	 * the acknowledgement waited for. So an empty batch means no such update is
-	 * outstanding, and the last event it saw is a safe bound.
+	 * the acknowledgement waited for. If the probe finds nothing, then nothing
+	 * was written after {@code start} while it read, so every update the flush
+	 * must wait for is at or before {@code start}. Some of those may be between
+	 * the receiver's position and {@code start}, where this read deliberately
+	 * did not look; waiting for the barrier to reach {@code start} covers them
+	 * anyway.
 	 * <p>
-	 * The arrival probe opens during the flush, so any event it sees postdates
-	 * every update submitted before the flush; waiting for the later of the two
-	 * bounds covers them all. If {@code startPosition} has aged out of the
-	 * oplog, the backlog probe fails and the flush reloads instead of skipping
-	 * events.
+	 * The arrival probe opens after the backlog probe has found something, so
+	 * any event it reports postdates this call; the later of the two positions
+	 * covers both. If {@code start} has aged out of the oplog, the probe fails
+	 * and the flush reloads instead of skipping events.
+	 * <p>
+	 * The probes use the query client rather than the change-stream client.
+	 * Every flush waits for {@code ChangeReceiver}, so a flood of flushes
+	 * competing with it for change-stream connections could mean we never catch
+	 * up. Slowing the pace of updates instead actually tends to help us catch
+	 * up.
 	 *
 	 * @see <a href="https://www.mongodb.com/docs/manual/changeStreams/#event-notification">MongoDB change streams: Event Notification</a>
 	 */
-	private void awaitCaughtUpTo(BsonTimestamp startPosition, long deadlineNanos) throws FlushFailureException, InterruptedException {
-		// The probes use the query client rather than the change-stream client.
-		// Every flush waits for ChangeReceiver, so a flood of flushes competing with it
-		// for change-stream connections could mean we never catch up.
-		// Slowing the pace of updates instead actually tends to help us catch up.
+	private BsonTimestamp readCaughtUp(BsonTimestamp start, long deadlineNanos) throws FlushFailureException, InterruptedException {
+		BsonTimestamp position = start;
 		checkDeadline(deadlineNanos);
 		try {
-			try (var backlogProbe = collection.fromPrimary().watch(List.of(
-					match(and(gt("clusterTime", startPosition), lastStateChangeFilter())),
-					project(include("clusterTime"))))
-				.startAtOperationTime(startPosition)
-				.batchSize(BACKLOG_PROBE_BATCH_SIZE)
-				.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
-				.cursor()) {
-
+			try (var backlogProbe = openBacklogCursor(position)) {
 				var first = backlogProbe.tryNext();
 				if (first == null) {
 					LOGGER.debug("Flush probe found nothing pending");
-					return;
+					return position;
 				}
 
 				checkDeadline(deadlineNanos);
-				try (var arrivalProbe = collection.fromPrimary().watch(List.of(match(lastStateChangeFilter()), project(include("clusterTime"))))
-					.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
-					.cursor()) {
-
-					BsonTimestamp last = requireNonNull(first.getClusterTime());
+				try (var arrivalProbe = openArrivalCursor()) {
+					position = latest(position, requireNonNull(first.getClusterTime()));
 					while (true) {
 						checkDeadline(deadlineNanos);
 						var arrival = arrivalProbe.tryNext();
 						if (arrival != null) {
-							barrier.awaitSubmittedThrough(latest(last, requireNonNull(arrival.getClusterTime())), deadlineNanos);
-							return;
+							return latest(position, requireNonNull(arrival.getClusterTime()));
 						}
 						while (backlogProbe.available() > 0) {
-							last = latest(last, requireNonNull(backlogProbe.next().getClusterTime()));
+							position = latest(position, requireNonNull(backlogProbe.next().getClusterTime()));
 						}
 						var event = backlogProbe.tryNext();
 						if (event == null) {
-							barrier.awaitSubmittedThrough(last, deadlineNanos);
-							return;
+							return position;
 						}
-						last = latest(last, requireNonNull(event.getClusterTime()));
+						position = latest(position, requireNonNull(event.getClusterTime()));
 					}
 				}
 			}
@@ -574,6 +577,33 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		} catch (MongoException e) {
 			throw new FlushFailureException("Flush probe failed", e);
 		}
+	}
+
+	/**
+	 * Opens a cursor that reads the state writes after {@code startPosition}.
+	 * <p>
+	 * The read preference is pinned to the primary because a flush's guarantee
+	 * depends on reading the latest value, and a client-level preference must
+	 * not change that.
+	 */
+	private MongoCursor<ChangeStreamDocument<BsonDocument>> openBacklogCursor(BsonTimestamp startPosition) {
+		return collection.fromPrimary().watch(List.of(
+				match(and(gt("clusterTime", startPosition), lastStateChangeFilter())),
+				project(include("clusterTime"))))
+			.startAtOperationTime(startPosition)
+			.batchSize(BACKLOG_PROBE_BATCH_SIZE)
+			.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
+			.cursor();
+	}
+
+	/**
+	 * Opens a cursor that starts where the server is now and reads only state
+	 * writes, so any event it reports postdates its creation.
+	 */
+	private MongoCursor<ChangeStreamDocument<BsonDocument>> openArrivalCursor() {
+		return collection.fromPrimary().watch(List.of(match(lastStateChangeFilter()), project(include("clusterTime"))))
+			.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
+			.cursor();
 	}
 
 	private static BsonTimestamp latest(BsonTimestamp first, BsonTimestamp second) {

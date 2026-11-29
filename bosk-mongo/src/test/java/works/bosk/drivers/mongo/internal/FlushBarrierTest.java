@@ -1,14 +1,21 @@
 package works.bosk.drivers.mongo.internal;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.bson.BsonTimestamp;
 import org.junit.jupiter.api.Test;
 import works.bosk.drivers.mongo.exceptions.DisconnectedException;
+import works.bosk.exceptions.FlushFailureException;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +33,10 @@ class FlushBarrierTest {
 
 	private static long longDeadline() {
 		return System.nanoTime() + LONG_TIMEOUT.toNanos();
+	}
+
+	private static long runDeadline() {
+		return System.nanoTime() + SECONDS.toNanos(10);
 	}
 
 	@Test
@@ -108,6 +119,169 @@ class FlushBarrierTest {
 		barrier.close();
 		assertTrue(failed.await(1, TimeUnit.SECONDS));
 		waiter.join();
+	}
+
+	@Test
+	void callersWaitingDuringAReadShareTheNextOne() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		barrier.markSubmitted(ts(10));
+		barrier.markSubmitted(ts(20));
+
+		AtomicInteger reads = new AtomicInteger();
+		CountDownLatch firstReadStarted = new CountDownLatch(1);
+		CountDownLatch releaseFirstRead = new CountDownLatch(1);
+		CountDownLatch secondReadStarted = new CountDownLatch(1);
+		CountDownLatch releaseSecondRead = new CountDownLatch(1);
+		FlushBarrier.ProbeRead read = (start, deadline) -> {
+			if (reads.incrementAndGet() == 1) {
+				firstReadStarted.countDown();
+				releaseFirstRead.await();
+			} else {
+				secondReadStarted.countDown();
+				releaseSecondRead.await();
+			}
+			return ts(20);
+		};
+
+		CountDownLatch done = new CountDownLatch(3);
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		Thread.ofPlatform().start(() -> catchUp(barrier, read, done, failure));
+		assertTrue(firstReadStarted.await(1, SECONDS));
+
+		List<Thread> waiters = new ArrayList<>();
+		for (int i = 0; i < 2; i++) {
+			waiters.add(Thread.ofPlatform().start(() -> catchUp(barrier, read, done, failure)));
+		}
+		awaitWaiterCount(barrier, 2);
+
+		releaseFirstRead.countDown();
+		assertTrue(secondReadStarted.await(1, SECONDS));
+		awaitWaiterCount(barrier, 1);
+
+		releaseSecondRead.countDown();
+		assertTrue(done.await(1, SECONDS));
+		for (Thread waiter : waiters) {
+			waiter.join();
+		}
+
+		assertNull(failure.get());
+		assertEquals(2, reads.get(), "Expected one read for the first caller and one shared by the two who waited");
+	}
+
+	@Test
+	void failedReadDoesNotFailTheCallersWaitingForTheNextOne() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		barrier.markSubmitted(ts(10));
+		barrier.markSubmitted(ts(20));
+
+		AtomicInteger reads = new AtomicInteger();
+		CountDownLatch firstReadStarted = new CountDownLatch(1);
+		CountDownLatch releaseFirstRead = new CountDownLatch(1);
+		FlushBarrier.ProbeRead read = (start, deadline) -> {
+			if (reads.incrementAndGet() == 1) {
+				firstReadStarted.countDown();
+				releaseFirstRead.await();
+				throw new FlushFailureException("Read failed");
+			} else {
+				return ts(20);
+			}
+		};
+
+		AtomicReference<Throwable> firstFailure = new AtomicReference<>();
+		CountDownLatch firstDone = new CountDownLatch(1);
+		Thread.ofPlatform().start(() -> {
+			try {
+				barrier.awaitCaughtUpTo(read, runDeadline());
+			} catch (Throwable e) {
+				firstFailure.set(e);
+			} finally {
+				firstDone.countDown();
+			}
+		});
+		assertTrue(firstReadStarted.await(1, SECONDS));
+
+		AtomicReference<Throwable> waitingFailure = new AtomicReference<>();
+		CountDownLatch waitingDone = new CountDownLatch(1);
+		Thread waiter = Thread.ofPlatform().start(() -> {
+			try {
+				barrier.awaitCaughtUpTo(read, runDeadline());
+			} catch (Throwable e) {
+				waitingFailure.set(e);
+			} finally {
+				waitingDone.countDown();
+			}
+		});
+		awaitWaiterCount(barrier, 1);
+
+		releaseFirstRead.countDown();
+		assertTrue(firstDone.await(1, SECONDS));
+		assertTrue(waitingDone.await(1, SECONDS));
+		waiter.join();
+
+		assertTrue(firstFailure.get() instanceof FlushFailureException,
+			"Expected the caller that ran the read to get the failure");
+		assertNull(waitingFailure.get(), "Expected the waiting caller to be served by the next read");
+		assertEquals(2, reads.get());
+	}
+
+	@Test
+	void aNewReadStartsWhereThePreviousOneFinished() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		barrier.markSubmitted(ts(10));
+
+		List<BsonTimestamp> starts = new CopyOnWriteArrayList<>();
+		AtomicInteger reads = new AtomicInteger();
+		FlushBarrier.ProbeRead read = (start, deadline) -> {
+			starts.add(start);
+			if (reads.incrementAndGet() == 1) {
+				return ts(30);                  // ahead of the receiver, and not marked
+			} else {
+				barrier.markSubmitted(ts(30));
+				return ts(30);
+			}
+		};
+
+		AtomicReference<Throwable> firstFailure = new AtomicReference<>();
+		CountDownLatch firstDone = new CountDownLatch(1);
+		Thread first = Thread.ofPlatform().start(() -> {
+			try {
+				barrier.awaitCaughtUpTo(read, runDeadline());
+			} catch (Throwable e) {
+				firstFailure.set(e);
+			} finally {
+				firstDone.countDown();
+			}
+		});
+
+		awaitWaiterCount(barrier, 1);       // the first flush is waiting for ts(30)
+
+		barrier.awaitCaughtUpTo(read, runDeadline());
+
+		assertTrue(firstDone.await(1, SECONDS));
+		first.join();
+		assertNull(firstFailure.get());
+		assertEquals(List.of(ts(10), ts(30)), starts,
+			"Expected the second read to start where the first one finished");
+	}
+
+	private static void catchUp(FlushBarrier barrier, FlushBarrier.ProbeRead read, CountDownLatch done, AtomicReference<Throwable> failure) {
+		try {
+			barrier.awaitCaughtUpTo(read, runDeadline());
+		} catch (Throwable e) {
+			failure.compareAndSet(null, e);
+		} finally {
+			done.countDown();
+		}
+	}
+
+	private static void awaitWaiterCount(FlushBarrier barrier, int expected) throws InterruptedException {
+		long deadline = System.nanoTime() + SECONDS.toNanos(5);
+		while (barrier.waiterCount() != expected) {
+			if (System.nanoTime() > deadline) {
+				throw new AssertionError("Timed out waiting for " + expected + " flush waiters");
+			}
+			Thread.sleep(1);
+		}
 	}
 
 	private static void awaitWaiterEnqueued(FlushBarrier barrier) throws InterruptedException {
