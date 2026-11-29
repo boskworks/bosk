@@ -187,7 +187,8 @@ Grafted Pando, 10,000 entities, 16-byte values, per-op flush, 10 s warmup, 30 s 
 - Submit latency is essentially unchanged (p50 1.0-2.4 ms), so the write path does not pay for it.
 - No errors, no stalls, and `Verified: true (10000 checked, 0 failed)` in every run.
 - The p50 growth from 4.5 ms to 22.4 ms at 24 threads is the probe cost multiplying across
-  concurrent flush calls. Single-flight is not implemented yet; it is the remaining optimisation.
+  concurrent flush calls. Single-flight was the remaining optimisation; it has since landed
+  (#585), and `--flush=flushOnly` is the mode for measuring it.
 
 ## Reads and read sessions
 
