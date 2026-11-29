@@ -2,6 +2,8 @@ package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoException;
 import com.mongodb.MongoInterruptedException;
+import com.mongodb.ReadPreference;
+import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoCursor;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.client.model.changestream.UpdateDescription;
@@ -11,6 +13,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import org.bson.BsonDocument;
 import org.bson.BsonInvalidOperationException;
 import org.bson.BsonNull;
@@ -28,6 +31,7 @@ import works.bosk.MapValue;
 import works.bosk.Reference;
 import works.bosk.RootReference;
 import works.bosk.StateTreeNode;
+import works.bosk.drivers.mongo.exceptions.DisconnectedException;
 import works.bosk.drivers.mongo.internal.BsonFormatter.DocumentFields;
 import works.bosk.drivers.mongo.status.BsonComparator;
 import works.bosk.drivers.mongo.status.MongoStatus;
@@ -59,11 +63,31 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	final BoskContext context;
 	final Formatter formatter;
 	final SessionCollection collection;
+	final MongoCollection<BsonDocument> changeStreamCollection;
 	final BoskDriver downstream;
 	final Duration flushTimeout;
 	final Identifier epoch;
 
 	final FlushBarrier barrier;
+
+	/**
+	 * Guards the flush probe's cursor and bookkeeping. A catch-up reads the
+	 * cursor without holding the lock, because the reads block; the lock
+	 * guards the handoff between catch-ups, of which only one runs at a time.
+	 */
+	private final Object probeLock = new Object();
+	/** The shared backlog cursor, or {@code null} when there is none. Guarded by {@link #probeLock}. */
+	private @Nullable MongoCursor<ChangeStreamDocument<BsonDocument>> probeCursor;
+	/** How far {@link #probeCursor} has read. Guarded by {@link #probeLock}. */
+	private @Nullable BsonTimestamp cursorPosition;
+	/** The position from the most recently completed catch-up. Guarded by {@link #probeLock}. */
+	private @Nullable BsonTimestamp lastSeen;
+	/** Catch-ups begun, including the one in flight. Guarded by {@link #probeLock}. */
+	private long catchUpsStarted;
+	/** Catch-ups completed. Guarded by {@link #probeLock}. */
+	private long catchUpsFinished;
+	/** Whether {@link #close()} has run. Guarded by {@link #probeLock}. */
+	private boolean closed;
 
 	final DocumentFieldTracker fieldTracker = new DocumentFieldTracker();
 
@@ -72,6 +96,7 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		BoskContext context,
 		Formatter formatter,
 		SessionCollection collection,
+		MongoCollection<BsonDocument> changeStreamCollection,
 		BoskDriver downstream,
 		Duration flushTimeout,
 		Identifier epoch
@@ -80,6 +105,9 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		this.context = context;
 		this.formatter = formatter;
 		this.collection = collection;
+		// A cursor reused across flushes can outlive the query client's
+		// operation timeout, so the flush probe reads the change-stream client.
+		this.changeStreamCollection = changeStreamCollection.withReadPreference(ReadPreference.primary());
 		this.downstream = downstream;
 		this.flushTimeout = flushTimeout;
 		this.epoch = epoch;
@@ -507,67 +535,137 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	/**
-	 * Finds a position the barrier can be asked to reach, such that every state
-	 * write acknowledged before this call is at or before it.
+	 * Returns a position the barrier can be asked to reach, such that every
+	 * state write acknowledged before this call is at or before it.
 	 * <p>
-	 * The position comes from reading the change stream ahead of
-	 * {@link ChangeReceiver}, which is the only source of the negative evidence
-	 * the barrier cannot provide: that nothing is outstanding.
+	 * The position comes from the first catch-up that begins after this call,
+	 * because that is the first one whose reads are guaranteed to follow it. A
+	 * catch-up already in flight began before this call, so this caller waits
+	 * for the next one. The first caller to find none in flight runs it, and
+	 * every caller already waiting is served by its result.
+	 */
+	private BsonTimestamp catchUpBound(long deadlineNanos) throws FlushFailureException, InterruptedException {
+		long catchUpsAtArrival;
+		synchronized (probeLock) {
+			throwIfClosed();
+			catchUpsAtArrival = catchUpsStarted;
+		}
+		while (true) {
+			synchronized (probeLock) {
+				throwIfClosed();
+				if (catchUpsFinished > catchUpsAtArrival) {
+					return requireNonNull(lastSeen);
+				} else if (catchUpsStarted > catchUpsFinished) {
+					awaitCatchUp(deadlineNanos);
+				} else {
+					catchUpsStarted++;
+					break;
+				}
+			}
+		}
+		return runCatchUp(deadlineNanos);
+	}
+
+	/**
+	 * Runs one catch-up and publishes the position it found.
 	 * <p>
-	 * Two probes keep the read bounded whether the stream is quiet or busy: the
-	 * backlog probe bounds it when the stream goes quiet, and the arrival probe
-	 * when new events keep arriving.
+	 * Exactly one caller is here at a time, because {@link #catchUpBound}
+	 * records the catch-up as begun before letting a caller through. A failure
+	 * rolls the count back, so the catch-up did not happen: the waiting callers
+	 * wake and may claim it, and the exception reaches only the caller that ran
+	 * it.
+	 */
+	private BsonTimestamp runCatchUp(long deadlineNanos) throws FlushFailureException, InterruptedException {
+		boolean succeeded = false;
+		try {
+			BsonTimestamp bound = readUntilCaughtUp(deadlineNanos);
+			synchronized (probeLock) {
+				lastSeen = bound;
+				catchUpsFinished++;
+				succeeded = true;
+				probeLock.notifyAll();
+			}
+			return bound;
+		} finally {
+			if (!succeeded) {
+				synchronized (probeLock) {
+					catchUpsStarted = catchUpsFinished;
+					probeLock.notifyAll();
+				}
+			}
+		}
+	}
+
+	/**
+	 * Reads the shared cursor until it can name a position.
 	 * <p>
-	 * The backlog probe starts at the barrier's position, so it covers any
-	 * update submitted before the flush that the {@code ChangeReceiver} has not
-	 * yet submitted downstream. Such an update is already in the oplog, and
-	 * committed: writes use {@link com.mongodb.WriteConcern#MAJORITY}, and the
-	 * primary's change stream has reached the same majority commit point that
-	 * the acknowledgement waited for. So an empty batch means no such update is
-	 * outstanding, and the position it had read through is a safe bound.
+	 * It names the position the cursor has read through when the cursor catches
+	 * up, or the timestamp of a write the arrival probe reported after this
+	 * catch-up began, whichever is later. On first use the cursor opens at the
+	 * position the barrier has submitted, which may block.
 	 * <p>
-	 * The arrival probe opens after the backlog probe has found something, so
-	 * any event it reports postdates this call; the later of the two positions
-	 * covers both. If the barrier's position has aged out of the oplog, the
-	 * backlog probe fails and the flush reloads instead of skipping events.
+	 * The arrival probe keeps the read bounded when the stream is busy: on a
+	 * sustained stream of writes the backlog never drains, and a write that can
+	 * only have happened after this catch-up began is the reliable thing to
+	 * wait for. Creating it per catch-up rather than per flush is where sharing
+	 * saves its cursor.
 	 * <p>
-	 * The probes use the query client rather than the change-stream client.
-	 * Every flush waits for {@code ChangeReceiver}, so a flood of flushes
-	 * competing with it for change-stream connections could mean we never catch
-	 * up. Slowing the pace of updates instead actually tends to help us catch
-	 * up.
+	 * The cursor's position is tracked separately from {@link #lastSeen}, so a
+	 * catch-up that fails part way through does not leave the cursor ahead of
+	 * the position the next catch-up reports. A driver error discards the
+	 * cursor; a timeout leaves it in place to be resumed.
 	 *
 	 * @see <a href="https://www.mongodb.com/docs/manual/changeStreams/#event-notification">MongoDB change streams: Event Notification</a>
 	 */
-	private BsonTimestamp catchUpBound(long deadlineNanos) throws FlushFailureException, InterruptedException {
-		BsonTimestamp position = barrier.awaitSubmitted(deadlineNanos);
-		checkDeadline(deadlineNanos);
-		try {
-			try (var backlogProbe = openBacklogCursor(position)) {
-				var first = backlogProbe.tryNext();
-				if (first == null) {
-					LOGGER.debug("Flush probe found nothing pending");
-					return position;
+	private BsonTimestamp readUntilCaughtUp(long deadlineNanos) throws FlushFailureException, InterruptedException {
+		MongoCursor<ChangeStreamDocument<BsonDocument>> backlogProbe;
+		BsonTimestamp position;
+		synchronized (probeLock) {
+			throwIfClosed();
+			backlogProbe = probeCursor;
+			position = cursorPosition;
+		}
+		if (backlogProbe == null) {
+			// Start where the receiver has got to, so the cursor covers anything
+			// it has not submitted yet. Starting later would miss events.
+			BsonTimestamp start = barrier.awaitSubmitted(deadlineNanos);
+			checkDeadline(deadlineNanos);
+			backlogProbe = openBacklogCursor(start);
+			position = start;
+			synchronized (probeLock) {
+				if (closed) {
+					backlogProbe.close();
+					throw new DisconnectedException("Flush probe was closed while waiting");
 				}
+				probeCursor = backlogProbe;
+				cursorPosition = start;
+			}
+		}
+		BsonTimestamp bound = requireNonNull(position);
+		try {
+			var first = backlogProbe.tryNext();
+			if (first == null) {
+				LOGGER.debug("Flush probe found nothing pending");
+				return bound;
+			}
 
-				checkDeadline(deadlineNanos);
-				try (var arrivalProbe = openArrivalCursor()) {
-					position = latest(position, requireNonNull(first.getClusterTime()));
-					while (true) {
-						checkDeadline(deadlineNanos);
-						var arrival = arrivalProbe.tryNext();
-						if (arrival != null) {
-							return latest(position, requireNonNull(arrival.getClusterTime()));
-						}
-						while (backlogProbe.available() > 0) {
-							position = latest(position, requireNonNull(backlogProbe.next().getClusterTime()));
-						}
-						var event = backlogProbe.tryNext();
-						if (event == null) {
-							return position;
-						}
-						position = latest(position, requireNonNull(event.getClusterTime()));
+			checkDeadline(deadlineNanos);
+			bound = remember(bound, requireNonNull(first.getClusterTime()));
+			try (var arrivalProbe = openArrivalCursor()) {
+				while (true) {
+					checkDeadline(deadlineNanos);
+					var arrival = arrivalProbe.tryNext();
+					if (arrival != null) {
+						return remember(bound, requireNonNull(arrival.getClusterTime()));
 					}
+					while (backlogProbe.available() > 0) {
+						bound = remember(bound, requireNonNull(backlogProbe.next().getClusterTime()));
+					}
+					var event = backlogProbe.tryNext();
+					if (event == null) {
+						return bound;
+					}
+					bound = remember(bound, requireNonNull(event.getClusterTime()));
 				}
 			}
 		} catch (MongoInterruptedException e) {
@@ -575,11 +673,67 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 			// rethrow as an interrupt, so doRetryableDriverOperation retries
 			// without disconnecting a healthy driver.
 			Thread.interrupted();
+			discardCursor();
 			InterruptedException exception = new InterruptedException("Interrupted while probing the change stream");
 			exception.initCause(e);
 			throw exception;
 		} catch (MongoException e) {
+			discardCursor();
 			throw new FlushFailureException("Flush probe failed", e);
+		}
+	}
+
+	/**
+	 * Advances the cursor's known position and returns the later of the two.
+	 * <p>
+	 * The position is recorded as soon as it is read, so a catch-up that fails
+	 * before publishing still leaves the cursor's true position behind for the
+	 * next one.
+	 */
+	private BsonTimestamp remember(BsonTimestamp position, BsonTimestamp event) {
+		BsonTimestamp latest = latest(position, event);
+		synchronized (probeLock) {
+			cursorPosition = latest;
+		}
+		return latest;
+	}
+
+	/**
+	 * Waits until another catch-up completes, or the deadline passes.
+	 * <p>
+	 * The caller holds {@link #probeLock}, which the wait releases. It must
+	 * re-check its condition after every wakeup, because another waiting caller
+	 * may claim the next catch-up first.
+	 */
+	private void awaitCatchUp(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
+		long remainingNanos = deadlineNanos - System.nanoTime();
+		if (remainingNanos <= 0) {
+			throw new FlushTimeoutException("Timed out waiting for a flush probe catch-up");
+		}
+		TimeUnit.NANOSECONDS.timedWait(probeLock, remainingNanos);
+	}
+
+	private void discardCursor() {
+		synchronized (probeLock) {
+			closeCursor();
+		}
+	}
+
+	/**
+	 * Closes and forgets the cursor. The caller holds {@link #probeLock}.
+	 */
+	private void closeCursor() {
+		MongoCursor<ChangeStreamDocument<BsonDocument>> cursor = probeCursor;
+		probeCursor = null;
+		cursorPosition = null;
+		if (cursor != null) {
+			cursor.close();
+		}
+	}
+
+	private void throwIfClosed() {
+		if (closed) {
+			throw new DisconnectedException("Flush probe was closed while waiting");
 		}
 	}
 
@@ -591,7 +745,7 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * not change that.
 	 */
 	private MongoCursor<ChangeStreamDocument<BsonDocument>> openBacklogCursor(BsonTimestamp startPosition) {
-		return collection.fromPrimary().watch(List.of(
+		return changeStreamCollection.watch(List.of(
 				match(and(gt("clusterTime", startPosition), lastStateChangeFilter())),
 				project(include("clusterTime"))))
 			.startAtOperationTime(startPosition)
@@ -605,7 +759,7 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * writes, so any event it reports postdates its creation.
 	 */
 	private MongoCursor<ChangeStreamDocument<BsonDocument>> openArrivalCursor() {
-		return collection.fromPrimary().watch(List.of(match(lastStateChangeFilter()), project(include("clusterTime"))))
+		return changeStreamCollection.watch(List.of(match(lastStateChangeFilter()), project(include("clusterTime"))))
 			.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
 			.cursor();
 	}
@@ -637,7 +791,17 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	@Override
 	public void close() {
 		LOGGER.debug("+ close()");
-		barrier.close();
+		try {
+			synchronized (probeLock) {
+				closed = true;
+				closeCursor();
+				probeLock.notifyAll();
+			}
+		} finally {
+			// Always wake the flushes already waiting on the barrier, even if
+			// closing the probe failed.
+			barrier.close();
+		}
 	}
 
 	protected BsonDocument initialDocument(BsonValue initialState, BsonString documentId) {

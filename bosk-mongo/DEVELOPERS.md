@@ -313,13 +313,27 @@ covers anything the receiver has not submitted yet.
 A write made directly to the database is outside that guarantee: if it is invalid,
 the receiver eventually rejects it and reloads, but a flush need not wait for that.
 
+The probe's cursor is shared by every flush of a format driver generation, and
+lives until that driver closes. A flush is served by the first *catch-up* that
+begins after it calls, where a catch-up is one run of the read loop: the first
+caller to find none in flight runs it, and every flush already waiting takes its
+answer. A catch-up that is already in flight cannot serve a new caller, because
+nothing it read can establish that it covers that caller's writes.
+The cursor lives on the change-stream client, because the query client's
+operation timeout is a cursor-lifetime budget that a cursor reused across
+flushes can outlive. One shared cursor rather than one per flush keeps the
+change-stream client from competing with `ChangeReceiver` for connections.
+The arrival probe is still created once per catch-up,
+because on a busy stream it is what ends the catch-up.
+
 Flush's reads must come from the primary.
 Every write reaches the primary before it's acknowledged, so the primary is the
 only node guaranteed to reflect them all; a secondary can trail writes the client
 has already seen acknowledged, and a flush that read from one could return before
 those writes were applied.
 So `SessionCollection.fromPrimary` sets the read preference explicitly instead of
-inheriting the client's, and the epoch check and the probes both go through it.
+inheriting the client's, and the epoch check goes through it; the probe pins the
+change-stream collection to the primary the same way, with `withReadPreference`.
 The epoch check uses `findLatest`, a local read of the primary; the probes are
 change streams, which report only majority-committed changes.
 That's the strength a flush needs, because a write is acknowledged only once a
