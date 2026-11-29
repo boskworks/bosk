@@ -978,7 +978,9 @@ You can include these in your encoder pattern as well, for example `%X{bosk.Mong
 
 `MongoDriver` offers two database format options:
 - The _Sequoia_ format (the default) stores the entire bosk state in a single document in a single collection.
-- The _Pando_ format divides up the bosk state into multiple documents, to overcome the MongoDB limit of 16MB for a single document.
+- The _Pando_ format stores the state in multiple documents, divided by its graft points,
+  to overcome both the MongoDB limit of 16MB for a single document
+  and the throughput and latency limits of a single large document.
 
 The _format_ is the contract that determines how the collection's contents are to be interpreted:
 which format family is in use, and for Pando which graft points divide the state into documents.
@@ -1022,6 +1024,7 @@ The transaction's last write carries the `last:` marker and is the topmost write
 the writer sends the topmost document last, and the receiver relies on that.
 Updates to different parts of the tree therefore write different documents and do not conflict
 on a shared document.
+A Pando format with no graft points is one big document, and has the same limits as Sequoia.
 
 `MongoDriver` is designed to tolerate some amount of manual intervention in the database by an operator.
 If something has gone wrong and you need to do an emergency repair,
@@ -1032,6 +1035,34 @@ It cannot, though, accommodate invalid collection contents.
 For example, a state document whose `epoch` disagrees with the manifest's makes the collection invalid,
 because the document was written in a different epoch than the manifest declares.
 `MongoDriver` reports the problem rather than loading the collection.
+
+##### Size and scaling
+
+Sequoia, and Pando with no graft points, store the whole state in one document.
+That has two limits, and the size limit is not the one that arrives first.
+
+The first is the 16MB MongoDB document limit: the state, plus its metadata, must fit in one document.
+
+The second is write scaling. Every update writes to the same document, and MongoDB serializes writes
+to a document, so additional writers queue at it instead of adding throughput.
+The storage engine also has to write a region of the document in proportion to the document's size
+rather than to the size of the change, so a small field update in a large document is expensive.
+In practice a state of a few megabytes can already hit a throughput ceiling for a multi-writer
+service, and the extra writers show up as tail latency: individual writes can take hundreds of
+milliseconds or more, rather than merely lowering throughput.
+
+Graft points address both limits. A graft point stores each entry of a catalog or side table in its
+own document, so updates to different entries write different documents and do not contend.
+Each document stays small, and the storage-engine work for an update is proportional to the changed
+entry rather than to the whole state.
+
+Graft points are configured with `PandoFormat.withGraftPoints`, for example
+`preferredDatabaseFormat(PandoFormat.withGraftPoints("/catalog", "/sideTable"))` in the
+`MongoDriverSettings` builder.
+Add them for the large catalogs and side tables before the state reaches the few-megabyte range,
+not at the 16MB limit.
+A state that fits comfortably in one document can still be too large for a busy service with
+multiple writers.
 
 ##### Metadata fields
 
