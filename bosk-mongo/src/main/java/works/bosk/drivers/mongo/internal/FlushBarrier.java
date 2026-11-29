@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import works.bosk.drivers.mongo.exceptions.DisconnectedException;
+import works.bosk.exceptions.FlushFailureException;
 
 import static java.lang.System.identityHashCode;
 import static java.util.Objects.requireNonNull;
@@ -83,6 +84,25 @@ class FlushBarrier {
 			awaitUntil(deadlineNanos, "submitted cluster time " + target + " (seen: " + submittedThrough + ")");
 		}
 		LOGGER.debug("Cluster time {} is satisfied by {} [{}]", target, submittedThrough, identityHashCode(this));
+	}
+
+	/**
+	 * Waits until the receiver has submitted every state write acknowledged
+	 * before the flush began.
+	 *
+	 * @param read reads the change stream until it can name a position
+	 */
+	void awaitCaughtUpTo(ProbeRead read, long deadlineNanos) throws InterruptedException, FlushFailureException {
+		awaitSubmittedThrough(read.read(deadlineNanos), deadlineNanos);
+	}
+
+	/**
+	 * Reads the change stream until it can name a position the barrier can be
+	 * asked to reach.
+	 */
+	@FunctionalInterface
+	interface ProbeRead {
+		BsonTimestamp read(long deadlineNanos) throws FlushFailureException, InterruptedException;
 	}
 
 	private void awaitUntil(long deadline, String description) throws InterruptedException, FlushTimeoutException {
