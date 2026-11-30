@@ -7,13 +7,16 @@ import com.mongodb.ReadConcern;
 import com.mongodb.ReadPreference;
 import com.mongodb.TransactionOptions;
 import com.mongodb.WriteConcern;
+import com.mongodb.bulk.BulkWriteResult;
 import com.mongodb.client.ClientSession;
 import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoCursor;
 import com.mongodb.client.TransactionBody;
+import com.mongodb.client.model.BulkWriteOptions;
 import com.mongodb.client.model.CountOptions;
+import com.mongodb.client.model.ReplaceOneModel;
 import com.mongodb.client.model.ReplaceOptions;
 import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.result.DeleteResult;
@@ -459,6 +462,34 @@ class SessionCollection {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
 		return this.downstream.replaceOne(currentSession(), filter, replacement, replaceOptions);
+	}
+
+	/**
+	 * A replacement in a {@link #bulkWrite} command. The filter comes from the
+	 * model, so it cannot disagree with the write it describes.
+	 */
+	record WriteRequest(ReplaceOneModel<BsonDocument> model) {
+		Bson filter() {
+			return model.getFilter();
+		}
+	}
+
+	/**
+	 * Sends the given replacements in one command, in the order given.
+	 * <p>
+	 * The command is ordered: the first failure stops the command. Inside a
+	 * transaction the whole transaction aborts either way.
+	 */
+	public void bulkWrite(List<WriteRequest> writes) {
+		requireWritable();
+		for (WriteRequest write : writes) {
+			writeInterceptor.beforeWrite(write.filter());
+		}
+		BulkWriteResult result = this.downstream.bulkWrite(
+			currentSession(),
+			writes.stream().map(WriteRequest::model).toList(),
+			new BulkWriteOptions().ordered(true));
+		LOGGER.debug("| Bulk write result: {}", result);
 	}
 
 	public UpdateResult updateOne(Bson filter, Bson update) {
