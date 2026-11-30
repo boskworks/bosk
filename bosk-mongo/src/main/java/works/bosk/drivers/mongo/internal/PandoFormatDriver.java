@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.client.model.CountOptions;
+import com.mongodb.client.model.ReplaceOneModel;
 import com.mongodb.client.model.ReplaceOptions;
 import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
@@ -1181,6 +1182,8 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	 */
 	private void writeSubParts(List<BsonDocument> subParts) {
 		LOGGER.debug("Writing {} sub-parts", subParts.size());
+		List<SessionCollection.WriteRequest> writes = new ArrayList<>(
+			Math.min(subParts.size(), MAX_SUB_PARTS_PER_BULK_WRITE));
 		for (BsonDocument part: subParts) {
 			// scatter() already prepended idPrefix to the _id; don't prepend it again
 			BsonString id = part.getString("_id");
@@ -1197,8 +1200,15 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			// upserting replace suffices; a delete followed by an insert would be
 			// two writes per part.
 			LOGGER.trace("Upsert sub-part: filter={} replacement={}", filter, part);
-			UpdateResult result = collection.replaceOne(filter, part, new ReplaceOptions().upsert(true));
-			LOGGER.debug("| Upsert result: {}", result);
+			writes.add(new SessionCollection.WriteRequest(
+				new ReplaceOneModel<>(filter, part, new ReplaceOptions().upsert(true))));
+			if (writes.size() == MAX_SUB_PARTS_PER_BULK_WRITE) {
+				collection.bulkWrite(writes);
+				writes.clear();
+			}
+		}
+		if (!writes.isEmpty()) {
+			collection.bulkWrite(writes);
 		}
 	}
 
@@ -1206,6 +1216,20 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	public String toString() {
 		return description;
 	}
+
+	/**
+	 * The largest number of sub-parts sent in a single {@code bulkWrite}.
+	 * <p>
+	 * We don't know how large the documents will be: that depends on the graft
+	 * points the user chooses. Three thousand is a compromise that has no
+	 * pathological case across that range. For small documents it gives commands
+	 * of about a megabyte and saves nearly all of the round trips; for documents
+	 * up to about 8 KB it keeps the command at half the server's message-size
+	 * limit; and for larger documents the driver splits the command further at
+	 * that limit. It is also well past the point where per-command overhead
+	 * matters, so larger groups would save little.
+	 */
+	static final int MAX_SUB_PARTS_PER_BULK_WRITE = 3_000;
 
 	// A created entry's document is written with replaceOne, which produces an
 	// INSERT when the document is absent and a REPLACE when it is an orphan left

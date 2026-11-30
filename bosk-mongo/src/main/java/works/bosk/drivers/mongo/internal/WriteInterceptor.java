@@ -9,6 +9,10 @@ import org.bson.conversions.Bson;
  * write, so tests can simulate a failure partway through a multi-document operation;
  * the interceptor can also pause or observe writes.
  * <p>
+ * A bulk write calls {@link #beforeWrite} for every write in the command before
+ * sending any of them, so throwing prevents the whole command, not just the
+ * write that threw.
+ * <p>
  * Installed via {@link TestProbes#withWriteInterceptor(WriteInterceptor)}.
  */
 @FunctionalInterface
