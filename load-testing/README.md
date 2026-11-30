@@ -188,7 +188,81 @@ Grafted Pando, 10,000 entities, 16-byte values, per-op flush, 10 s warmup, 30 s 
 - No errors, no stalls, and `Verified: true (10000 checked, 0 failed)` in every run.
 - The p50 growth from 4.5 ms to 22.4 ms at 24 threads is the probe cost multiplying across
   concurrent flush calls. Single-flight was the remaining optimisation; it has since landed
-  (#585), and `--flush=flushOnly` is the mode for measuring it.
+  (#585), and `--flush=flushOnly` is the mode for measuring it: see
+  [Single-flight flush cohorts](#single-flight-flush-cohorts-2026-11-29).
+
+## Single-flight flush cohorts (2026-11-29)
+
+#585 replaced the barrier's per-flush probe with one read per cohort of waiting flushes. The
+table above predates that change. This reruns the pre-change commit (`6670b6a37`) and the
+post-change code (`cb694b941`) on the same machine and harness, so the comparison is direct.
+
+Grafted Pando, 10,000 entities, 16-byte values, per-op flush, 10 s warmup, 30 s measurement.
+Throughput and percentiles are medians across the runs. Threads 3, 4, and 7 have two or three
+runs on both sides; 6, 12, and 24 have repeated post-change runs and a single pre-change run; the
+rest are single runs on both sides.
+
+| Threads | pre ops/s | post ops/s | change |
+|---:|---:|---:|---:|
+| 1 | 178 | 205 | +15% |
+| 2 | 413 | 284 | -31% |
+| 3 | 632 | 376 | -40% |
+| 4 | 724 | 506 | -30% |
+| 5 | 842 | 603 | -28% |
+| 6 | 937 | 698 | -25% |
+| 7 | 999 | 787 | -21% |
+| 8 | 1,028 | 931 | -9% |
+| 9 | 929 | 882 | -5% |
+| 10 | 907 | 933 | +3% |
+| 11 | 834 | 1,194 | +43% |
+| 12 | 794 | 1,173 | +48% |
+| 24 | 750 | 1,845 | +146% |
+
+| Threads | pre p50 | post p50 | pre p99 | post p99 | pre p99.9 | post p99.9 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 4.2 | 4.1 | 7.2 | 5.9 | 8.3 | 7.0 |
+| 2 | 4.2 | 6.5 | 6.4 | 9.5 | 8.4 | 12.1 |
+| 3 | 3.4 | 7.4 | 8.0 | 9.4 | 9.5 | 11.3 |
+| 4 | 4.3 | 7.4 | 8.0 | 9.5 | 9.7 | 12.6 |
+| 5 | 4.5 | 7.4 | 9.3 | 11.3 | 11.3 | 14.0 |
+| 6 | 5.2 | 7.5 | 9.5 | 10.5 | 10.8 | 12.4 |
+| 7 | 5.8 | 8.3 | 10.3 | 11.5 | 12.1 | 14.9 |
+| 8 | 6.7 | 7.5 | 10.9 | 11.2 | 13.4 | 13.4 |
+| 9 | 8.5 | 9.3 | 13.4 | 13.2 | 16.0 | 16.2 |
+| 10 | 9.9 | 9.5 | 14.5 | 13.6 | 16.8 | 16.6 |
+| 11 | 11.9 | 7.6 | 16.8 | 11.4 | 22.2 | 12.6 |
+| 12 | 13.5 | 9.1 | 21.2 | 12.2 | 31.0 | 13.6 |
+| 24 | 28.4 | 11.5 | 56.7 | 14.4 | 81.7 | 15.9 |
+
+- Single-flight wins from 11 threads up. At 24 threads, throughput goes from 750 to 1,845 ops/s,
+  flush p50 from 28.4 to 11.5 ms, p99 from 56.7 to 14.4 ms, and p99.9 from 81.7 to 15.9 ms.
+- The cost is concentrated at 2–7 threads, and it is a median cost rather than a tail cost. The
+  worst point is 3 threads: 632 → 376 ops/s (−40%) and flush p50 3.4 → 7.4 ms, while p99 goes
+  only 8.0 → 9.4 ms and p99.9 9.5 → 11.3 ms. Every flush pays the cohort wait, which is why
+  throughput falls; the tail does not blow up. At 8–10 threads the two are roughly even.
+- Flush-only, post-change, shows where that rate saturates:
+
+  | Threads | flushes/s | p50 | p99 | p99.9 |
+  |---:|---:|---:|---:|---:|
+  | 1 | 243 | 4.0 | 6.2 | 9.0 |
+  | 6 | 1,338 | 4.0 | 6.2 | 7.6 |
+  | 12 | 1,968 | 6.0 | 7.6 | 8.5 |
+  | 24 | 3,312 | 7.2 | 9.4 | 10.2 |
+  | 48 | 5,057 | 9.2 | 12.3 | 14.1 |
+  | 96 | 5,987 | 15.7 | 23.6 | 33.2 |
+  | 192 | 6,376 | 29.5 | 47.6 | 110.9 |
+
+  Cohorts beat the ~1,000/s single-probe ceiling by 3.3× at 24 threads and about 6.4× at the
+  plateau. Past ~96 threads the extra threads mostly buy queueing latency: 192 threads add 6%
+  over 96 and triple p99.9.
+- The per-op 1,845/s at 24 threads is not the probe ceiling: the same driver with `flush=end`
+  does 7,701 ops/s. Each operation now carries a write plus a flush that waits for the receiver
+  to apply it, so the gap is the shared write/apply path, not probe parallelism.
+
+A bounded multi-flight variant (N concurrent reads instead of one) was also tried. N = 2–4 lost
+about 13% at 24 threads and only N = 4 recovered the 6-thread point, so it traded peak throughput
+for the mid-range rather than smoothing the transition. It was not adopted; the code keeps one
+read at a time.
 
 ## Reads and read sessions
 
