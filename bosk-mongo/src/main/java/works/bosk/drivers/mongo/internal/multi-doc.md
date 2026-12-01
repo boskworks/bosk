@@ -119,11 +119,11 @@ that document's `lockId` to a fresh ObjectId, making the transaction a writer of
 the document so concurrent writers conflict. Its value is never interpreted.
 
 Every transaction of the driver's own ends with a `last:` write, including
-refurbish, whose deletes are followed by the new state. A hand-written
+refurbish, whose state writes end with the root's last write. A hand-written
 transaction that ends without one leaves only its earlier events queued. If
 those are sub-document deletions, they do not affect the assembled state. If
 they include a deletion of the root document, the receiver rejects it as soon
-as it arrives and reloads, because outside a refurbish Bosk never deletes the
+as it arrives and reloads, because only a format-changing refurbish deletes the
 root.
 
 Replacing a whole entry that a graft point stores separately is an update of the
