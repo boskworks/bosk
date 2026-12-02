@@ -3,10 +3,12 @@ package works.bosk.drivers.mongo;
 import java.lang.reflect.Type;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import lombok.experimental.FieldNameConstants;
 import org.bson.BsonDocument;
 import org.bson.BsonDocumentReader;
 import org.bson.BsonDocumentWriter;
+import org.bson.BsonString;
 import org.bson.codecs.Codec;
 import org.bson.codecs.DecoderContext;
 import org.bson.codecs.EncoderContext;
@@ -27,13 +29,18 @@ import works.bosk.SideTable;
 import works.bosk.StateTreeNode;
 import works.bosk.TaggedUnion;
 import works.bosk.TaggedUnionCase;
+import works.bosk.annotations.Polyfill;
 import works.bosk.annotations.Self;
 import works.bosk.annotations.TaggedUnionCaseMap;
+import works.bosk.drivers.mongo.exceptions.BsonFormatException;
+import works.bosk.exceptions.DeserializationException;
 import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.util.Types;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static works.bosk.testing.BoskTestUtils.boskName;
 
 class BsonSerializerTest {
@@ -120,6 +127,56 @@ class BsonSerializerTest {
 		Codec<GenericVariantRoot> codec = registry.get(GenericVariantRoot.class);
 
 		assertBsonRoundTrip(codec, new GenericVariantRoot(TaggedUnion.<GenericVariant<String>>of(new GenericCase<>("hello"))));
+	}
+
+	@Test
+	void missingOptionalField_decodesToEmpty() {
+		WithOptional decoded = decode(WithOptional.class,
+			new WithOptional("initial", Optional.of("initial")),
+			new BsonDocument("required", new BsonString("value")));
+		assertEquals(new WithOptional("value", Optional.empty()), decoded);
+	}
+
+	@Test
+	void presentOptionalField_isDecoded() {
+		WithOptional decoded = decode(WithOptional.class,
+			new WithOptional("initial", Optional.empty()),
+			new BsonDocument("required", new BsonString("requiredValue"))
+				.append("optional", new BsonString("optionalValue")));
+		assertEquals(new WithOptional("requiredValue", Optional.of("optionalValue")), decoded);
+	}
+
+	@Test
+	void missingRequiredField_throws() {
+		BsonFormatException e = assertThrows(BsonFormatException.class, () -> decode(WithOptional.class,
+			new WithOptional("initial", Optional.empty()),
+			new BsonDocument()));
+		assertTrue(e.getCause() instanceof DeserializationException);
+		assertTrue(e.getCause().getMessage().contains("Missing field \"required\""));
+	}
+
+	@Test
+	void missingPolyfillField_usesDefault() {
+		WithPolyfill decoded = decode(WithPolyfill.class,
+			new WithPolyfill("initial", "initial"),
+			new BsonDocument("required", new BsonString("value")));
+		assertEquals(new WithPolyfill("value", WithPolyfill.DEFAULT_POLYFILLED), decoded);
+	}
+
+	@Test
+	void catalogEntryWithoutId_derivesIdFromKey() {
+		CatalogRoot decoded = decode(CatalogRoot.class,
+			new CatalogRoot(Catalog.empty()),
+			new BsonDocument("items", new BsonDocument("entry1", new BsonDocument())));
+		assertEquals(new CatalogRoot(Catalog.of(new Item(Identifier.from("entry1")))), decoded);
+	}
+
+	private <T extends StateTreeNode> T decode(Class<T> rootType, T initial, BsonDocument document) {
+		BsonSerializer serializer = new BsonSerializer();
+		Bosk<T> bosk = new Bosk<>(boskName(), rootType, _ -> initial, BoskConfig.simple());
+		CodecRegistry registry = CodecRegistries.fromProviders(serializer.codecProviderFor(bosk), new ValueCodecProvider());
+		Codec<T> codec = registry.get(rootType);
+		return codec.decode(new BsonDocumentReader(document), DecoderContext.builder().build());
 	}
 
 	private static <T> void assertBsonRoundTrip(Codec<T> codec, T original) {
@@ -225,5 +282,14 @@ class BsonSerializerTest {
 	public record GenericCase<T>(T value) implements GenericVariant<T> {
 		@Override public String tag() { return "caseA"; }
 	}
+
+	public record WithOptional(String required, Optional<String> optional) implements StateTreeNode { }
+
+	public record WithPolyfill(String required, String polyfilled) implements StateTreeNode {
+		@Polyfill("polyfilled")
+		public static final String DEFAULT_POLYFILLED = "defaultValue";
+	}
+
+	public record CatalogRoot(Catalog<Item> items) implements StateTreeNode { }
 
 }
