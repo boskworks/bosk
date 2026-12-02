@@ -433,22 +433,11 @@ public final class BsonSerializer extends StateTreeSerializer {
 			}
 
 			@Override
-			@SuppressWarnings("unchecked")
 			public T decode(BsonReader reader, DecoderContext decoderContext) {
 				reader.readStartDocument();
 				Map<String, Object> parameterValuesByName = gatherParameterValuesByName(nodeType, parametersByName, reader, decoderContext, registry, boskInfo);
 				reader.readEndDocument();
-				List<Object> parameterValues;
-				try {
-					parameterValues = parameterValueList(nodeType, parameterValuesByName, parametersByName, boskInfo);
-				} catch (DeserializationException e) {
-					throw new BsonFormatException(e);
-				}
-				try {
-					return (T) factoryHandle.invoke(parameterValues.toArray());
-				} catch (Throwable e) {
-					throw new IllegalStateException("Error decoding " + nodeClass.getSimpleName() + ": " + e.getMessage(), e);
-				}
+				return finishDecode(nodeType, nodeClass, parameterValuesByName, parametersByName, factoryHandle, boskInfo);
 			}
 
 			@Override
@@ -456,6 +445,21 @@ public final class BsonSerializer extends StateTreeSerializer {
 				return nodeClass;
 			}
 		};
+	}
+
+	@SuppressWarnings("unchecked")
+	private <T extends StateTreeNode> T finishDecode(Type nodeType, Class<T> nodeClass, Map<String, Object> parameterValuesByName, LinkedHashMap<String, RecordComponent> parametersByName, MethodHandle factoryHandle, BoskInfo<?> boskInfo) {
+		List<Object> parameterValues;
+		try {
+			parameterValues = parameterValueList(nodeType, parameterValuesByName, parametersByName, boskInfo);
+		} catch (DeserializationException e) {
+			throw new BsonFormatException(e);
+		}
+		try {
+			return (T) factoryHandle.invoke(parameterValues.toArray());
+		} catch (Throwable e) {
+			throw new IllegalStateException("Error decoding " + nodeClass.getSimpleName() + ": " + e.getMessage(), e);
+		}
 	}
 
 	@SuppressWarnings("unchecked")
