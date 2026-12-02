@@ -531,13 +531,14 @@ public final class BsonSerializer extends StateTreeSerializer {
 		Class<E> entryClass = (Class<E>) rawClass(entryType).asSubclass(Entity.class);
 		Codec<E> entryCodec = getCodec(entryType, entryClass, registry, boskInfo);
 		return new Codec<>() {
+			private final MethodHandle writerHandle = catalogWriterHandle(entryClass, registry);
+
 			@Override public Class<Catalog<E>> getEncoderClass() { return catalogClass; }
 
 			@Override
 			public void encode(BsonWriter writer, Catalog<E> value, EncoderContext encoderContext) {
-				MethodHandle fieldWriter = catalogWriterHandle(entryClass, registry);
 				try {
-					fieldWriter.invoke(value, writer, encoderContext);
+					writerHandle.invoke(value, writer, encoderContext);
 				} catch (Throwable e) {
 					throw new IllegalStateException("Error encoding " + catalogType + ": " + e.getMessage(), e);
 				}
@@ -589,13 +590,14 @@ public final class BsonSerializer extends StateTreeSerializer {
 		Codec<Reference> referenceCodec = getCodec(Reference.class, Reference.class, registry, boskInfo);
 
 		return new Codec<>() {
+			private final MethodHandle writerHandle = sideTableWriterHandle(valueType, registry);
+
 			@Override public Class<SideTable<K, V>> getEncoderClass() { return sideTableClass; }
 
 			@Override
 			public void encode(BsonWriter writer, SideTable<K, V> value, EncoderContext encoderContext) {
-				MethodHandle fieldWriter = sideTableWriterHandle(valueType, registry);
 				try {
-					fieldWriter.invoke(value, writer, encoderContext);
+					writerHandle.invoke(value, writer, encoderContext);
 				} catch (Throwable e) {
 					throw new IllegalStateException("Error encoding " + sideTableType + ": " + e.getMessage(), e);
 				}
