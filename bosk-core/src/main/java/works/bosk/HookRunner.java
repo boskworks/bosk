@@ -17,11 +17,11 @@ import org.slf4j.LoggerFactory;
 import works.bosk.internal.ConcurrentAppendOnlyList;
 
 import static java.util.Objects.requireNonNull;
+import static works.bosk.HookBacklog.PendingHooks;
 import static works.bosk.OverloadController.Mode.CATCH_UP;
 import static works.bosk.OverloadController.Mode.OVERLOAD;
 import static works.bosk.OverloadController.Mode.PROBATION;
 import static works.bosk.OverloadController.Mode.STANDARD;
-import static works.bosk.HookBacklog.PendingHooks;
 import static works.bosk.logging.MappedDiagnosticContext.setupMDC;
 
 /**
