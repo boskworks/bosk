@@ -30,6 +30,7 @@ import org.bson.codecs.ValueCodecProvider;
 import org.bson.codecs.configuration.CodecProvider;
 import org.bson.codecs.configuration.CodecRegistry;
 import org.bson.conversions.Bson;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import works.bosk.BoskInfo;
@@ -417,6 +418,11 @@ public final class BsonSerializer extends StateTreeSerializer {
 		Constructor<?> constructor = ReferenceUtils.getCanonicalConstructor(nodeClass);
 		LinkedHashMap<String, RecordComponent> parametersByName = Stream.of(nodeClass.getRecordComponents()).collect(toMap(RecordComponent::getName, p->p, (x, y)->{ throw new BsonFormatException("Two record components with same name \"" + x.getName() + "\": " + x + "; " + y); }, LinkedHashMap::new));
 
+		Map<String, ComponentPlan> plansByName = new HashMap<>(parametersByName.size() * 2);
+		for (RecordComponent component : parametersByName.values()) {
+			plansByName.put(component.getName(), new ComponentPlan(nodeType, component));
+		}
+
 		MethodHandle writerHandle = computeAllFieldsWriterHandle(nodeType, parametersByName, registry, boskInfo);
 		MethodHandle factoryHandle = computeFactoryHandle(constructor);
 
@@ -433,22 +439,11 @@ public final class BsonSerializer extends StateTreeSerializer {
 			}
 
 			@Override
-			@SuppressWarnings("unchecked")
 			public T decode(BsonReader reader, DecoderContext decoderContext) {
 				reader.readStartDocument();
-				Map<String, Object> parameterValuesByName = gatherParameterValuesByName(nodeType, parametersByName, reader, decoderContext, registry, boskInfo);
+				Map<String, Object> parameterValuesByName = gatherParameterValuesByName(nodeType, plansByName, reader, decoderContext, registry, boskInfo);
 				reader.readEndDocument();
-				List<Object> parameterValues;
-				try {
-					parameterValues = parameterValueList(nodeType, parameterValuesByName, parametersByName, boskInfo);
-				} catch (DeserializationException e) {
-					throw new BsonFormatException(e);
-				}
-				try {
-					return (T) factoryHandle.invoke(parameterValues.toArray());
-				} catch (Throwable e) {
-					throw new IllegalStateException("Error decoding " + nodeClass.getSimpleName() + ": " + e.getMessage(), e);
-				}
+				return finishDecode(nodeType, nodeClass, parameterValuesByName, parametersByName, factoryHandle, boskInfo);
 			}
 
 			@Override
@@ -456,6 +451,21 @@ public final class BsonSerializer extends StateTreeSerializer {
 				return nodeClass;
 			}
 		};
+	}
+
+	@SuppressWarnings("unchecked")
+	private <T extends StateTreeNode> T finishDecode(Type nodeType, Class<T> nodeClass, Map<String, Object> parameterValuesByName, LinkedHashMap<String, RecordComponent> parametersByName, MethodHandle factoryHandle, BoskInfo<?> boskInfo) {
+		List<Object> parameterValues;
+		try {
+			parameterValues = parameterValueList(nodeType, parameterValuesByName, parametersByName, boskInfo);
+		} catch (DeserializationException e) {
+			throw new BsonFormatException(e);
+		}
+		try {
+			return (T) factoryHandle.invoke(parameterValues.toArray());
+		} catch (Throwable e) {
+			throw new IllegalStateException("Error decoding " + nodeClass.getSimpleName() + ": " + e.getMessage(), e);
+		}
 	}
 
 	@SuppressWarnings("unchecked")
@@ -531,13 +541,14 @@ public final class BsonSerializer extends StateTreeSerializer {
 		Class<E> entryClass = (Class<E>) rawClass(entryType).asSubclass(Entity.class);
 		Codec<E> entryCodec = getCodec(entryType, entryClass, registry, boskInfo);
 		return new Codec<>() {
+			private final MethodHandle writerHandle = catalogWriterHandle(entryClass, registry);
+
 			@Override public Class<Catalog<E>> getEncoderClass() { return catalogClass; }
 
 			@Override
 			public void encode(BsonWriter writer, Catalog<E> value, EncoderContext encoderContext) {
-				MethodHandle fieldWriter = catalogWriterHandle(entryClass, registry);
 				try {
-					fieldWriter.invoke(value, writer, encoderContext);
+					writerHandle.invoke(value, writer, encoderContext);
 				} catch (Throwable e) {
 					throw new IllegalStateException("Error encoding " + catalogType + ": " + e.getMessage(), e);
 				}
@@ -589,13 +600,14 @@ public final class BsonSerializer extends StateTreeSerializer {
 		Codec<Reference> referenceCodec = getCodec(Reference.class, Reference.class, registry, boskInfo);
 
 		return new Codec<>() {
+			private final MethodHandle writerHandle = sideTableWriterHandle(valueType, registry);
+
 			@Override public Class<SideTable<K, V>> getEncoderClass() { return sideTableClass; }
 
 			@Override
 			public void encode(BsonWriter writer, SideTable<K, V> value, EncoderContext encoderContext) {
-				MethodHandle fieldWriter = sideTableWriterHandle(valueType, registry);
 				try {
-					fieldWriter.invoke(value, writer, encoderContext);
+					writerHandle.invoke(value, writer, encoderContext);
 				} catch (Throwable e) {
 					throw new IllegalStateException("Error encoding " + sideTableType + ": " + e.getMessage(), e);
 				}
@@ -644,12 +656,12 @@ public final class BsonSerializer extends StateTreeSerializer {
 	/**
 	 * @return Map not necessarily in any particular order; caller is expected to apply any desired ordering.
 	 */
-	private <R extends StateTreeNode> Map<String, Object> gatherParameterValuesByName(Type nodeType, Map<String, RecordComponent> componentsByName, BsonReader reader, DecoderContext decoderContext, CodecRegistry registry, BoskInfo<R> boskInfo) {
+	private <R extends StateTreeNode> Map<String, Object> gatherParameterValuesByName(Type nodeType, Map<String, ComponentPlan> plansByName, BsonReader reader, DecoderContext decoderContext, CodecRegistry registry, BoskInfo<R> boskInfo) {
 		Class<?> nodeClass = rawClass(nodeType);
 		Map<String, Object> parameterValuesByName = new HashMap<>();
 		while (reader.readBsonType() != BsonType.END_OF_DOCUMENT) {
 			String fieldName = reader.readName();
-			RecordComponent component = componentsByName.get(fieldName);
+			ComponentPlan component = plansByName.get(fieldName);
 			if (component == null) {
 				if (ignoreUnrecognizedField(nodeClass, fieldName)) {
 					reader.skipValue();
@@ -660,7 +672,7 @@ public final class BsonSerializer extends StateTreeSerializer {
 			}
 			Object value;
 			try (@SuppressWarnings("unused") DeserializationScope s = nodeFieldDeserializationScope(nodeClass, fieldName)) {
-				value = decodeValue(resolveTypeVariables(component.getGenericType(), nodeType), reader, decoderContext, registry, boskInfo);
+				value = component.decode(reader, decoderContext, registry, boskInfo);
 			}
 			Object old = parameterValuesByName.put(fieldName, value);
 			if (old != null) {
@@ -668,21 +680,6 @@ public final class BsonSerializer extends StateTreeSerializer {
 			}
 		}
 		return parameterValuesByName;
-	}
-
-	private <R extends StateTreeNode> Object decodeValue(Type valueType, BsonReader reader, DecoderContext decoderContext, CodecRegistry registry, BoskInfo<R> boskInfo) {
-		Class<?> valueClass = rawClass(valueType);
-		Object value;
-		if (Phantom.class.isAssignableFrom(valueClass)) {
-			throw new BsonFormatException("Unexpected Phantom field");
-		} else if (Optional.class.isAssignableFrom(valueClass)) {
-			// Optional field is present in BSON; wrap it using Optional.of
-			Type contentsType = parameterType(valueType, Optional.class, 0);
-			value = Optional.of(decodeValue(contentsType, reader, decoderContext, registry, boskInfo));
-		} else {
-			value = getCodec(valueType, valueClass, registry, boskInfo).decode(reader, decoderContext);
-		}
-		return value;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -814,6 +811,48 @@ public final class BsonSerializer extends StateTreeSerializer {
 
 	@SuppressWarnings({"unused", "EmptyMethod"}) // WRITE_NOTHING
 	private static void writeNothing(Object node, BsonWriter writer, EncoderContext context) {}
+
+	/**
+	 * The resolved type and codec for one record component, computed once when
+	 * the record's codec is built.
+	 */
+	private final class ComponentPlan {
+		private final Type valueType;
+		private final Class<?> valueClass;
+		private final boolean optional;
+		private final boolean phantom;
+
+		/**
+		 * The component's codec. Record codecs can be recursive, such as a
+		 * record that contains a {@code Catalog} of itself, so resolving this
+		 * during codec construction would recurse before the enclosing codec
+		 * exists. Resolve it on first use instead.
+		 */
+		private volatile @Nullable Codec<Object> codec;
+
+		private ComponentPlan(Type nodeType, RecordComponent component) {
+			Type resolvedType = resolveTypeVariables(component.getGenericType(), nodeType);
+			Class<?> raw = rawClass(resolvedType);
+			this.phantom = Phantom.class.isAssignableFrom(raw);
+			this.optional = !phantom && Optional.class.isAssignableFrom(raw);
+			this.valueType = optional ? parameterType(resolvedType, Optional.class, 0) : resolvedType;
+			this.valueClass = rawClass(valueType);
+		}
+
+		@SuppressWarnings("unchecked")
+		private Object decode(BsonReader reader, DecoderContext decoderContext, CodecRegistry registry, BoskInfo<?> boskInfo) {
+			if (phantom) {
+				throw new BsonFormatException("Unexpected Phantom field");
+			}
+			Codec<Object> c = codec;
+			if (c == null) {
+				c = (Codec<Object>) getCodec(valueType, valueClass, registry, boskInfo);
+				codec = c;
+			}
+			Object value = c.decode(reader, decoderContext);
+			return optional ? Optional.of(value) : value;
+		}
+	}
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(BsonSerializer.class);
 

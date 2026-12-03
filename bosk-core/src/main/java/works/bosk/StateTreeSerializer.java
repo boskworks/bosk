@@ -13,7 +13,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -65,7 +64,7 @@ public abstract class StateTreeSerializer {
 
 	public final DeserializationScope newDeserializationScope(Path newPath) {
 		DeserializationScope outerScope = currentScope.get();
-		DeserializationScope newScope = new NestedDeserializationScope(
+		DeserializationScope newScope = new PathScope(
 			outerScope,
 			newPath,
 			outerScope.bindingEnvironment());
@@ -79,7 +78,7 @@ public abstract class StateTreeSerializer {
 
 	public final DeserializationScope overlayScope(BindingEnvironment env) {
 		DeserializationScope outerScope = currentScope.get();
-		DeserializationScope newScope = new NestedDeserializationScope(
+		DeserializationScope newScope = new PathScope(
 			outerScope,
 			outerScope.path(),
 			outerScope.bindingEnvironment().overlay(env));
@@ -89,9 +88,9 @@ public abstract class StateTreeSerializer {
 
 	public final DeserializationScope entryDeserializationScope(Identifier entryID) {
 		DeserializationScope outerScope = currentScope.get();
-		DeserializationScope newScope = new NestedDeserializationScope(
+		DeserializationScope newScope = new SegmentScope(
 			outerScope,
-			outerScope.path().then(entryID.toString()),
+			entryID.toString(),
 			outerScope.bindingEnvironment());
 		currentScope.set(newScope);
 		return newScope;
@@ -99,9 +98,9 @@ public abstract class StateTreeSerializer {
 
 	public final DeserializationScope taggedUnionCaseDeserializationScope(String tag) {
 		DeserializationScope outerScope = currentScope.get();
-		DeserializationScope newScope = new NestedDeserializationScope(
+		DeserializationScope newScope = new SegmentScope(
 			outerScope,
-			outerScope.path().then(tag),
+			tag,
 			outerScope.bindingEnvironment());
 		currentScope.set(newScope);
 		return newScope;
@@ -111,9 +110,9 @@ public abstract class StateTreeSerializer {
 		DeserializationPath annotation = infoFor(nodeClass).annotatedParameters_DeserializationPath.get(fieldName);
 		DeserializationScope outerScope = currentScope.get();
 		if (annotation == null) {
-			DeserializationScope newScope = new NestedDeserializationScope(
+			DeserializationScope newScope = new SegmentScope(
 				outerScope,
-				outerScope.path().then(fieldName),
+				fieldName,
 				outerScope.bindingEnvironment());
 			currentScope.set(newScope);
 			return newScope;
@@ -123,7 +122,7 @@ public abstract class StateTreeSerializer {
 					.parseParameterized(annotation.value())
 					.boundBy(outerScope.bindingEnvironment());
 				if (path.numParameters() == 0) {
-					DeserializationScope newScope = new NestedDeserializationScope(
+					DeserializationScope newScope = new PathScope(
 						outerScope,
 						path,
 						outerScope.bindingEnvironment());
@@ -185,46 +184,59 @@ public abstract class StateTreeSerializer {
 	 * thread-local scope.
 	 */
 	// Can't be a record because this is an inner class
-	private final class NestedDeserializationScope implements DeserializationScope {
+	private abstract sealed class NestedDeserializationScope implements DeserializationScope permits PathScope, SegmentScope {
 		private final DeserializationScope outer;
-		private final Path path;
 		private final BindingEnvironment bindingEnvironment;
 
-		public NestedDeserializationScope(DeserializationScope outer, Path path, BindingEnvironment bindingEnvironment) {
-			this.outer = outer;
-			this.path = path;
-			this.bindingEnvironment = bindingEnvironment;
+		private NestedDeserializationScope(DeserializationScope outer, BindingEnvironment bindingEnvironment) {
+			this.outer = requireNonNull(outer);
+			this.bindingEnvironment = requireNonNull(bindingEnvironment);
+		}
+
+		final DeserializationScope outer() {
+			return outer;
 		}
 
 		@Override
-		public void close() {
-			currentScope.set(requireNonNull(outer));
+		public final void close() {
+			currentScope.set(outer);
+		}
+
+		@Override
+		public final BindingEnvironment bindingEnvironment() {
+			return bindingEnvironment;
+		}
+	}
+
+	private final class PathScope extends NestedDeserializationScope {
+		private final Path path;
+
+		private PathScope(DeserializationScope outer, Path path, BindingEnvironment bindingEnvironment) {
+			super(outer, bindingEnvironment);
+			this.path = requireNonNull(path);
 		}
 
 		@Override
 		public Path path() {
-			return this.path;
+			return path;
+		}
+	}
+
+	/**
+	 * A scope that knows only the segment below its parent, and computes the
+	 * full path only if someone asks for it. Most field scopes never do.
+	 */
+	private final class SegmentScope extends NestedDeserializationScope {
+		private final String segment;
+
+		private SegmentScope(DeserializationScope outer, String segment, BindingEnvironment bindingEnvironment) {
+			super(outer, bindingEnvironment);
+			this.segment = requireNonNull(segment);
 		}
 
 		@Override
-		public BindingEnvironment bindingEnvironment() {
-			return this.bindingEnvironment;
-		}
-
-		@Override
-		public boolean equals(Object o) {
-			if (o == null || getClass() != o.getClass()) {
-				return false;
-			}
-			NestedDeserializationScope that = (NestedDeserializationScope) o;
-			return Objects.equals(outer, that.outer)
-				&& Objects.equals(path, that.path)
-				&& Objects.equals(bindingEnvironment, that.bindingEnvironment);
-		}
-
-		@Override
-		public int hashCode() {
-			return Objects.hash(outer, path, bindingEnvironment);
+		public Path path() {
+			return outer().path().then(segment);
 		}
 	}
 
