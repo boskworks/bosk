@@ -6,6 +6,7 @@ import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import java.io.IOException;
 import org.bson.BsonDocument;
 import org.bson.BsonTimestamp;
+import org.jspecify.annotations.Nullable;
 import works.bosk.BoskContext;
 import works.bosk.Identifier;
 import works.bosk.Reference;
@@ -146,9 +147,12 @@ sealed public interface FormatDriver<R extends StateTreeNode>
 	 * by using upsert or replace operations, for example.
 	 * <p>
 	 * The manifest is written by {@link MainDriver}, not here.
+	 *
 	 * @param state the desired state; the format driver writes it as given
+	 * @param existingRootDocument the root document to update in place,
+	 * or {@code null} to write the state from scratch
 	 */
-	void writeAllState(R state);
+	void writeAllState(R state, @Nullable BsonDocument existingRootDocument);
 
 	/**
 	 * @return a query filter that returns documents corresponding to the roots of the state tree.

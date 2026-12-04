@@ -434,7 +434,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		// These reads catch a collection this driver can no longer follow: another
 		// format has a different epoch, and a root deleted without replacement is
 		// missing, so fail and reload instead of waiting for writes we never see.
-		// A same-format refurbish keeps the epoch; the receiver's reload catches it.
+		// A same-format refurbish keeps the epoch and the root, so its root write
+		// is a normal state event that the flush can wait for.
 		collection.requireNoTransaction();
 		requireExpectedEpoch();
 		// A single absolute deadline for the whole attempt: the probe and the
@@ -451,9 +452,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * A collection rewritten into another format has a different epoch, and so
 	 * does a reinitialized collection, so a flush fails and reloads rather than
 	 * waiting for writes that belong to the new collection.
-	 * A same-format refurbish keeps the epoch, but it deletes the root, which
-	 * makes the receiver reload; its writes are state writes, so a flush waits
-	 * for them in any case.
+	 * A same-format refurbish keeps the epoch and updates the root in place,
+	 * so a flush waits for its root write as it would for any other state write.
 	 * The root check covers a root deleted without replacing the collection.
 	 *
 	 * @throws FlushFailureException if the manifest or root is missing,
@@ -648,6 +648,30 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		fieldValues.put(DocumentFields.state.name(), initialState);
 
 		return fieldValues;
+	}
+
+	/**
+	 * Builds the update that replaces the fields of an existing root document.
+	 * <p>
+	 * The update sets every field of {@code rootDocument}, and unsets top-level
+	 * fields of {@code existingRootDocument} that the new document no longer has.
+	 * The {@code _id} is left alone: the filter identifies the document, and it
+	 * cannot be changed.
+	 */
+	protected BsonDocument inPlaceRootUpdate(BsonDocument rootDocument, BsonDocument existingRootDocument) {
+		BsonDocument set = rootDocument.clone();
+		set.remove(DocumentFields._id.name());
+		BsonDocument update = new BsonDocument("$set", set);
+		BsonDocument unset = new BsonDocument();
+		for (String field : existingRootDocument.keySet()) {
+			if (!DocumentFields._id.name().equals(field) && !rootDocument.containsKey(field)) {
+				unset.put(field, BsonNull.VALUE);
+			}
+		}
+		if (!unset.isEmpty()) {
+			update.put("$unset", unset);
+		}
+		return update;
 	}
 
 	protected boolean isManifestID(BsonValue documentId) {
