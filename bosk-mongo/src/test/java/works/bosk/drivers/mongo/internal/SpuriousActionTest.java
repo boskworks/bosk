@@ -165,6 +165,7 @@ public class SpuriousActionTest extends AbstractMongoDriverTest {
 			TestEntity.class,
 			AbstractMongoDriverTest::initialState,
 			BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
+		int connectionsBefore = errorRecorder.connectionSuccessCount;
 
 		MongoCollection<Document> counterfeitCollection = mongoService.client()
 			.getDatabase(databaseName)
@@ -183,6 +184,8 @@ public class SpuriousActionTest extends AbstractMongoDriverTest {
 		counterfeitCollection.insertOne(doc);
 
 		bosk.driver().flush();
+		assertEquals(connectionsBefore, errorRecorder.connectionSuccessCount,
+			"Ignoring an unrelated event must not force a reconnect");
 		TestEntity expected = initialRoot(bosk);
 		try (var _ = bosk.readSession()) {
 			TestEntity actual = bosk.rootReference().value();

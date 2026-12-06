@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
+import com.mongodb.MongoInterruptedException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
@@ -90,6 +91,22 @@ class UpdateDriverTest {
 			return DONE;
 		});
 		assertTrue(documentExists("atomic"));
+	}
+
+	@Test
+	void mongoInterrupt_doesNotDisconnect() {
+		MongoInterruptedException interrupt = new MongoInterruptedException(
+			"Interrupted",
+			new InterruptedException());
+		try {
+			assertThrows(MongoInterruptedException.class, () -> driver.execute((AtomicUpdateOperation) collection -> {
+				Thread.currentThread().interrupt();
+				throw interrupt;
+			}));
+			assertFalse(Thread.currentThread().isInterrupted(), "The driver must clear the interrupt flag");
+		} finally {
+			Thread.interrupted();
+		}
 	}
 
 	@Test

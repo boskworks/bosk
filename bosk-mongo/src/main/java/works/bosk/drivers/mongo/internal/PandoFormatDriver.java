@@ -443,6 +443,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	public void onEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException, CollectionRewrittenException {
 		if (isLockOnlyUpdate(event)) {
 			LOGGER.trace("Ignoring lock-only update on {}", event.getDocumentKey());
+			markIgnoredEvent(event);
 			return;
 		}
 		fieldTracker.processEvent(event);
@@ -454,10 +455,12 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			 * so incompatible database changes don't go unnoticed.
 			 */
 			validateManifestEvent(event, Manifest.forPando(format, epoch));
+			markIgnoredEvent(event);
 			return;
 		}
 		if (!(bsonDocumentID instanceof BsonString s) || !(s.getValue().contains("|"))) {
 			LOGGER.debug("Ignoring event for unrecognized document key: {} type {}", event.getDocumentKey(), bsonDocumentID.getClass());
+			markIgnoredEvent(event);
 			return;
 		}
 		if (event.getOperationType() == DELETE && ROOT_DOCUMENT_ID.equals(bsonDocumentID)) {
@@ -466,6 +469,11 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 		validateEventEpoch(event);
 
 		routeEvent(event);
+	}
+
+	private void markIgnoredEvent(ChangeStreamDocument<BsonDocument> event) {
+		// The event does not change the local state, but a flush waiting for it must still complete.
+		markSubmitted(requireNonNull(event.getClusterTime()));
 	}
 
 	@Override

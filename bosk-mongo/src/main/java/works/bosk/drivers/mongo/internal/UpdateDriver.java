@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoException;
+import com.mongodb.MongoInterruptedException;
 import com.mongodb.MongoOperationTimeoutException;
 import com.mongodb.TransactionOptions;
 import java.time.Duration;
@@ -122,6 +123,13 @@ final class UpdateDriver implements BoskDriver {
 			Outcome outcome;
 			try {
 				outcome = operation.execute(collection);
+			} catch (MongoInterruptedException e) {
+				// The MongoDB driver sets the interrupt flag before throwing.
+				// An interrupt gives us no indication that we've lost the
+				// ability to follow the collection's state via change events,
+				// so clear the flag and let MainDriver retry without disconnecting.
+				Thread.interrupted();
+				throw e;
 			} catch (MongoException e) {
 				throw disconnect(e);
 			}
@@ -165,6 +173,11 @@ final class UpdateDriver implements BoskDriver {
 				}
 				return null;
 			});
+		} catch (MongoInterruptedException e) {
+			// See runAtomic: an interrupt gives no indication that we've lost
+			// the ability to follow the collection's state.
+			Thread.interrupted();
+			throw e;
 		} catch (MongoException e) {
 			throw transactionFailure(e);
 		}
