@@ -478,6 +478,7 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		}
 		BsonDocument rootDocument = collection
 			.findLatest(rootDocumentsFilter())
+			.projection(fields(include(DocumentFields.epoch.name())))
 			.limit(1)
 			.first();
 		if (rootDocument == null) {
