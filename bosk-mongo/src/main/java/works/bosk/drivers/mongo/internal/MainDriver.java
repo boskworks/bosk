@@ -2,6 +2,7 @@ package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoException;
+import com.mongodb.MongoInterruptedException;
 import com.mongodb.TransactionOptions;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
@@ -987,12 +988,15 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// so don't disconnect a healthy driver.
 				throw e;
 			} catch (Exception e) {
-				if (e instanceof InterruptedException) {
-					// We can't catch InterruptedException in its own clause, because the operation's
+				if (e instanceof InterruptedException || e instanceof MongoInterruptedException) {
+					// We can't catch these in their own clauses, because the operation's
 					// thrown type is the generic type parameter X, which could be any checked exception.
-					// An interrupt is not a database-health problem, so don't disconnect
-					// a healthy driver. Retry immediately (waitAndRetry skips its wait
-					// because the driver is healthy).
+					// The MongoDB driver wraps interrupts as MongoInterruptedException.
+					// An interrupt gives us no indication that we've lost the ability
+					// to follow the collection's state via change events, so don't
+					// disconnect a healthy driver. Retry immediately (waitAndRetry
+					// skips its wait because the driver is healthy).
+					Thread.interrupted();
 					LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
 					waitAndRetry(operation, description, args);
 				} else {
