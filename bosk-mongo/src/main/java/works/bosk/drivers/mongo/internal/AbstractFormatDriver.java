@@ -541,15 +541,18 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		checkDeadline(deadlineNanos);
 		try {
 			try (var backlogProbe = openBacklogCursor(position)) {
-				var first = backlogProbe.tryNext();
-				if (first == null) {
-					LOGGER.debug("Flush probe found nothing pending");
-					return position;
+				while (true) {
+					var event = backlogProbe.tryNext();
+					if (event == null) {
+						LOGGER.debug("Flush probe found nothing pending");
+						return position;
+					}
+					position = latest(position, requireNonNull(event.getClusterTime()));
+					break;
 				}
 
 				checkDeadline(deadlineNanos);
 				try (var arrivalProbe = openArrivalCursor()) {
-					position = latest(position, requireNonNull(first.getClusterTime()));
 					while (true) {
 						checkDeadline(deadlineNanos);
 						var arrival = arrivalProbe.tryNext();
