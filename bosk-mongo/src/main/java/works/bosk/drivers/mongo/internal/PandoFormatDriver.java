@@ -47,7 +47,7 @@ import works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Outcome;
 import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.exceptions.NotYetImplementedException;
 
-import static com.mongodb.client.model.Filters.or;
+import static com.mongodb.client.model.Filters.and;
 import static com.mongodb.client.model.Filters.regex;
 import static com.mongodb.client.model.changestream.OperationType.DELETE;
 import static com.mongodb.client.model.changestream.OperationType.INSERT;
@@ -443,7 +443,6 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	public void onEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException, CollectionRewrittenException {
 		if (isLockOnlyUpdate(event)) {
 			LOGGER.trace("Ignoring lock-only update on {}", event.getDocumentKey());
-			markIgnoredEvent(event);
 			return;
 		}
 		fieldTracker.processEvent(event);
@@ -455,12 +454,10 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			 * so incompatible database changes don't go unnoticed.
 			 */
 			validateManifestEvent(event, Manifest.forPando(format, epoch));
-			markIgnoredEvent(event);
 			return;
 		}
 		if (!(bsonDocumentID instanceof BsonString s) || !(s.getValue().contains("|"))) {
 			LOGGER.debug("Ignoring event for unrecognized document key: {} type {}", event.getDocumentKey(), bsonDocumentID.getClass());
-			markIgnoredEvent(event);
 			return;
 		}
 		if (event.getOperationType() == DELETE && ROOT_DOCUMENT_ID.equals(bsonDocumentID)) {
@@ -471,19 +468,13 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 		routeEvent(event);
 	}
 
-	private void markIgnoredEvent(ChangeStreamDocument<BsonDocument> event) {
-		// The event does not change the local state, but a flush waiting for it must still complete.
-		markSubmitted(requireNonNull(event.getClusterTime()));
-	}
-
 	@Override
 	protected Bson lastStateChangeFilter() {
-		// The last write ends the transaction, so it is the one that submits the
-		// transaction downstream.
-		return or(
-			regex("fullDocument." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix()),
-			regex("updateDescription.updatedFields." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix())
-		);
+		// Only state documents can complete a Bosk change. The last write ends a
+		// transaction, so it is the one that submits the transaction downstream.
+		return and(
+			regex("documentKey._id", "^[|]"),
+			lastWriteFilter());
 	}
 
 	private void routeEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException {

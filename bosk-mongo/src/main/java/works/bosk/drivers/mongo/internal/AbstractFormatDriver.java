@@ -39,6 +39,8 @@ import static com.mongodb.client.model.Aggregates.match;
 import static com.mongodb.client.model.Aggregates.project;
 import static com.mongodb.client.model.Filters.and;
 import static com.mongodb.client.model.Filters.gt;
+import static com.mongodb.client.model.Filters.or;
+import static com.mongodb.client.model.Filters.regex;
 import static com.mongodb.client.model.Projections.fields;
 import static com.mongodb.client.model.Projections.include;
 import static com.mongodb.client.model.changestream.OperationType.INSERT;
@@ -495,6 +497,15 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * flush waits for these and ignores every other event.
 	 */
 	protected abstract Bson lastStateChangeFilter();
+
+	/**
+	 * @return a filter selecting events that carry a {@code last:} writeId
+	 */
+	protected static Bson lastWriteFilter() {
+		return or(
+			regex("fullDocument." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix()),
+			regex("updateDescription.updatedFields." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix()));
+	}
 
 	/**
 	 * Reads the change stream from {@code start} until it can name a position
