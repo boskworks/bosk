@@ -288,16 +288,16 @@ This is expected rather than exceptional;
 it happens in particular when another bosk performs a `refurbish`.
 The `ChangeReceiver` reloads the state and continues without treating it as a problem.
 
-The `FormatDriver` keeps a `FlushBarrier` that records the cluster time of the last event
+The `FormatDriver` keeps a `FlushBarrier` that records the frontier of the last event
 whose changes have been submitted downstream.
-The barrier has no position until the driver marks the initial state's position with
+The barrier has no frontier until the driver marks the initial state's frontier with
 `markLoaded`: the snapshot's cluster time, or the commit that initialized the collection.
-Pando advances the cluster time when it submits a transaction at its last
+Pando advances the frontier when it submits a transaction at its last
 write, using that write's cluster time. A standalone event
 is submitted at itself, and an event that changes no state contributes no
-position. Sequoia advances it for each state-document event it processes.
+frontier. Sequoia advances it for each state-document event it processes.
 `flush()` first reads the manifest and root with local read concern to confirm
-the collection has not been rewritten, then captures the position and probes the
+the collection has not been rewritten, then captures the frontier and probes the
 change stream for state writes after it, waiting for the receiver to process them.
 Those reads make a flush fail and reload when it can no longer follow the
 collection: another format has a different epoch, and a root deleted without
@@ -308,7 +308,7 @@ The write a Pando flush waits for is a `last:` write; in Sequoia it is the
 root document write.
 An acknowledged write is already in the oplog when `flush()` begins, because
 writes use `WriteConcern.MAJORITY` and change streams report only
-majority-committed changes; the probe starts at the barrier position on the
+majority-committed changes; the probe starts at the barrier frontier on the
 first read, and later where the previous read finished, so it covers anything
 the receiver has not submitted yet without reading the same updates twice.
 A write made directly to the database is outside that guarantee: if it is invalid,
@@ -316,17 +316,17 @@ the receiver eventually rejects it and reloads, but a flush need not wait for th
 
 Flushes that call at the same time share one read of the change stream. A flush
 that arrives while a read is in flight waits for
-the next one, because that read began before the flush called, so its position
+the next one, because that read began before the flush called, so its frontier
 can be behind the flush's writes. Every flush waiting when a read begins shares
-its position, and each then waits for that position on the barrier separately,
+its frontier, and each then waits for that frontier on the barrier separately,
 with its own deadline. The barrier chooses which read serves a flush and the
 driver supplies the read, so the barrier stays independent of the format. An
 idle bosk holds no probe cursor, because each read opens and closes its own.
 
-Each read starts where the previous one finished, or at the receiver's position
+Each read starts where the previous one finished, or at the receiver's frontier
 if that is newer. A burst of flushes therefore reads each event once, rather
 than each read starting over from a receiver that has not caught up yet. The
-barrier remembers the last position a read reported for that purpose.
+barrier remembers the last frontier a read reported for that purpose.
 
 Flush's reads must come from the primary.
 Every write reaches the primary before it's acknowledged, so the primary is the

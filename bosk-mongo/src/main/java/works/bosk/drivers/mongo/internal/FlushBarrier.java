@@ -14,7 +14,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * Tracks the cluster time through which the format driver has submitted change
  * events downstream, and lets {@link AbstractFormatDriver#flush() flush} wait
- * for the format driver to reach a given cluster time.
+ * for the format driver to reach a given frontier.
  * <p>
  * The receiver calls {@link #markSubmitted} with an event's cluster time only
  * after it has submitted that event's changes downstream, if any. For a
@@ -26,19 +26,19 @@ import static java.util.Objects.requireNonNull;
  * collection, cluster times no longer order all events, so {@code flush()} is
  * best-effort.
  * <p>
- * It also decides which read of the change stream produces the position a flush
+ * It also decides which read of the change stream produces the frontier a flush
  * waits for. A flush that arrives while a read is in flight waits for the next
- * one, so every flush waiting when a read begins shares its position. A flood of
+ * one, so every flush waiting when a read begins shares its frontier. A flood of
  * flushes therefore costs one read per cohort rather than one per flush.
  *
  * @see <a href="https://github.com/boskworks/bosk/issues/567">issue #567</a>
  */
 class FlushBarrier {
 	/**
-	 * The latest cluster time through which changes have been submitted
-	 * downstream, or null until the first position is marked.
+	 * The latest frontier through which changes have been submitted downstream,
+	 * or null until the first frontier is marked.
 	 */
-	private @Nullable BsonTimestamp submittedThrough;
+	private @Nullable Frontier submittedThrough;
 	private boolean closed;
 	private int waiterCount;
 	/** The cohort that flush calls arriving now will wait for. */
@@ -46,12 +46,12 @@ class FlushBarrier {
 	/** Whether a read is running on behalf of a cohort. */
 	private boolean reading;
 	/**
-	 * The newest position a read has reported, or a position before any real one
+	 * The newest frontier a read has reported, or a frontier before any real one
 	 * until then. The next read starts from here rather than from the submitted
-	 * position, so a burst of flushes reads each event once instead of once per
+	 * frontier, so a burst of flushes reads each event once instead of once per
 	 * cohort.
 	 */
-	private BsonTimestamp probePosition = BEFORE_EVERYTHING;
+	private Frontier probeFrontier = Frontier.BEFORE_EVERYTHING;
 
 	FlushBarrier() {
 		LOGGER.debug("New flush barrier [{}]", identityHashCode(this));
@@ -62,43 +62,43 @@ class FlushBarrier {
 	 * includes every state write at or before this time.
 	 */
 	synchronized void markLoaded(BsonTimestamp loadTime) {
-		markPosition(loadTime);
+		markFrontier(new Frontier(loadTime));
 	}
 
 	/**
 	 * Records that a change event has been submitted downstream, waking any flush
-	 * waiting for such a cluster time.
+	 * waiting for such a frontier.
 	 * <p>
 	 * This assumes the change stream delivers events in non-decreasing
 	 * cluster-time order, so nothing older can still arrive.
 	 */
 	synchronized void markSubmitted(BsonTimestamp submittedThrough) {
-		markPosition(submittedThrough);
+		markFrontier(new Frontier(submittedThrough));
 	}
 
-	private void markPosition(BsonTimestamp submittedThrough) {
+	private void markFrontier(Frontier frontier) {
 		if (closed) {
-			LOGGER.debug("Closed FlushBarrier ignoring cluster time {} [{}]", submittedThrough, identityHashCode(this));
+			LOGGER.debug("Closed FlushBarrier ignoring frontier {} [{}]", frontier, identityHashCode(this));
 			return;
 		}
-		if (this.submittedThrough == null || submittedThrough.compareTo(this.submittedThrough) > 0) {
-			LOGGER.trace("Submitted through {} [{}]", submittedThrough, identityHashCode(this));
-			this.submittedThrough = submittedThrough;
+		if (submittedThrough == null || frontier.time().compareTo(submittedThrough.time()) > 0) {
+			LOGGER.trace("Submitted through {} [{}]", frontier, identityHashCode(this));
+			submittedThrough = frontier;
 			notifyAll();
 		}
 	}
 
 	/**
-	 * Waits until a position has been submitted, then returns it. The first
-	 * position is the initial state's, so this waits until a flush may start.
+	 * Waits until a frontier has been submitted, then returns it. The first
+	 * frontier is the initial state's, so this waits until a flush may start.
 	 */
-	synchronized BsonTimestamp awaitSubmitted(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
+	synchronized Frontier awaitSubmitted(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
 		while (true) {
 			throwIfClosed();
 			if (submittedThrough != null) {
 				return submittedThrough;
 			}
-			awaitUntil(deadlineNanos, "a submitted position");
+			awaitUntil(deadlineNanos, "a submitted frontier");
 		}
 	}
 
@@ -106,14 +106,14 @@ class FlushBarrier {
 	 * Waits until the receiver has submitted every event at or before {@code target},
 	 * using the caller's deadline.
 	 */
-	synchronized void awaitSubmittedThrough(BsonTimestamp target, long deadlineNanos) throws InterruptedException, FlushTimeoutException {
+	synchronized void awaitSubmittedThrough(Frontier target, long deadlineNanos) throws InterruptedException, FlushTimeoutException {
 		while (true) {
 			throwIfClosed();
-			if (submittedThrough != null && submittedThrough.compareTo(target) >= 0) {
-				LOGGER.debug("Cluster time {} is satisfied by {} [{}]", target, submittedThrough, identityHashCode(this));
+			if (submittedThrough != null && submittedThrough.time().compareTo(target.time()) >= 0) {
+				LOGGER.debug("Frontier {} is satisfied by {} [{}]", target, submittedThrough, identityHashCode(this));
 				return;
 			}
-			awaitUntil(deadlineNanos, "submitted cluster time " + target + " (seen: " + submittedThrough + ")");
+			awaitUntil(deadlineNanos, "submitted frontier " + target + " (seen: " + submittedThrough + ")");
 		}
 	}
 
@@ -123,21 +123,21 @@ class FlushBarrier {
 	 * <p>
 	 * One read of the change stream serves the cohort of flushes that was waiting
 	 * when it began. A flush that arrives while a read is in flight waits for the
-	 * next one, because that read began before the flush called, so the position
-	 * it finds can be behind the flush's writes. Flushes that share a position
+	 * next one, because that read began before the flush called, so the frontier
+	 * it finds can be behind the flush's writes. Flushes that share a frontier
 	 * then wait for it separately, each with its own deadline.
 	 *
-	 * @param read reads the change stream until it can name a position
+	 * @param read reads the change stream until it can name a frontier
 	 */
 	void awaitCaughtUpTo(ProbeRead read, long deadlineNanos) throws InterruptedException, FlushFailureException {
 		awaitSubmittedThrough(catchUpBound(read, deadlineNanos), deadlineNanos);
 	}
 
 	/**
-	 * Returns a position this flush can wait for, using a read shared with the
+	 * Returns a frontier this flush can wait for, using a read shared with the
 	 * other flushes that were waiting when it began.
 	 */
-	private BsonTimestamp catchUpBound(ProbeRead read, long deadlineNanos) throws InterruptedException, FlushFailureException {
+	private Frontier catchUpBound(ProbeRead read, long deadlineNanos) throws InterruptedException, FlushFailureException {
 		while (true) {
 			Cohort cohort;
 			boolean reader = false;
@@ -171,16 +171,16 @@ class FlushBarrier {
 	 * A failure goes only to the caller that ran the read. The cohort's waiters
 	 * are released to join the next one.
 	 */
-	private BsonTimestamp serveCohort(ProbeRead read, Cohort cohort, long deadlineNanos) throws InterruptedException, FlushFailureException {
+	private Frontier serveCohort(ProbeRead read, Cohort cohort, long deadlineNanos) throws InterruptedException, FlushFailureException {
 		try {
-			BsonTimestamp position = read.read(probeStartPosition(deadlineNanos), deadlineNanos);
+			Frontier frontier = read.read(probeStartFrontier(deadlineNanos), deadlineNanos);
 			synchronized (this) {
-				probePosition = later(probePosition, position);
-				cohort.bound = position;
+				probeFrontier = Frontier.later(probeFrontier, frontier);
+				cohort.bound = frontier;
 				reading = false;
 				notifyAll();
 			}
-			return position;
+			return frontier;
 		} catch (FlushFailureException | InterruptedException | RuntimeException | Error e) {
 			synchronized (this) {
 				cohort.failed = true;
@@ -192,32 +192,48 @@ class FlushBarrier {
 	}
 
 	/**
-	 * Returns the position a new read should start from: the newer of the
-	 * receiver's position and the last position a read reported.
+	 * Returns the frontier a new read should start from: the newer of the
+	 * receiver's frontier and the last frontier a read reported.
 	 */
-	private synchronized BsonTimestamp probeStartPosition(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
-		return later(awaitSubmitted(deadlineNanos), probePosition);
-	}
-
-	private static BsonTimestamp later(BsonTimestamp first, BsonTimestamp second) {
-		return first.compareTo(second) >= 0 ? first : second;
+	private synchronized Frontier probeStartFrontier(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
+		return Frontier.later(awaitSubmitted(deadlineNanos), probeFrontier);
 	}
 
 	/**
 	 * The result of one read, published to the flushes waiting for it.
 	 */
 	private static final class Cohort {
-		private @Nullable BsonTimestamp bound;
+		private @Nullable Frontier bound;
 		private boolean failed;
 	}
 
 	/**
-	 * Reads the change stream from {@code start} until it can name a position the
+	 * Reads the change stream from {@code start} until it can name a frontier the
 	 * barrier can be asked to reach.
 	 */
 	@FunctionalInterface
 	interface ProbeRead {
-		BsonTimestamp read(BsonTimestamp start, long deadlineNanos) throws FlushFailureException, InterruptedException;
+		Frontier read(Frontier start, long deadlineNanos) throws FlushFailureException, InterruptedException;
+	}
+
+	/**
+	 * A frontier in the collection's change stream.
+	 * <p>
+	 * The time orders frontiers.
+	 */
+	record Frontier(BsonTimestamp time) {
+		/**
+		 * @return the later of two frontiers
+		 */
+		static Frontier later(Frontier first, Frontier second) {
+			return first.time.compareTo(second.time) >= 0 ? first : second;
+		}
+
+		/**
+		 * A cluster time before any the server can report, so the first read starts
+		 * from the receiver's frontier.
+		 */
+		static final Frontier BEFORE_EVERYTHING = new Frontier(new BsonTimestamp(0, 0));
 	}
 
 	private void awaitUntil(long deadline, String description) throws InterruptedException, FlushTimeoutException {
@@ -251,12 +267,6 @@ class FlushBarrier {
 	synchronized int waiterCount() {
 		return waiterCount;
 	}
-
-	/**
-	 * A cluster time before any the server can report, so the first read starts
-	 * from the receiver's position.
-	 */
-	private static final BsonTimestamp BEFORE_EVERYTHING = new BsonTimestamp(0, 0);
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(FlushBarrier.class);
 }

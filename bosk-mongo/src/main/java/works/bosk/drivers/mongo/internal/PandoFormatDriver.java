@@ -594,7 +594,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			return;
 		}
 		// The writer sends the topmost document's write last, so the last event
-		// is the topmost write, and its cluster time is the position a flush
+		// is the topmost write, and its cluster time is the frontier a flush
 		// waits for.
 		ChangeStreamDocument<BsonDocument> topmostEvent = treeEvents.getLast();
 		BsonTimestamp submitted = requireNonNull(topmostEvent.getClusterTime());

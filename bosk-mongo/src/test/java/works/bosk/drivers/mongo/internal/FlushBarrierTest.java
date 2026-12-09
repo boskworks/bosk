@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static works.bosk.drivers.mongo.internal.FlushBarrier.Frontier;
 
 class FlushBarrierTest {
 	private static final Duration SHORT_TIMEOUT = Duration.ofMillis(10);
@@ -25,6 +26,17 @@ class FlushBarrierTest {
 
 	private static BsonTimestamp ts(int seconds) {
 		return new BsonTimestamp(seconds, 0);
+	}
+
+
+	private static Frontier at(int seconds) {
+		return new Frontier(ts(seconds));
+	}
+
+
+
+	private static void markEvent(FlushBarrier barrier, int seconds) {
+		barrier.markSubmitted(ts(seconds));
 	}
 
 	private static long shortDeadline() {
@@ -40,29 +52,29 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void noPositionUntilMarked() {
+	void noFrontierUntilMarked() {
 		FlushBarrier barrier = new FlushBarrier();
 
 		assertThrows(FlushTimeoutException.class, () -> barrier.awaitSubmitted(shortDeadline()));
 	}
 
 	@Test
-	void markSubmittedSetsThePosition() throws Exception {
+	void markSubmittedSetsTheFrontier() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
+		markEvent(barrier, 10);
 
-		assertEquals(ts(10), barrier.awaitSubmitted(longDeadline()));
+		assertEquals(ts(10), barrier.awaitSubmitted(longDeadline()).time());
 	}
 
 	@Test
 	void markSubmittedAdvancesAndWakesWaiters() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
+		markEvent(barrier, 10);
 
 		CountDownLatch done = new CountDownLatch(1);
 		Thread waiter = Thread.ofPlatform().start(() -> {
 			try {
-				barrier.awaitSubmittedThrough(ts(20), longDeadline());
+				barrier.awaitSubmittedThrough(at(20), longDeadline());
 				done.countDown();
 			} catch (Exception e) {
 				throw new AssertionError(e);
@@ -71,7 +83,7 @@ class FlushBarrierTest {
 
 		awaitWaiterEnqueued(barrier);
 
-		barrier.markSubmitted(ts(20));
+		markEvent(barrier, 20);
 		assertTrue(done.await(1, TimeUnit.SECONDS));
 		waiter.join();
 	}
@@ -79,21 +91,21 @@ class FlushBarrierTest {
 	@Test
 	void markSubmittedIsMonotone() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
-		barrier.markSubmitted(ts(20));
-		barrier.markSubmitted(ts(15));
+		markEvent(barrier, 10);
+		markEvent(barrier, 20);
+		markEvent(barrier, 15);
 
-		assertEquals(ts(20), barrier.awaitSubmitted(longDeadline()));
-		barrier.awaitSubmittedThrough(ts(20), longDeadline());
-		assertThrows(FlushTimeoutException.class, () -> barrier.awaitSubmittedThrough(ts(21), shortDeadline()));
+		assertEquals(ts(20), barrier.awaitSubmitted(longDeadline()).time());
+		barrier.awaitSubmittedThrough(at(20), longDeadline());
+		assertThrows(FlushTimeoutException.class, () -> barrier.awaitSubmittedThrough(at(21), shortDeadline()));
 	}
 
 	@Test
 	void closedBarrierStaysClosedAfterMarkSubmitted() {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
+		markEvent(barrier, 10);
 		barrier.close();
-		barrier.markSubmitted(ts(20));
+		markEvent(barrier, 20);
 
 		assertThrows(DisconnectedException.class, () -> barrier.awaitSubmitted(longDeadline()));
 	}
@@ -101,21 +113,21 @@ class FlushBarrierTest {
 	@Test
 	void closedBarrierFailsAnAlreadySatisfiedWait() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
+		markEvent(barrier, 10);
 		barrier.close();
 
-		assertThrows(DisconnectedException.class, () -> barrier.awaitSubmittedThrough(ts(10), longDeadline()));
+		assertThrows(DisconnectedException.class, () -> barrier.awaitSubmittedThrough(at(10), longDeadline()));
 	}
 
 	@Test
 	void closeWakesWaitersWithDisconnectedException() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
+		markEvent(barrier, 10);
 
 		CountDownLatch failed = new CountDownLatch(1);
 		Thread waiter = Thread.ofPlatform().start(() -> {
 			try {
-				barrier.awaitSubmittedThrough(ts(20), longDeadline());
+				barrier.awaitSubmittedThrough(at(20), longDeadline());
 				throw new AssertionError("Should have thrown");
 			} catch (DisconnectedException e) {
 				failed.countDown();
@@ -133,8 +145,8 @@ class FlushBarrierTest {
 	@Test
 	void callersWaitingDuringAReadShareTheNextOne() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
-		barrier.markSubmitted(ts(20));
+		markEvent(barrier, 10);
+		markEvent(barrier, 20);
 
 		AtomicInteger reads = new AtomicInteger();
 		CountDownLatch firstReadStarted = new CountDownLatch(1);
@@ -149,7 +161,7 @@ class FlushBarrierTest {
 				secondReadStarted.countDown();
 				releaseSecondRead.await();
 			}
-			return ts(20);
+			return at(20);
 		};
 
 		CountDownLatch done = new CountDownLatch(3);
@@ -180,8 +192,8 @@ class FlushBarrierTest {
 	@Test
 	void failedReadDoesNotFailTheCallersWaitingForTheNextOne() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
-		barrier.markSubmitted(ts(20));
+		markEvent(barrier, 10);
+		markEvent(barrier, 20);
 
 		AtomicInteger reads = new AtomicInteger();
 		CountDownLatch firstReadStarted = new CountDownLatch(1);
@@ -192,7 +204,7 @@ class FlushBarrierTest {
 				releaseFirstRead.await();
 				throw new FlushFailureException("Read failed");
 			} else {
-				return ts(20);
+				return at(20);
 			}
 		};
 
@@ -236,17 +248,17 @@ class FlushBarrierTest {
 	@Test
 	void aNewReadStartsWhereThePreviousOneFinished() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
+		markEvent(barrier, 10);
 
-		List<BsonTimestamp> starts = new CopyOnWriteArrayList<>();
+		List<Frontier> starts = new CopyOnWriteArrayList<>();
 		AtomicInteger reads = new AtomicInteger();
 		FlushBarrier.ProbeRead read = (start, deadline) -> {
 			starts.add(start);
 			if (reads.incrementAndGet() == 1) {
-				return ts(30);                  // ahead of the receiver, and not marked
+				return at(30);                  // ahead of the receiver, and not marked
 			} else {
-				barrier.markSubmitted(ts(30));
-				return ts(30);
+				markEvent(barrier, 30);
+				return at(30);
 			}
 		};
 
@@ -269,7 +281,7 @@ class FlushBarrierTest {
 		assertTrue(firstDone.await(1, SECONDS));
 		first.join();
 		assertNull(firstFailure.get());
-		assertEquals(List.of(ts(10), ts(30)), starts,
+		assertEquals(List.of(at(10), at(30)), starts,
 			"Expected the second read to start where the first one finished");
 	}
 
@@ -306,10 +318,10 @@ class FlushBarrierTest {
 	@Test
 	void awaitSubmittedThroughReturnsImmediatelyWhenAlreadySatisfied() throws Exception {
 		FlushBarrier barrier = new FlushBarrier();
-		barrier.markSubmitted(ts(10));
-		barrier.markSubmitted(ts(30));
+		markEvent(barrier, 10);
+		markEvent(barrier, 30);
 
-		barrier.awaitSubmittedThrough(ts(20), longDeadline());
-		barrier.awaitSubmittedThrough(ts(30), longDeadline());
+		barrier.awaitSubmittedThrough(at(20), longDeadline());
+		barrier.awaitSubmittedThrough(at(30), longDeadline());
 	}
 }

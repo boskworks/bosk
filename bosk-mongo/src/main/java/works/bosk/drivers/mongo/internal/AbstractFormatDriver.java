@@ -54,6 +54,7 @@ import static works.bosk.ReferenceUtils.isTaggedUnionCase;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.DONE;
 import static works.bosk.drivers.mongo.internal.BsonFormatter.dottedFieldNameOf;
 import static works.bosk.drivers.mongo.internal.DocumentFieldTracker.TrackedField.DIAGNOSTICS;
+import static works.bosk.drivers.mongo.internal.FlushBarrier.Frontier;
 import static works.bosk.drivers.mongo.internal.MainDriver.MANIFEST_ID;
 
 abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implements FormatDriver<R> {
@@ -137,8 +138,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	@Override
-	public void markSubmitted(BsonTimestamp position, BsonString writeId) {
-		barrier.markSubmitted(position);
+	public void markSubmitted(BsonTimestamp frontier, BsonString writeId) {
+		barrier.markSubmitted(frontier);
 	}
 
 	abstract BsonDocument readBsonState() throws InvalidCollectionContentsException;
@@ -534,10 +535,10 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	/**
-	 * Reads the change stream from {@code start} until it can name a position
+	 * Reads the change stream from {@code start} until it can name a frontier
 	 * the barrier can be asked to reach.
 	 * <p>
-	 * The position comes from reading the change stream ahead of
+	 * The frontier comes from reading the change stream ahead of
 	 * {@link ChangeReceiver}, which is the only source of the negative evidence
 	 * the barrier cannot provide: that nothing is outstanding.
 	 * <p>
@@ -546,8 +547,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * when new events keep arriving.
 	 * <p>
 	 * The backlog probe starts at {@code start}, which the barrier chooses: the
-	 * newer of the receiver's position and the last position a read reported.
-	 * So it starts no earlier than the receiver's position, and it skips updates
+	 * newer of the receiver's frontier and the last frontier a read reported.
+	 * So it starts no earlier than the receiver's frontier, and it skips updates
 	 * an earlier read already covered.
 	 * <p>
 	 * An update acknowledged before the flush is already in the oplog, and
@@ -556,12 +557,12 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * the acknowledgement waited for. If the probe finds nothing, then nothing
 	 * was written after {@code start} while it read, so every update the flush
 	 * must wait for is at or before {@code start}. Some of those may be between
-	 * the receiver's position and {@code start}, where this read deliberately
+	 * the receiver's frontier and {@code start}, where this read deliberately
 	 * did not look; waiting for the barrier to reach {@code start} covers them
 	 * anyway.
 	 * <p>
 	 * The arrival probe opens after the backlog probe has found something, so
-	 * any event it reports postdates this call; the later of the two positions
+	 * any event it reports postdates this call; the later of the two frontiers
 	 * covers both. If {@code start} has aged out of the oplog, the probe fails
 	 * and the flush reloads instead of skipping events.
 	 * <p>
@@ -573,18 +574,18 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 *
 	 * @see <a href="https://www.mongodb.com/docs/manual/changeStreams/#event-notification">MongoDB change streams: Event Notification</a>
 	 */
-	private BsonTimestamp readCaughtUp(BsonTimestamp start, long deadlineNanos) throws FlushFailureException, InterruptedException {
-		BsonTimestamp position = start;
+	private Frontier readCaughtUp(Frontier start, long deadlineNanos) throws FlushFailureException, InterruptedException {
+		Frontier frontier = start;
 		checkDeadline(deadlineNanos);
 		try {
-			try (var backlogProbe = openBacklogCursor(position)) {
+			try (var backlogProbe = openBacklogCursor(start)) {
 				while (true) {
 					var event = backlogProbe.tryNext();
 					if (event == null) {
 						LOGGER.debug("Flush probe found nothing pending");
-						return position;
+						return frontier;
 					}
-					position = latest(position, requireNonNull(event.getClusterTime()));
+					frontier = frontierAfter(frontier, event);
 					break;
 				}
 
@@ -594,16 +595,16 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 						checkDeadline(deadlineNanos);
 						var arrival = arrivalProbe.tryNext();
 						if (arrival != null) {
-							return latest(position, requireNonNull(arrival.getClusterTime()));
+							return frontierAfter(frontier, arrival);
 						}
 						while (backlogProbe.available() > 0) {
-							position = latest(position, requireNonNull(backlogProbe.next().getClusterTime()));
+							frontier = frontierAfter(frontier, backlogProbe.next());
 						}
 						var event = backlogProbe.tryNext();
 						if (event == null) {
-							return position;
+							return frontier;
 						}
-						position = latest(position, requireNonNull(event.getClusterTime()));
+						frontier = frontierAfter(frontier, event);
 					}
 				}
 			}
@@ -621,17 +622,24 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	/**
-	 * Opens a cursor that reads the state writes after {@code startPosition}.
+	 * Returns the frontier after a probe event.
+	 */
+	private Frontier frontierAfter(Frontier frontier, ChangeStreamDocument<BsonDocument> event) {
+		return Frontier.later(frontier, new Frontier(requireNonNull(event.getClusterTime())));
+	}
+
+	/**
+	 * Opens a cursor that reads the state writes after {@code start}.
 	 * <p>
 	 * The read preference is pinned to the primary because a flush's guarantee
 	 * depends on reading the latest value, and a client-level preference must
 	 * not change that.
 	 */
-	private MongoCursor<ChangeStreamDocument<BsonDocument>> openBacklogCursor(BsonTimestamp startPosition) {
+	private MongoCursor<ChangeStreamDocument<BsonDocument>> openBacklogCursor(Frontier start) {
 		return collection.fromPrimary().watch(List.of(
-				match(and(gt("clusterTime", startPosition), lastStateChangeFilter())),
+				match(and(gt("clusterTime", start.time()), lastStateChangeFilter())),
 				project(include("clusterTime"))))
-			.startAtOperationTime(startPosition)
+			.startAtOperationTime(start.time())
 			.batchSize(BACKLOG_PROBE_BATCH_SIZE)
 			.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
 			.cursor();
@@ -645,10 +653,6 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		return collection.fromPrimary().watch(List.of(match(lastStateChangeFilter()), project(include("clusterTime"))))
 			.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
 			.cursor();
-	}
-
-	private static BsonTimestamp latest(BsonTimestamp first, BsonTimestamp second) {
-		return first.compareTo(second) >= 0 ? first : second;
 	}
 
 	private static void checkDeadline(long deadlineNanos) throws FlushTimeoutException {

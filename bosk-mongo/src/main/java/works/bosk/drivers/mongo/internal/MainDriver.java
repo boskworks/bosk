@@ -1203,8 +1203,8 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * Sets {@link #drivers} and also signals any threads waiting on {@link #driversChanged}
 	 * to retry their operation.
 	 * <p>
-	 * The new driver's barrier has no position until the caller reports its
-	 * initial state's position with {@link FormatDriver#markLoaded}, so a
+	 * The new driver's barrier has no frontier until the caller reports its
+	 * initial state's frontier with {@link FormatDriver#markLoaded}, so a
 	 * flush that retries against the new driver waits for that.
 	 *
 	 * @param loadTime the time of the state the new driver represents: the
