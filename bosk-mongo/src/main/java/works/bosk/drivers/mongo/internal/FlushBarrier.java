@@ -58,15 +58,25 @@ class FlushBarrier {
 	}
 
 	/**
-	 * Records that everything through {@code position} has been submitted
-	 * downstream, waking any flush waiting for such a cluster time. The first
-	 * call on a freshly published driver is the initial state's position; the
-	 * receiver thread guarantees that no event is marked before it.
+	 * Records the cluster time of the freshly loaded state. The load already
+	 * includes every state write at or before this time.
+	 */
+	synchronized void markLoaded(BsonTimestamp loadTime) {
+		markPosition(loadTime);
+	}
+
+	/**
+	 * Records that a change event has been submitted downstream, waking any flush
+	 * waiting for such a cluster time.
 	 * <p>
 	 * This assumes the change stream delivers events in non-decreasing
 	 * cluster-time order, so nothing older can still arrive.
 	 */
 	synchronized void markSubmitted(BsonTimestamp submittedThrough) {
+		markPosition(submittedThrough);
+	}
+
+	private void markPosition(BsonTimestamp submittedThrough) {
 		if (closed) {
 			LOGGER.debug("Closed FlushBarrier ignoring cluster time {} [{}]", submittedThrough, identityHashCode(this));
 			return;

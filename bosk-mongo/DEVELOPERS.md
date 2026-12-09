@@ -291,7 +291,7 @@ The `ChangeReceiver` reloads the state and continues without treating it as a pr
 The `FormatDriver` keeps a `FlushBarrier` that records the cluster time of the last event
 whose changes have been submitted downstream.
 The barrier has no position until the driver marks the initial state's position with
-`markSubmitted`: the snapshot's cluster time, or the commit that initialized the collection.
+`markLoaded`: the snapshot's cluster time, or the commit that initialized the collection.
 Pando advances the cluster time when it submits a transaction at its last
 write, using that write's cluster time. A standalone event
 is submitted at itself, and an event that changes no state contributes no

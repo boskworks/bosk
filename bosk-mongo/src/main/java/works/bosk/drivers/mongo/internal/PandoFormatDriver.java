@@ -631,7 +631,10 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 				}
 			}
 		}
-		markSubmitted(submitted);
+		BsonString writeId = writeIdOf(topmostEvent);
+		if (writeId != null) {
+			markSubmitted(submitted, writeId);
+		}
 	}
 
 	private void propagateDownstream(ChangeStreamDocument<BsonDocument> topmostEvent, List<ChangeStreamDocument<BsonDocument>> priorEvents) throws UnprocessableEventException {

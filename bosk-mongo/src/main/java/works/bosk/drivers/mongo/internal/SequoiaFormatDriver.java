@@ -230,7 +230,10 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 				throw new UnprocessableEventException("Cannot process event", event.getOperationType());
 			}
 		}
-		markSubmitted(requireNonNull(event.getClusterTime()));
+		BsonString writeId = writeIdOf(event);
+		if (writeId != null) {
+			markSubmitted(requireNonNull(event.getClusterTime()), writeId);
+		}
 	}
 
 	@Override

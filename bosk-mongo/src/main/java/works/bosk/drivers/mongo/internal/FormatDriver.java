@@ -5,6 +5,7 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import java.io.IOException;
 import org.bson.BsonDocument;
+import org.bson.BsonString;
 import org.bson.BsonTimestamp;
 import works.bosk.BoskContext;
 import works.bosk.Identifier;
@@ -50,12 +51,19 @@ sealed public interface FormatDriver<R extends StateTreeNode>
 	void onEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException, CollectionRewrittenException;
 
 	/**
-	 * Records that everything through {@code position} has been submitted to the
-	 * downstream driver. The first call is for the freshly loaded state, before
-	 * any {@link #onEvent(ChangeStreamDocument)} calls; after that, {@code onEvent}
-	 * marks each event whose changes it submits.
+	 * Records that the freshly loaded state includes every state write at or before
+	 * {@code loadTime}, before any {@link #onEvent(ChangeStreamDocument)} calls.
 	 */
-	void markSubmitted(BsonTimestamp position);
+	void markLoaded(BsonTimestamp loadTime);
+
+	/**
+	 * Records that a change event completing a state write has been submitted to
+	 * the downstream driver.
+	 *
+	 * @param position the event's cluster time
+	 * @param writeId the event's {@code last:} writeId
+	 */
+	void markSubmitted(BsonTimestamp position, BsonString writeId);
 
 	/**
 	 * Describes how to replace the object referenced by {@code target}.

@@ -343,7 +343,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			publishFormatDriver(loaded.driver(), loaded.snapshotTime());
 			// The state isn't in the tree yet, but the constructor won't return
 			// until it is, and nothing can flush before then.
-			loaded.driver().markSubmitted(loaded.snapshotTime());
+			loaded.driver().markLoaded(loaded.snapshotTime());
 		} catch (UninitializedCollectionException e) {
 			// We log this at warn because, in production, this is a big deal.
 			// Annoying in tests, so we log it with UNINITIALIZED_COLLECTION_LOGGER so we can selectively disable it.
@@ -372,7 +372,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// writes. They must not be replayed into the new state.
 				BsonTimestamp initializationTime = session.operationTime();
 				publishFormatDriver(preferredDriver, initializationTime);
-				preferredDriver.markSubmitted(initializationTime);
+				preferredDriver.markLoaded(initializationTime);
 			} catch (RuntimeException | FailedMongoClientSessionException e2) {
 				LOGGER.warn("Failed to initialize database; disconnecting", e2);
 				setDisconnectedDriver(e2, currentFormatDriver());
@@ -711,7 +711,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				downstream.submitReplacement(boskInfo.rootReference(), loaded.state());
 				LOGGER.debug("Done submitting downstream");
 
-				loaded.driver().markSubmitted(loaded.snapshotTime());
+				loaded.driver().markLoaded(loaded.snapshotTime());
 			} else {
 				LOGGER.debug("Running initialStateTask");
 				try {
@@ -1204,7 +1204,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * to retry their operation.
 	 * <p>
 	 * The new driver's barrier has no position until the caller reports its
-	 * initial state's position with {@link FormatDriver#markSubmitted}, so a
+	 * initial state's position with {@link FormatDriver#markLoaded}, so a
 	 * flush that retries against the new driver waits for that.
 	 *
 	 * @param loadTime the time of the state the new driver represents: the

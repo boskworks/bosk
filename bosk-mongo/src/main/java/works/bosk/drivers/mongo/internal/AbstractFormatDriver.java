@@ -132,7 +132,12 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	@Override
-	public void markSubmitted(BsonTimestamp position) {
+	public void markLoaded(BsonTimestamp loadTime) {
+		barrier.markLoaded(loadTime);
+	}
+
+	@Override
+	public void markSubmitted(BsonTimestamp position, BsonString writeId) {
 		barrier.markSubmitted(position);
 	}
 
@@ -182,6 +187,27 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 
 	protected static BsonString documentIdOf(ChangeStreamDocument<BsonDocument> event) {
 		return event.getDocumentKey().getString("_id");
+	}
+
+	/**
+	 * @return the event's {@code writeId}, or null if it has none
+	 */
+	protected static @Nullable BsonString writeIdOf(ChangeStreamDocument<BsonDocument> event) {
+		BsonDocument fullDocument = event.getFullDocument();
+		if (fullDocument != null) {
+			BsonValue value = fullDocument.get(DocumentFields.writeId.name());
+			if (value instanceof BsonString writeId) {
+				return writeId;
+			}
+		}
+		UpdateDescription updateDescription = event.getUpdateDescription();
+		if (updateDescription != null && updateDescription.getUpdatedFields() != null) {
+			BsonValue value = updateDescription.getUpdatedFields().get(DocumentFields.writeId.name());
+			if (value instanceof BsonString writeId) {
+				return writeId;
+			}
+		}
+		return null;
 	}
 
 	protected void logNonexistentField(String dottedName, InvalidTypeException e) {
