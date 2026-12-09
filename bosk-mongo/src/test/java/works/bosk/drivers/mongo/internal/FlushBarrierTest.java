@@ -89,13 +89,22 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void markSubmittedAfterClose_isIgnored() throws Exception {
+	void closedBarrierStaysClosedAfterMarkSubmitted() {
 		FlushBarrier barrier = new FlushBarrier();
 		barrier.markSubmitted(ts(10));
 		barrier.close();
 		barrier.markSubmitted(ts(20));
 
-		assertEquals(ts(10), barrier.awaitSubmitted(longDeadline()));
+		assertThrows(DisconnectedException.class, () -> barrier.awaitSubmitted(longDeadline()));
+	}
+
+	@Test
+	void closedBarrierFailsAnAlreadySatisfiedWait() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		barrier.markSubmitted(ts(10));
+		barrier.close();
+
+		assertThrows(DisconnectedException.class, () -> barrier.awaitSubmittedThrough(ts(10), longDeadline()));
 	}
 
 	@Test

@@ -83,11 +83,13 @@ class FlushBarrier {
 	 * position is the initial state's, so this waits until a flush may start.
 	 */
 	synchronized BsonTimestamp awaitSubmitted(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
-		while (submittedThrough == null) {
+		while (true) {
 			throwIfClosed();
+			if (submittedThrough != null) {
+				return submittedThrough;
+			}
 			awaitUntil(deadlineNanos, "a submitted position");
 		}
-		return requireNonNull(submittedThrough);
 	}
 
 	/**
@@ -95,11 +97,14 @@ class FlushBarrier {
 	 * using the caller's deadline.
 	 */
 	synchronized void awaitSubmittedThrough(BsonTimestamp target, long deadlineNanos) throws InterruptedException, FlushTimeoutException {
-		while (submittedThrough == null || submittedThrough.compareTo(target) < 0) {
+		while (true) {
 			throwIfClosed();
+			if (submittedThrough != null && submittedThrough.compareTo(target) >= 0) {
+				LOGGER.debug("Cluster time {} is satisfied by {} [{}]", target, submittedThrough, identityHashCode(this));
+				return;
+			}
 			awaitUntil(deadlineNanos, "submitted cluster time " + target + " (seen: " + submittedThrough + ")");
 		}
-		LOGGER.debug("Cluster time {} is satisfied by {} [{}]", target, submittedThrough, identityHashCode(this));
 	}
 
 	/**
