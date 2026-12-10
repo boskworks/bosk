@@ -575,39 +575,9 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * @see <a href="https://www.mongodb.com/docs/manual/changeStreams/#event-notification">MongoDB change streams: Event Notification</a>
 	 */
 	private Frontier readCaughtUp(Frontier start, long deadlineNanos) throws FlushFailureException, InterruptedException {
-		Frontier frontier = start;
 		checkDeadline(deadlineNanos);
-		try {
-			try (var backlogProbe = openBacklogCursor(start)) {
-				while (true) {
-					var event = backlogProbe.tryNext();
-					if (event == null) {
-						LOGGER.debug("Flush probe found nothing pending");
-						return frontier;
-					}
-					frontier = frontierAfter(frontier, event);
-					break;
-				}
-
-				checkDeadline(deadlineNanos);
-				try (var arrivalProbe = openArrivalCursor()) {
-					while (true) {
-						checkDeadline(deadlineNanos);
-						var arrival = arrivalProbe.tryNext();
-						if (arrival != null) {
-							return frontierAfter(frontier, arrival);
-						}
-						while (backlogProbe.available() > 0) {
-							frontier = frontierAfter(frontier, backlogProbe.next());
-						}
-						var event = backlogProbe.tryNext();
-						if (event == null) {
-							return frontier;
-						}
-						frontier = frontierAfter(frontier, event);
-					}
-				}
-			}
+		try (var source = new MongoProbeSource(openBacklogCursor(start))) {
+			return probe(start, deadlineNanos, source);
 		} catch (MongoInterruptedException e) {
 			// The driver sets the interrupt flag before throwing. Clear it and
 			// rethrow as an interrupt, so doRetryableDriverOperation retries
@@ -622,9 +592,103 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	/**
+	 * Reads the probe source until it can name a frontier the barrier can be
+	 * asked to reach.
+	 */
+	static Frontier probe(Frontier start, long deadlineNanos, ProbeSource source) throws FlushFailureException {
+		Frontier frontier = start;
+		checkDeadline(deadlineNanos);
+		while (true) {
+			checkDeadline(deadlineNanos);
+			var event = source.tryNextBacklog();
+			if (event == null) {
+				LOGGER.debug("Flush probe found nothing pending");
+				return frontier;
+			}
+			frontier = frontierAfter(frontier, event);
+			break;
+		}
+
+		checkDeadline(deadlineNanos);
+		while (true) {
+			checkDeadline(deadlineNanos);
+			var arrival = source.tryNextArrival();
+			if (arrival != null) {
+				return frontierAfter(frontier, arrival);
+			}
+			while (source.backlogAvailable() > 0) {
+				frontier = frontierAfter(frontier, source.nextBacklog());
+			}
+			var event = source.tryNextBacklog();
+			if (event == null) {
+				return frontier;
+			}
+			frontier = frontierAfter(frontier, event);
+		}
+	}
+
+	/**
+	 * The events the flush probe reads. The real implementation wraps the two
+	 * change-stream cursors; tests can feed events directly.
+	 */
+	interface ProbeSource extends AutoCloseable {
+		ChangeStreamDocument<BsonDocument> tryNextBacklog();
+		int backlogAvailable();
+		ChangeStreamDocument<BsonDocument> nextBacklog();
+
+		/**
+		 * @return the next arrival, which is later than any backlog event already
+		 * returned, or null if there is none
+		 */
+		ChangeStreamDocument<BsonDocument> tryNextArrival();
+
+		@Override void close();
+	}
+
+	private final class MongoProbeSource implements ProbeSource {
+		private final MongoCursor<ChangeStreamDocument<BsonDocument>> backlog;
+		private @Nullable MongoCursor<ChangeStreamDocument<BsonDocument>> arrival;
+
+		MongoProbeSource(MongoCursor<ChangeStreamDocument<BsonDocument>> backlog) {
+			this.backlog = backlog;
+		}
+
+		@Override
+		public ChangeStreamDocument<BsonDocument> tryNextBacklog() {
+			return backlog.tryNext();
+		}
+
+		@Override
+		public int backlogAvailable() {
+			return backlog.available();
+		}
+
+		@Override
+		public ChangeStreamDocument<BsonDocument> nextBacklog() {
+			return backlog.next();
+		}
+
+		@Override
+		public ChangeStreamDocument<BsonDocument> tryNextArrival() {
+			if (arrival == null) {
+				arrival = openArrivalCursor();
+			}
+			return arrival.tryNext();
+		}
+
+		@Override
+		public void close() {
+			if (arrival != null) {
+				arrival.close();
+			}
+			backlog.close();
+		}
+	}
+
+	/**
 	 * Returns the frontier after a probe event.
 	 */
-	private Frontier frontierAfter(Frontier frontier, ChangeStreamDocument<BsonDocument> event) {
+	private static Frontier frontierAfter(Frontier frontier, ChangeStreamDocument<BsonDocument> event) {
 		return Frontier.later(frontier, new Frontier(requireNonNull(event.getClusterTime())));
 	}
 
