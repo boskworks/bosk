@@ -95,6 +95,7 @@ The usual Gradle commands, plus:
   - Conditional guarded statements should be on their own line to facilitate breakpoints
 - Prefer if-then-else over early returns (to make subsequent refactoring easier) except in specific situations:
   - If there's an especially simple case, like errors or "already computed" one-liner cases, those can return early to avoid mixing with complex logic
+  - In particular, if an `if` block ends with `return` or `continue`, put the code that follows it in an `else` branch.
 - Documentation and comments should compose proper sentences with normal words and punctuation,
   rather than gluing together sentence fragments with em dashes.
 - When wrapping text whose rendered form ignores newlines (Markdown, javadocs, and raw HTML),
