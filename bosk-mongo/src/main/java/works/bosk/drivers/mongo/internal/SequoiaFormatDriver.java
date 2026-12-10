@@ -30,6 +30,7 @@ import works.bosk.drivers.mongo.MongoDriverSettings.DatabaseFormat;
 import works.bosk.drivers.mongo.internal.BsonFormatter.DocumentFields;
 import works.bosk.exceptions.InvalidTypeException;
 
+import static com.mongodb.client.model.Filters.and;
 import static java.util.Objects.requireNonNull;
 import static works.bosk.ReferenceUtils.isTaggedUnionCase;
 import static works.bosk.ReferenceUtils.requireNotTaggedUnionCase;
@@ -229,14 +230,20 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 				throw new UnprocessableEventException("Cannot process event", event.getOperationType());
 			}
 		}
-		markSubmitted(requireNonNull(event.getClusterTime()));
+		BsonString writeId = writeIdOf(event);
+		if (writeId != null) {
+			markSubmitted(requireNonNull(event.getClusterTime()), writeId);
+		}
 	}
 
 	@Override
 	protected Bson lastStateChangeFilter() {
-		// Sequoia keeps the whole state in the root document. Any write to it
-		// completes a Bosk change, whether standalone or part of a transaction.
-		return new BsonDocument("documentKey._id", DOCUMENT_ID);
+		// Sequoia keeps the whole state in the root document. A write carrying a
+		// last: writeId completes a Bosk change, whether standalone or part of a
+		// transaction.
+		return and(
+			new BsonDocument("documentKey._id", DOCUMENT_ID),
+			lastWriteFilter());
 	}
 
 	//

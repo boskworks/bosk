@@ -12,6 +12,7 @@ module works.bosk.mongo {
 	requires transitive org.mongodb.bson;
 	requires transitive org.mongodb.driver.core;
 	requires org.mongodb.driver.sync.client;
+	requires org.pcollections;
 	requires org.slf4j;
 	requires transitive works.bosk.core;
 

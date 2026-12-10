@@ -3,6 +3,7 @@ package works.bosk.drivers.mongo.internal;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import lombok.RequiredArgsConstructor;
 import org.bson.BsonDocument;
+import org.bson.BsonString;
 import org.bson.BsonTimestamp;
 import works.bosk.Identifier;
 import works.bosk.Reference;
@@ -84,7 +85,12 @@ final class DisconnectedDriver<R extends StateTreeNode> implements FormatDriver<
 	}
 
 	@Override
-	public void markSubmitted(BsonTimestamp position) {
+	public void markLoaded(BsonTimestamp loadTime) {
+		throw disconnected();
+	}
+
+	@Override
+	public void markSubmitted(BsonTimestamp position, BsonString writeId) {
 		throw disconnected();
 	}
 

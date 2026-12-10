@@ -63,7 +63,8 @@ class SequoiaLastStateChangeFilterTest extends AbstractMongoDriverTest {
 			.cursor()) {
 			collection.updateOne(
 				new BsonDocument("_id", SequoiaFormatDriver.DOCUMENT_ID),
-				new BsonDocument("$set", new BsonDocument("state.string", new BsonString("filter test"))));
+				new BsonDocument("$set", new BsonDocument("state.string", new BsonString("filter test"))
+					.append(BsonFormatter.DocumentFields.writeId.name(), WriteRole.LAST.newWriteId())));
 
 			ChangeStreamDocument<BsonDocument> event = null;
 			long deadline = System.nanoTime() + SECONDS.toNanos(10);

@@ -38,7 +38,9 @@ import works.bosk.exceptions.InvalidTypeException;
 import static com.mongodb.client.model.Aggregates.match;
 import static com.mongodb.client.model.Aggregates.project;
 import static com.mongodb.client.model.Filters.and;
-import static com.mongodb.client.model.Filters.gt;
+import static com.mongodb.client.model.Filters.gte;
+import static com.mongodb.client.model.Filters.or;
+import static com.mongodb.client.model.Filters.regex;
 import static com.mongodb.client.model.Projections.fields;
 import static com.mongodb.client.model.Projections.include;
 import static com.mongodb.client.model.changestream.OperationType.INSERT;
@@ -52,6 +54,7 @@ import static works.bosk.ReferenceUtils.isTaggedUnionCase;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.DONE;
 import static works.bosk.drivers.mongo.internal.BsonFormatter.dottedFieldNameOf;
 import static works.bosk.drivers.mongo.internal.DocumentFieldTracker.TrackedField.DIAGNOSTICS;
+import static works.bosk.drivers.mongo.internal.FlushBarrier.Frontier;
 import static works.bosk.drivers.mongo.internal.MainDriver.MANIFEST_ID;
 
 abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implements FormatDriver<R> {
@@ -130,8 +133,13 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	@Override
-	public void markSubmitted(BsonTimestamp position) {
-		barrier.markSubmitted(position);
+	public void markLoaded(BsonTimestamp loadTime) {
+		barrier.markLoaded(loadTime);
+	}
+
+	@Override
+	public void markSubmitted(BsonTimestamp frontier, BsonString writeId) {
+		barrier.markSubmitted(frontier, writeId);
 	}
 
 	abstract BsonDocument readBsonState() throws InvalidCollectionContentsException;
@@ -180,6 +188,27 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 
 	protected static BsonString documentIdOf(ChangeStreamDocument<BsonDocument> event) {
 		return event.getDocumentKey().getString("_id");
+	}
+
+	/**
+	 * @return the event's {@code writeId}, or null if it has none
+	 */
+	protected static @Nullable BsonString writeIdOf(ChangeStreamDocument<BsonDocument> event) {
+		BsonDocument fullDocument = event.getFullDocument();
+		if (fullDocument != null) {
+			BsonValue value = fullDocument.get(DocumentFields.writeId.name());
+			if (value instanceof BsonString writeId) {
+				return writeId;
+			}
+		}
+		UpdateDescription updateDescription = event.getUpdateDescription();
+		if (updateDescription != null && updateDescription.getUpdatedFields() != null) {
+			BsonValue value = updateDescription.getUpdatedFields().get(DocumentFields.writeId.name());
+			if (value instanceof BsonString writeId) {
+				return writeId;
+			}
+		}
+		return null;
 	}
 
 	protected void logNonexistentField(String dottedName, InvalidTypeException e) {
@@ -497,36 +526,53 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	protected abstract Bson lastStateChangeFilter();
 
 	/**
-	 * Reads the change stream from {@code start} until it can name a position
+	 * @return a filter selecting events that carry a {@code last:} writeId
+	 */
+	protected static Bson lastWriteFilter() {
+		return or(
+			regex("fullDocument." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix()),
+			regex("updateDescription.updatedFields." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix()));
+	}
+
+	/**
+	 * Reads the change stream from {@code start} until it can name a frontier
 	 * the barrier can be asked to reach.
 	 * <p>
-	 * The position comes from reading the change stream ahead of
+	 * A flush waits for updates acknowledged before it begins; it does not write
+	 * anything. The frontier is the position the receiver must reach for those
+	 * updates. It comes from reading the change stream ahead of
 	 * {@link ChangeReceiver}, which is the only source of the negative evidence
 	 * the barrier cannot provide: that nothing is outstanding.
 	 * <p>
-	 * Two probes keep the read bounded whether the stream is quiet or busy: the
-	 * backlog probe bounds it when the stream goes quiet, and the arrival probe
-	 * when new events keep arriving.
-	 * <p>
 	 * The backlog probe starts at {@code start}, which the barrier chooses: the
-	 * newer of the receiver's position and the last position a read reported.
-	 * So it starts no earlier than the receiver's position, and it skips updates
-	 * an earlier read already covered.
+	 * newer of the receiver's frontier and the last frontier a read reported.
+	 * That frontier may be partial at its time: it names only the writes the
+	 * barrier, or an earlier read, has accounted for, while other writes at the
+	 * same time may still be outstanding. The cursor therefore starts at
+	 * {@code gte(start.time())}, and the initial loop skips the writes already in
+	 * {@code start}. A same-time event with a new writeId changes the frontier and
+	 * is collected. Starting at {@code gt(start.time())} would skip the rest of
+	 * the group, including the last group, and the flush could return before
+	 * those writes are submitted.
 	 * <p>
-	 * An update acknowledged before the flush is already in the oplog, and
+	 * The initial loop only needs the first event that changes the frontier. That
+	 * is enough to know there is backlog work; the arrival loop collects the
+	 * rest, including the other writes at the same time.
+	 * <p>
+	 * An update acknowledged before the flush is already in the oplog and
 	 * committed: writes use {@link com.mongodb.WriteConcern#MAJORITY}, and the
-	 * primary's change stream has reached the same majority commit point that
-	 * the acknowledgement waited for. If the probe finds nothing, then nothing
-	 * was written after {@code start} while it read, so every update the flush
-	 * must wait for is at or before {@code start}. Some of those may be between
-	 * the receiver's position and {@code start}, where this read deliberately
-	 * did not look; waiting for the barrier to reach {@code start} covers them
-	 * anyway.
+	 * primary's change stream has reached the same commit point. So if the
+	 * backlog probe finds nothing, every update the flush must wait for is at or
+	 * before {@code start}, which the barrier waits for anyway.
 	 * <p>
-	 * The arrival probe opens after the backlog probe has found something, so
-	 * any event it reports postdates this call; the later of the two positions
-	 * covers both. If {@code start} has aged out of the oplog, the probe fails
-	 * and the flush reloads instead of skipping events.
+	 * Two probes bound the read: the backlog probe when the stream goes quiet,
+	 * and the arrival probe when events keep arriving. An arrival cursor has no
+	 * start option, so it reports only writes committed after it opens, which is
+	 * after the flush begins; its frontier is therefore later than every update
+	 * acknowledged before the flush. It opens only once the backlog has found
+	 * something, so a flush with nothing outstanding does not add a cursor. If
+	 * {@code start} has aged out of the oplog, the probe fails and the flush
+	 * reloads instead of skipping events.
 	 * <p>
 	 * The probes use the query client rather than the change-stream client.
 	 * Every flush waits for {@code ChangeReceiver}, so a flood of flushes
@@ -536,37 +582,10 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 *
 	 * @see <a href="https://www.mongodb.com/docs/manual/changeStreams/#event-notification">MongoDB change streams: Event Notification</a>
 	 */
-	private BsonTimestamp readCaughtUp(BsonTimestamp start, long deadlineNanos) throws FlushFailureException, InterruptedException {
-		BsonTimestamp position = start;
+	private Frontier readCaughtUp(Frontier start, long deadlineNanos) throws FlushFailureException, InterruptedException {
 		checkDeadline(deadlineNanos);
-		try {
-			try (var backlogProbe = openBacklogCursor(position)) {
-				var first = backlogProbe.tryNext();
-				if (first == null) {
-					LOGGER.debug("Flush probe found nothing pending");
-					return position;
-				}
-
-				checkDeadline(deadlineNanos);
-				try (var arrivalProbe = openArrivalCursor()) {
-					position = latest(position, requireNonNull(first.getClusterTime()));
-					while (true) {
-						checkDeadline(deadlineNanos);
-						var arrival = arrivalProbe.tryNext();
-						if (arrival != null) {
-							return latest(position, requireNonNull(arrival.getClusterTime()));
-						}
-						while (backlogProbe.available() > 0) {
-							position = latest(position, requireNonNull(backlogProbe.next().getClusterTime()));
-						}
-						var event = backlogProbe.tryNext();
-						if (event == null) {
-							return position;
-						}
-						position = latest(position, requireNonNull(event.getClusterTime()));
-					}
-				}
-			}
+		try (var source = new MongoProbeSource(openBacklogCursor(start))) {
+			return probe(start, deadlineNanos, source);
 		} catch (MongoInterruptedException e) {
 			// The driver sets the interrupt flag before throwing. Clear it and
 			// rethrow as an interrupt, so doRetryableDriverOperation retries
@@ -581,34 +600,164 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	/**
-	 * Opens a cursor that reads the state writes after {@code startPosition}.
+	 * Reads the probe source until it can name a frontier the barrier can be
+	 * asked to reach. See {@link #readCaughtUp} for the contract.
+	 */
+	static Frontier probe(Frontier start, long deadlineNanos, ProbeSource source) throws FlushFailureException {
+		Frontier frontier = start;
+		checkDeadline(deadlineNanos);
+		while (true) {
+			// The backlog may re-deliver many events that start already accounts for.
+			checkDeadline(deadlineNanos);
+			var event = source.tryNextBacklog();
+			if (event == null) {
+				LOGGER.debug("Flush probe found nothing pending");
+				return frontier;
+			}
+			Frontier newFrontier = frontierAfter(frontier, event);
+			if (newFrontier.equals(frontier)) {
+				// The event is already included; keep looking.
+				continue;
+			} else {
+				// The first event that changes the frontier is enough to know
+				// there is pending work. The arrival loop collects the rest,
+				// including the other writes at the same time.
+				frontier = newFrontier;
+				break;
+			}
+		}
+
+		checkDeadline(deadlineNanos);
+		while (true) {
+			checkDeadline(deadlineNanos);
+			var arrival = source.tryNextArrival();
+			if (arrival != null) {
+				// An arrival reports a write made after the flush begins, so its
+				// frontier is later than every update acknowledged before the flush.
+				return frontierAfter(frontier, arrival);
+			}
+			while (source.backlogAvailable() > 0) {
+				frontier = frontierAfter(frontier, source.nextBacklog());
+			}
+			var event = source.tryNextBacklog();
+			if (event == null) {
+				return frontier;
+			}
+			frontier = frontierAfter(frontier, event);
+		}
+	}
+
+	/**
+	 * The events the flush probe reads. The real implementation wraps the two
+	 * change-stream cursors, which select only events carrying a last: writeId;
+	 * tests can feed events directly.
+	 */
+	interface ProbeSource extends AutoCloseable {
+		ChangeStreamDocument<BsonDocument> tryNextBacklog();
+		int backlogAvailable();
+		ChangeStreamDocument<BsonDocument> nextBacklog();
+
+		/**
+		 * @return the next arrival, which is later than any backlog event already
+		 * returned, or null if there is none
+		 */
+		ChangeStreamDocument<BsonDocument> tryNextArrival();
+
+		@Override void close();
+	}
+
+	private final class MongoProbeSource implements ProbeSource {
+		private final MongoCursor<ChangeStreamDocument<BsonDocument>> backlog;
+		private @Nullable MongoCursor<ChangeStreamDocument<BsonDocument>> arrival;
+
+		MongoProbeSource(MongoCursor<ChangeStreamDocument<BsonDocument>> backlog) {
+			this.backlog = backlog;
+		}
+
+		@Override
+		public ChangeStreamDocument<BsonDocument> tryNextBacklog() {
+			return backlog.tryNext();
+		}
+
+		@Override
+		public int backlogAvailable() {
+			return backlog.available();
+		}
+
+		@Override
+		public ChangeStreamDocument<BsonDocument> nextBacklog() {
+			return backlog.next();
+		}
+
+		@Override
+		public ChangeStreamDocument<BsonDocument> tryNextArrival() {
+			if (arrival == null) {
+				arrival = openArrivalCursor();
+			}
+			return arrival.tryNext();
+		}
+
+		@Override
+		public void close() {
+			if (arrival != null) {
+				arrival.close();
+			}
+			backlog.close();
+		}
+	}
+
+	/**
+	 * Returns the frontier after a probe event. The probe source selects only
+	 * events carrying a {@code last:} writeId, so the frontier includes every one.
+	 */
+	private static Frontier frontierAfter(Frontier frontier, ChangeStreamDocument<BsonDocument> event) {
+		return frontier.withEvent(
+			requireNonNull(event.getClusterTime()),
+			requireNonNull(writeIdOf(event)));
+	}
+
+	/**
+	 * Opens a cursor that reads the state writes at or after {@code start}'s time.
+	 * Events already included in {@code start} are skipped by the caller.
+	 * <p>
+	 * The cursor starts at {@code gte} rather than {@code gt} because
+	 * {@code start} may name only some of the writes at its time. The writes at
+	 * that time that are already in {@code start} are skipped; the rest are the
+	 * pending writes the probe must cover. {@code gt} would skip them, including
+	 * the last time group, and the flush could return before they are submitted.
 	 * <p>
 	 * The read preference is pinned to the primary because a flush's guarantee
 	 * depends on reading the latest value, and a client-level preference must
 	 * not change that.
 	 */
-	private MongoCursor<ChangeStreamDocument<BsonDocument>> openBacklogCursor(BsonTimestamp startPosition) {
+	private MongoCursor<ChangeStreamDocument<BsonDocument>> openBacklogCursor(Frontier start) {
 		return collection.fromPrimary().watch(List.of(
-				match(and(gt("clusterTime", startPosition), lastStateChangeFilter())),
-				project(include("clusterTime"))))
-			.startAtOperationTime(startPosition)
+				match(and(gte("clusterTime", start.time()), lastStateChangeFilter())),
+				project(include(
+					"clusterTime",
+					"fullDocument." + DocumentFields.writeId.name(),
+					"updateDescription.updatedFields." + DocumentFields.writeId.name()))))
+			.startAtOperationTime(start.time())
 			.batchSize(BACKLOG_PROBE_BATCH_SIZE)
 			.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
 			.cursor();
 	}
 
 	/**
-	 * Opens a cursor that starts where the server is now and reads only state
-	 * writes, so any event it reports postdates its creation.
+	 * Opens a cursor at the server's current position, with no start option, so
+	 * it reports only writes that happened after it opened. That is what makes an
+	 * arrival a safe bound: the write it reports happened after the flush began,
+	 * so its frontier is later than every update acknowledged before the flush.
 	 */
 	private MongoCursor<ChangeStreamDocument<BsonDocument>> openArrivalCursor() {
-		return collection.fromPrimary().watch(List.of(match(lastStateChangeFilter()), project(include("clusterTime"))))
+		return collection.fromPrimary().watch(List.of(
+				match(lastStateChangeFilter()),
+				project(include(
+					"clusterTime",
+					"fullDocument." + DocumentFields.writeId.name(),
+					"updateDescription.updatedFields." + DocumentFields.writeId.name()))))
 			.maxAwaitTime(MIN_WAIT_MS, MILLISECONDS)
 			.cursor();
-	}
-
-	private static BsonTimestamp latest(BsonTimestamp first, BsonTimestamp second) {
-		return first.compareTo(second) >= 0 ? first : second;
 	}
 
 	private static void checkDeadline(long deadlineNanos) throws FlushTimeoutException {

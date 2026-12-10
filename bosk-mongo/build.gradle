@@ -8,6 +8,7 @@ dependencies {
 	// Allows us to annotate status objects so they're handy to serialize with jackson
 	implementation platform(libs.jackson.bom)
 	implementation libs.jackson.annotations
+	implementation libs.pcollections
 
 	testImplementation project(":bosk-junit")
 	testImplementation project(":bosk-logback")
