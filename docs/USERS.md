@@ -1089,11 +1089,17 @@ State documents carry three markers that are easy to confuse:
   It must be fresh every time because MongoDB reports only fields whose value changed,
   and a write that changes nothing produces no change event.
 
-A flush uses `writeId` only to recognise Pando's `last:` events.
-It does not use `epoch` or `lockId` to decide what to wait for: it waits for
-the receiver's submitted cluster time and probes the change stream for those
-events after it. It also reads the manifest and root with local read concern to
-confirm that the collection has not been rewritten.
+A flush uses `writeId` to identify the state writes it waits for.
+It does not use `epoch` or `lockId` for that: it tracks the receiver's
+submitted cluster time and the set of `last:` `writeId`s submitted at that
+time, then probes the change stream at or after that frontier and waits for
+every `writeId` it finds at the target time.
+This matters because MongoDB can put events from different transactions at the
+same cluster time, so the timestamp alone does not identify a complete set of
+state writes. The barrier never orders or compares the `writeId`s; it only
+checks whether each one has been submitted.
+It also reads the manifest and root with local read concern to confirm that the
+collection has not been rewritten.
 
 ##### Format evolution
 

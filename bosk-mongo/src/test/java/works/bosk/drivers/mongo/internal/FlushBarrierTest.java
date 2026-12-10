@@ -8,13 +8,17 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.bson.BsonString;
 import org.bson.BsonTimestamp;
 import org.junit.jupiter.api.Test;
+import org.pcollections.HashTreePSet;
 import works.bosk.drivers.mongo.exceptions.DisconnectedException;
 import works.bosk.exceptions.FlushFailureException;
 
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,15 +32,24 @@ class FlushBarrierTest {
 		return new BsonTimestamp(seconds, 0);
 	}
 
-
-	private static Frontier at(int seconds) {
-		return new Frontier(ts(seconds));
+	private static BsonString writeId(String suffix) {
+		return new BsonString("last:" + suffix);
 	}
 
+	private static Frontier at(int seconds) {
+		return new Frontier(ts(seconds), false, HashTreePSet.empty());
+	}
 
+	private static Frontier event(int seconds) {
+		return event(seconds, "e" + seconds);
+	}
+
+	private static Frontier event(int seconds, String writeIdSuffix) {
+		return Frontier.forEvent(ts(seconds), writeId(writeIdSuffix));
+	}
 
 	private static void markEvent(FlushBarrier barrier, int seconds) {
-		barrier.markSubmitted(ts(seconds));
+		barrier.markSubmitted(ts(seconds), writeId("e" + seconds));
 	}
 
 	private static long shortDeadline() {
@@ -86,6 +99,56 @@ class FlushBarrierTest {
 		markEvent(barrier, 20);
 		assertTrue(done.await(1, TimeUnit.SECONDS));
 		waiter.join();
+	}
+
+	@Test
+	void twoWritesAtTheSameTimeAreBothRequired() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		BsonTimestamp time = ts(10);
+		BsonString writeId1 = writeId("w1");
+		BsonString writeId2 = writeId("w2");
+		Frontier target = Frontier.forEvent(time, writeId1).plus(writeId2);
+
+		barrier.markSubmitted(time, writeId1);
+
+		CountDownLatch done = new CountDownLatch(1);
+		Thread waiter = Thread.ofPlatform().start(() -> {
+			try {
+				barrier.awaitSubmittedThrough(target, longDeadline());
+				done.countDown();
+			} catch (Exception e) {
+				throw new AssertionError(e);
+			}
+		});
+
+		awaitWaiterEnqueued(barrier);
+		assertFalse(done.await(100, MILLISECONDS),
+			"The first write at the cluster time must not satisfy a frontier containing the second");
+
+		barrier.markSubmitted(time, writeId2);
+		assertTrue(done.await(1, SECONDS));
+		waiter.join();
+	}
+
+	@Test
+	void laterTimeSatisfiesEarlierWriteIds() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		barrier.markSubmitted(ts(10), writeId("w1"));
+		barrier.markSubmitted(ts(20), writeId("w2"));
+
+		barrier.awaitSubmittedThrough(
+			Frontier.forEvent(ts(10), writeId("w1")).plus(writeId("w3")),
+			longDeadline());
+	}
+
+	@Test
+	void loadedFrontierSatisfiesEveryWriteIdAtItsTime() throws Exception {
+		FlushBarrier barrier = new FlushBarrier();
+		barrier.markLoaded(ts(10));
+
+		barrier.awaitSubmittedThrough(
+			Frontier.forEvent(ts(10), writeId("w1")).plus(writeId("w2")),
+			longDeadline());
 	}
 
 	@Test
@@ -281,7 +344,7 @@ class FlushBarrierTest {
 		assertTrue(firstDone.await(1, SECONDS));
 		first.join();
 		assertNull(firstFailure.get());
-		assertEquals(List.of(at(10), at(30)), starts,
+		assertEquals(List.of(event(10), at(30)), starts,
 			"Expected the second read to start where the first one finished");
 	}
 

@@ -288,17 +288,23 @@ This is expected rather than exceptional;
 it happens in particular when another bosk performs a `refurbish`.
 The `ChangeReceiver` reloads the state and continues without treating it as a problem.
 
-The `FormatDriver` keeps a `FlushBarrier` that records the frontier of the last event
-whose changes have been submitted downstream.
+The `FormatDriver` keeps a `FlushBarrier` that records the frontier of the last
+event whose changes have been submitted downstream.
+A frontier is a cluster time plus the set of `last:` `writeId`s submitted at
+that time. MongoDB can put events from different transactions at the same cluster
+time, so the `writeId` distinguishes state writes that share a time; the barrier
+never orders or compares the identifiers themselves.
 The barrier has no frontier until the driver marks the initial state's frontier with
 `markLoaded`: the snapshot's cluster time, or the commit that initialized the collection.
+A loaded frontier includes every state write at its time.
 Pando advances the frontier when it submits a transaction at its last
-write, using that write's cluster time. A standalone event
+write, using that write's cluster time and `writeId`. A standalone state event
 is submitted at itself, and an event that changes no state contributes no
-frontier. Sequoia advances it for each state-document event it processes.
+frontier. Sequoia advances it for each root-document state event it processes.
 `flush()` first reads the manifest and root with local read concern to confirm
 the collection has not been rewritten, then captures the frontier and probes the
-change stream for state writes after it, waiting for the receiver to process them.
+change stream for state writes at or after it, waiting for the receiver to
+submit every `writeId` the probe finds at the target time.
 Those reads make a flush fail and reload when it can no longer follow the
 collection: another format has a different epoch, and a root deleted without
 replacement is missing. A same-format refurbish keeps the epoch and rewrites the

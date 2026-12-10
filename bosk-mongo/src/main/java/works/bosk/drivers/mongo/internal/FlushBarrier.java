@@ -1,8 +1,11 @@
 package works.bosk.drivers.mongo.internal;
 
 import java.util.concurrent.TimeUnit;
+import org.bson.BsonString;
 import org.bson.BsonTimestamp;
 import org.jspecify.annotations.Nullable;
+import org.pcollections.HashTreePSet;
+import org.pcollections.PSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import works.bosk.drivers.mongo.exceptions.DisconnectedException;
@@ -16,13 +19,16 @@ import static java.util.Objects.requireNonNull;
  * events downstream, and lets {@link AbstractFormatDriver#flush() flush} wait
  * for the format driver to reach a given frontier.
  * <p>
- * The receiver calls {@link #markSubmitted} with an event's cluster time only
- * after it has submitted that event's changes downstream, if any. For a
- * transaction, it marks the cluster time of the event that completes the tree, once
- * the whole tree's changes have been submitted.
+ * The receiver calls {@link #markSubmitted} with an event's cluster time and
+ * {@code writeId} only after it has submitted that event's changes downstream.
+ * For a transaction, it marks the event that completes the tree, once the
+ * whole tree's changes have been submitted. The {@code writeId} distinguishes
+ * state writes that share a cluster time.
  * <p>
  * This assumes the state collection is unsharded, so all of its events come from
- * one oplog, whose entries have distinct, increasing times. On a sharded
+ * one oplog, whose entries have non-decreasing times. A change event carries the
+ * commit time of the write that produced it; {@link Frontier} explains why that
+ * makes a cluster time plus a set of writeIds a complete frontier. On a sharded
  * collection, cluster times no longer order all events, so {@code flush()} is
  * best-effort.
  * <p>
@@ -62,18 +68,18 @@ class FlushBarrier {
 	 * includes every state write at or before this time.
 	 */
 	synchronized void markLoaded(BsonTimestamp loadTime) {
-		markFrontier(new Frontier(loadTime));
+		markFrontier(Frontier.forLoad(loadTime));
 	}
 
 	/**
-	 * Records that a change event has been submitted downstream, waking any flush
-	 * waiting for such a frontier.
+	 * Records that a change event completing a state write has been submitted
+	 * downstream, waking any flush waiting for such a frontier.
 	 * <p>
 	 * This assumes the change stream delivers events in non-decreasing
 	 * cluster-time order, so nothing older can still arrive.
 	 */
-	synchronized void markSubmitted(BsonTimestamp submittedThrough) {
-		markFrontier(new Frontier(submittedThrough));
+	synchronized void markSubmitted(BsonTimestamp submittedThrough, BsonString writeId) {
+		markFrontier(Frontier.forEvent(submittedThrough, writeId));
 	}
 
 	private void markFrontier(Frontier frontier) {
@@ -85,6 +91,13 @@ class FlushBarrier {
 			LOGGER.trace("Submitted through {} [{}]", frontier, identityHashCode(this));
 			submittedThrough = frontier;
 			notifyAll();
+		} else if (frontier.time().equals(submittedThrough.time())) {
+			Frontier merged = submittedThrough.merge(frontier);
+			if (!merged.equals(submittedThrough)) {
+				LOGGER.trace("Submitted through {} [{}]", merged, identityHashCode(this));
+				submittedThrough = merged;
+				notifyAll();
+			}
 		}
 	}
 
@@ -103,13 +116,13 @@ class FlushBarrier {
 	}
 
 	/**
-	 * Waits until the receiver has submitted every event at or before {@code target},
+	 * Waits until the receiver has submitted every state write in {@code target},
 	 * using the caller's deadline.
 	 */
 	synchronized void awaitSubmittedThrough(Frontier target, long deadlineNanos) throws InterruptedException, FlushTimeoutException {
 		while (true) {
 			throwIfClosed();
-			if (submittedThrough != null && submittedThrough.time().compareTo(target.time()) >= 0) {
+			if (submittedThrough != null && submittedThrough.satisfies(target)) {
 				LOGGER.debug("Frontier {} is satisfied by {} [{}]", target, submittedThrough, identityHashCode(this));
 				return;
 			}
@@ -217,23 +230,138 @@ class FlushBarrier {
 	}
 
 	/**
-	 * A frontier in the collection's change stream.
+	 * The boundary between state writes already accounted for and those not yet
+	 * processed.
 	 * <p>
-	 * The time orders frontiers.
+	 * Every state write before {@code time} is included. At {@code time},
+	 * {@link #writeIds()} names the included state writes, or {@link #allAtTime()}
+	 * includes every state write at that time. Nothing after {@code time} is
+	 * included. Each entry in {@code writeIds} is the writeId of one state write
+	 * that completes a change. The receiver submits a transaction's changes as a
+	 * unit and marks its completing write, so the set does not grow with the number
+	 * of documents in a transaction.
+	 * <p>
+	 * This representation relies on the following properties of MongoDB. They are
+	 * load-bearing: if any of them stops holding, the flush design needs to be
+	 * re-evaluated.
+	 * <ul>
+	 * <li>The state collection is unsharded, so all of its events come from one
+	 *     oplog and their cluster times are non-decreasing. The receiver processes
+	 *     events sequentially and marks a write only after submitting it, so a
+	 *     strictly later cluster time proves that every write at an earlier time
+	 *     has already been submitted.
+	 * <li>A change event's {@code clusterTime} is the commit time of the write that
+	 *     produced it. For a multi-document transaction, every event reports the
+	 *     transaction's commit time, including when the transaction is large enough
+	 *     to span several oplog entries; change streams emit the transaction only
+	 *     after its final entry.
+	 * <li>A snapshot read at {@code atClusterTime = T} reflects exactly the writes
+	 *     committed at or before {@code T}. So a state loaded from such a snapshot
+	 *     can start at {@code T} with {@code allAtTime} set: every state write at
+	 *     {@code T} is already reflected in it.
+	 * <li>Different transactions can share a cluster time. Starting in MongoDB
+	 *     8.0, one oplog entry can contain events from several transactions, so a
+	 *     cluster time alone does not identify a complete set of state writes.
+	 *     {@link #writeIds()} supplies the missing identities.
+	 * </ul>
+	 * <p>
+	 * Write identifiers are compared only for equality. Their values carry no
+	 * order, so this class never infers that one write preceded another from them;
+	 * order comes solely from {@link #time()}.
 	 */
-	record Frontier(BsonTimestamp time) {
+	record Frontier(BsonTimestamp time, boolean allAtTime, PSet<BsonString> writeIds) {
 		/**
-		 * @return the later of two frontiers
+		 * A frontier representing the state loaded at {@code time}: it includes
+		 * every state write at or before that time.
+		 */
+		static Frontier forLoad(BsonTimestamp time) {
+			return new Frontier(time, true, HashTreePSet.empty());
+		}
+
+		static Frontier forEvent(BsonTimestamp time, BsonString writeId) {
+			return new Frontier(time, false, HashTreePSet.singleton(writeId));
+		}
+
+		/**
+		 * @return true if a barrier at {@code this} has submitted everything in {@code target}
+		 */
+		boolean satisfies(Frontier target) {
+			int comparison = time.compareTo(target.time);
+			if (comparison > 0) {
+				return true;
+			} else if (comparison < 0) {
+				return false;
+			} else if (allAtTime) {
+				return true;
+			} else {
+				return writeIds.containsAll(target.writeIds);
+			}
+		}
+
+		/**
+		 * @return a frontier that also includes the state write at {@code eventTime}
+		 * with {@code writeId}
+		 */
+		Frontier withEvent(BsonTimestamp eventTime, BsonString writeId) {
+			int comparison = eventTime.compareTo(time);
+			if (comparison > 0) {
+				return forEvent(eventTime, writeId);
+			} else if (comparison < 0 || allAtTime) {
+				return this;
+			} else {
+				return plus(writeId);
+			}
+		}
+
+		/**
+		 * @return a frontier at the same time that includes this frontier's events
+		 * and {@code writeId}
+		 */
+		Frontier plus(BsonString writeId) {
+			if (allAtTime || writeIds.contains(writeId)) {
+				return this;
+			} else {
+				return new Frontier(time, false, writeIds.plus(writeId));
+			}
+		}
+
+		/**
+		 * The frontiers must have the same time.
+		 *
+		 * @return a frontier at this frontier's time that includes both frontiers'
+		 * events
+		 */
+		Frontier merge(Frontier other) {
+			assert time.equals(other.time) : "Cannot merge frontiers at different times: " + this + " and " + other;
+			if (allAtTime) {
+				return this;
+			} else if (other.allAtTime) {
+				return other;
+			} else {
+				return new Frontier(time, false, writeIds.plusAll(other.writeIds));
+			}
+		}
+
+		/**
+		 * @return the later of two frontiers, merging their events when the times
+		 * are equal
 		 */
 		static Frontier later(Frontier first, Frontier second) {
-			return first.time.compareTo(second.time) >= 0 ? first : second;
+			int comparison = first.time.compareTo(second.time);
+			if (comparison > 0) {
+				return first;
+			} else if (comparison < 0) {
+				return second;
+			} else {
+				return first.merge(second);
+			}
 		}
 
 		/**
 		 * A cluster time before any the server can report, so the first read starts
 		 * from the receiver's frontier.
 		 */
-		static final Frontier BEFORE_EVERYTHING = new Frontier(new BsonTimestamp(0, 0));
+		static final Frontier BEFORE_EVERYTHING = new Frontier(new BsonTimestamp(0, 0), false, HashTreePSet.empty());
 	}
 
 	private void awaitUntil(long deadline, String description) throws InterruptedException, FlushTimeoutException {

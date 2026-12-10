@@ -137,6 +137,8 @@ the presence of the document alone does not mean the entry exists.
 
 `flush()` does not scan the state documents. It reads the manifest and root with
 local read concern to confirm that the collection has not been rewritten, then
-waits for the change receiver to submit events up to a cluster time captured
-after the call, probing the change stream from the receiver's submitted cluster
-time. Grafted updates therefore do not make a flush scan the whole collection.
+waits for the change receiver to submit every state write at the target cluster
+time, probing the change stream from the receiver's submitted frontier. The
+frontier includes the `last:` `writeId`s submitted at that time, so writes from
+different transactions that share a cluster time remain distinct. Grafted
+updates therefore do not make a flush scan the whole collection.
