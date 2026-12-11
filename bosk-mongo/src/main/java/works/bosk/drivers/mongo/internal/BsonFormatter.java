@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -31,6 +32,7 @@ import works.bosk.StateTreeSerializer;
 import works.bosk.drivers.mongo.BsonSerializer;
 import works.bosk.exceptions.InvalidTypeException;
 
+import static java.util.stream.Collectors.toUnmodifiableSet;
 import static works.bosk.Path.validSegment;
 import static works.bosk.ReferenceUtils.rawClass;
 
@@ -377,7 +379,18 @@ public class BsonFormatter {
 		 * The contents of {@link BoskContext#getAttributes()} corresponding to this
 		 * document's last update.
 		 */
-		diagnostics,
+		diagnostics;
+
+		static final Set<String> NAMES = Arrays.stream(values())
+			.map(DocumentFields::name)
+			.collect(toUnmodifiableSet());
+
+		/**
+		 * @return true if {@code field} names one of these protocol fields
+		 */
+		static boolean isField(String field) {
+			return NAMES.contains(field);
+		}
 	}
 
 	static <T> ArrayList<String> dottedFieldNameSegments(Reference<T> ref, int refLength, Reference<?> startingRef) {

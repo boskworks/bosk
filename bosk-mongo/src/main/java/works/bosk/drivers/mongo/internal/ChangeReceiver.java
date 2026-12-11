@@ -223,7 +223,7 @@ class ChangeReceiver implements Closeable {
 								}
 							}
 						} catch (CollectionRewrittenException e) {
-							// Expected when the collection is rewritten: a refurbish, or a deleted root document.
+							// Expected when the collection is rewritten: a format-changing refurbish, or a deleted root document.
 							disconnectExpected("Collection rewritten", REMEDY_CONTINUE, e);
 							continue;
 						} catch (UnprocessableEventException | UnexpectedEventProcessingException e) {

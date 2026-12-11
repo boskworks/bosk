@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.bson.BsonDocument;
 import org.bson.BsonString;
 import org.bson.BsonTimestamp;
+import org.jspecify.annotations.Nullable;
 import works.bosk.Identifier;
 import works.bosk.Reference;
 import works.bosk.StateTreeNode;
@@ -100,7 +101,7 @@ final class DisconnectedDriver<R extends StateTreeNode> implements FormatDriver<
 	}
 
 	@Override
-	public void writeAllState(R state) {
+	public void writeAllState(R state, @Nullable BsonDocument existingRootDocument) {
 		throw disconnected();
 	}
 

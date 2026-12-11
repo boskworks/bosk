@@ -26,6 +26,7 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import org.bson.BsonArray;
 import org.bson.BsonDocument;
 import org.bson.BsonString;
 import org.bson.BsonTimestamp;
@@ -57,6 +58,7 @@ import works.bosk.logging.MappedDiagnosticContext.MDCScope;
 import works.bosk.util.TunneledCheckedException;
 
 import static com.mongodb.client.model.Sorts.ascending;
+import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static works.bosk.ReferenceUtils.rawClass;
@@ -361,7 +363,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// starts a transaction itself: refurbish already starts its own.
 				queryCollection.ensureTransactionStarted();
 				try (var _ = boskInfo.context().withOnly(diagnosticAttributes)) {
-					preferredDriver.writeAllState(entireState);
+					preferredDriver.writeAllState(entireState, null);
 				}
 				writeManifest(Manifest.forFormat(driverSettings.preferredDatabaseFormat(), epoch));
 				session.commitTransactionIfAny();
@@ -431,9 +433,11 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	/**
 	 * Rewrites the collection in the preferred format, and returns once the transaction has committed.
-	 * The rewrite is done through a temporary driver that is never published;
-	 * rather, the change stream tells this bosk about the rewritten documents,
-	 * as it would for any other update.
+	 * A same-format refurbish keeps the root document and updates it in place,
+	 * so connected drivers see ordinary state events rather than a collection rewrite.
+	 * A format-changing refurbish deletes the old state,
+	 * so the change stream makes every driver reload.
+	 * The write is done through a temporary driver that is never published.
 	 * <p>
 	 * The transaction body can't throw checked exceptions, so it tunnels them
 	 * through {@link TunneledCheckedException}; this method is both the method
@@ -451,6 +455,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 						Identifier epoch;
 						boolean formatChanged;
 						R allState;
+						FormatDriver<R> loadingDriver;
 						// loadAllState seeds the live driver's field tracker, which
 						// event processing also updates, so the two must not run
 						// concurrently.
@@ -458,11 +463,17 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 							// Use the driver that does the load throughout: a retry can run after
 							// another replica refurbished the collection, so the driver this
 							// operation started with may no longer describe what was loaded.
-							FormatDriver<R> loadingDriver = currentFormatDriver();
+							loadingDriver = currentFormatDriver();
 							allState = loadingDriver.loadAllState();
 							formatChanged = !preferredFormat.equals(loadingDriver.format());
 							epoch = formatChanged ? Manifest.newEpoch() : loadingDriver.epoch();
 						}
+						BsonDocument existingRootDocument = formatChanged
+							? null
+							: queryCollection
+								.find(loadingDriver.rootDocumentsFilter())
+								.limit(1)
+								.first();
 
 						// The write goes through a temporary driver that is never published,
 						// so it has no effect on the live driver or its event processing.
@@ -473,12 +484,20 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 						// FormatDriver must cope with deletions of the manifest document
 						// to avoid disconnection during refurbish operations,
 						// which is a burden. Let's just not.
+						// A same-format refurbish also keeps the root document, because
+						// deleting it would make every connected driver disconnect and reload.
 						BsonDocument deletionFilter = new BsonDocument("_id", new BsonDocument("$ne", MANIFEST_ID));
+						if (!formatChanged) {
+							BsonArray excludedIds = new BsonArray();
+							excludedIds.add(MANIFEST_ID);
+							excludedIds.add(requireNonNull(existingRootDocument).get("_id"));
+							deletionFilter = new BsonDocument("_id", new BsonDocument("$nin", excludedIds));
+						}
 						LOGGER.trace("Deleting state documents: {}", deletionFilter);
 						testProbes.beforeRefurbishDelete().run();
 						queryCollection.deleteMany(deletionFilter);
 
-						newFormatDriver.writeAllState(allState);
+						newFormatDriver.writeAllState(allState, existingRootDocument);
 						if (formatChanged) {
 							writeManifest(Manifest.forFormat(preferredFormat, epoch));
 						}
@@ -608,10 +627,10 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * the receiver/listener system, because other replicas won't.
 	 * That system needs to cope with refurbish operations without any help.
 	 * <p>
-	 * In particular, it publishes no new FormatDriver:
-	 * once the transaction is durable,
-	 * the change stream tells this bosk about the rewritten documents,
-	 * as it would for any other update.
+	 * In particular, it publishes no new FormatDriver.
+	 * A same-format refurbish updates the root document in place,
+	 * so connected drivers process it as an ordinary write.
+	 * A format-changing refurbish makes them reload because the collection's format has changed.
 	 */
 	@Override
 	public void refurbish() throws IOException {
@@ -1153,9 +1172,9 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * <p>
 	 * The {@link ChangeReceiver} is poked to reconnect unless it has already been
 	 * disconnected by someone else, or it will hear about the failure from the change
-	 * stream. A refurbish is the latter: it is itself a database change, so the receiver
-	 * sees it and reconnects when it processes that event, and an interrupt would only
-	 * risk aborting that reconnect.
+	 * stream. A format-changing refurbish is the latter: it is itself a database change,
+	 * so the receiver sees it and reconnects when it processes that event, and an
+	 * interrupt would only risk aborting that reconnect.
 	 * <p>
 	 * If {@link #drivers} no longer contains the {@code currentDriver} the caller expected,
 	 * nothing happens: the current FormatDriver has already been disconnected, or the

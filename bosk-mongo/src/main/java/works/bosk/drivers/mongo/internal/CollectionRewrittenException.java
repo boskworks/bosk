@@ -4,12 +4,12 @@ import com.mongodb.client.model.changestream.OperationType;
 
 /**
  * Indicates that the collection has been rewritten in a way that makes this
- * driver's loaded state obsolete, so it must be reloaded. A refurbish does this
- * by deleting and rewriting the root state document, and it may also change the
- * {@link Manifest}'s format.
+ * driver's loaded state obsolete, so it must be reloaded. A refurbish into
+ * another format does this by deleting and rewriting the root state document,
+ * and it also changes the {@link Manifest}'s format.
  * <p>
  * This is the expected result of a
- * {@link works.bosk.drivers.mongo.MongoDriver#refurbish refurbish}.
+ * {@link works.bosk.drivers.mongo.MongoDriver#refurbish refurbish} into another format.
  * Unlike an {@link UnprocessableEventException}, it is not a sign that anything has gone wrong:
  * the {@link ChangeReceiver} reloads the state and continues.
  * <p>

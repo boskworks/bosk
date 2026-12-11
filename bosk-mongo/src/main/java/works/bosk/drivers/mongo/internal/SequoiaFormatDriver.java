@@ -143,7 +143,7 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 	}
 
 	@Override
-	public void writeAllState(R state) {
+	public void writeAllState(R state, @Nullable BsonDocument existingRootDocument) {
 		// Sequoia has only one document
 		BsonValue initialState = formatter.object2bsonValue(state, rootRef.targetType());
 
@@ -151,10 +151,16 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 		// a transaction that makes this state document write and the manifest write atomic.
 		BsonDocument document = initialDocument(initialState, DOCUMENT_ID);
 		fieldTracker.seed(DOCUMENT_ID, document);
-		BsonDocument update = new BsonDocument("$set", document);
+		BsonDocument update = existingRootDocument == null
+			? new BsonDocument("$set", document)
+			: inPlaceRootUpdate(document, existingRootDocument);
+		writeDocument(update);
+	}
+
+	private void writeDocument(BsonDocument update) {
 		BsonDocument filter = documentFilter(rootRef);
 		UpdateOptions options = new UpdateOptions().upsert(true);
-		LOGGER.debug("** Initial upsert for {}", DOCUMENT_ID);
+		LOGGER.debug("** Writing state document for {}", DOCUMENT_ID);
 		LOGGER.trace("| Filter: {}", filter);
 		LOGGER.trace("| Update: {}", update);
 		LOGGER.trace("| Options: {}", options);
@@ -222,8 +228,8 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 			} break;
 			case DELETE: {
 				// The only state document is the root, so its deletion means the
-				// stored state is gone. Outside a refurbish, the driver never
-				// deletes it, so the deletion signals a rewrite: reload.
+				// stored state is gone. Only a format-changing refurbish deletes it,
+				// so the deletion signals a rewrite: reload.
 				throw new CollectionRewrittenException("Root document has been deleted", event.getOperationType());
 			}
 			default: {
@@ -335,8 +341,12 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 					}
 					LOGGER.debug("| Delete {}", ref);
 					downstream.submitDeletion(ref);
-				} else {
+				} else if (DocumentFields.isField(dottedName) && !DocumentFields.lockId.name().equals(dottedName)) {
 					throw new UnprocessableEventException("Deletion of metadata field " + dottedName, operationType);
+				} else {
+					// A refurbish removes fields the current code no longer recognizes,
+					// and the lockId is only a write-intent marker.
+					LOGGER.debug("Ignoring removal of metadata field {}", dottedName);
 				}
 			}
 		}
