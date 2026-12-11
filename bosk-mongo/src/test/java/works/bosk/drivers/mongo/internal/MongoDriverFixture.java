@@ -46,10 +46,21 @@ abstract class MongoDriverFixture {
 		driverFactory = createDriverFactory(logController, testInfo);
 
 		// Start with a clean slate
-		mongoService.client()
+		service().client()
 			.getDatabase(driverSettings.database())
 			.getCollection(driverSettings.collection())
 			.drop();
+	}
+
+	/**
+	 * The deployment this fixture's drivers connect to.
+	 * <p>
+	 * Subclasses that need a different deployment, such as the multi-node
+	 * replica set, override this instead of the static field that
+	 * {@link AbstractMongoDriverTest} keeps for its own lifecycle.
+	 */
+	protected MongoTestService service() {
+		return mongoService;
 	}
 
 	/**
@@ -83,7 +94,7 @@ abstract class MongoDriverFixture {
 	protected <E extends Entity> DriverFactory<E> createDriverFactory(BoskLogFilter.LogController logController, TestInfo testInfo) {
 		DriverFactory<E> mongoDriverFactory = (boskInfo, downstream) -> {
 			MongoDriver driver = MongoDriver.<E>factory(
-				mongoService.clientSettings(testInfo),
+				service().clientSettings(testInfo),
 				driverSettings,
 				new BsonSerializer()
 			).build(boskInfo, downstream);

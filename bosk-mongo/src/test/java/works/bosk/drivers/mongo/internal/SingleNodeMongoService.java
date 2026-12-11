@@ -53,7 +53,7 @@ import static java.util.Collections.singletonList;
  * will disrupt other outage tests running in parallel.
  *
  */
-public class SingleNodeMongoService implements Closeable {
+public class SingleNodeMongoService implements Closeable, MongoTestService {
 	// We do logging in some static initializers, so this needs to be initialized first
 	private static final Logger LOGGER = LoggerFactory.getLogger(SingleNodeMongoService.class);
 
@@ -249,13 +249,22 @@ public class SingleNodeMongoService implements Closeable {
 	 * collection locks the whole time; that is what makes a later test's
 	 * {@code drop()} hang.
 	 */
-	void assertNoOpenTransactions(String applicationName) throws InterruptedException {
+	@Override
+	public void assertNoOpenTransactions(String applicationName) throws InterruptedException {
+		assertNoOpenTransactions(mongoClient, applicationName);
+	}
+
+	/**
+	 * The {@link #assertNoOpenTransactions(String)} check for an arbitrary
+	 * client, so a deployment with several members can run it against each one.
+	 */
+	static void assertNoOpenTransactions(MongoClient client, String applicationName) throws InterruptedException {
 		List<Document> open;
 		try {
-			open = openTransactions(applicationName);
+			open = openTransactions(client, applicationName);
 			for (int checks = 0; checks < OPEN_TRANSACTION_SETTLING_CHECKS && !open.isEmpty(); checks++) {
 				Thread.sleep(OPEN_TRANSACTION_SETTLING_TIME_MS);
-				open = openTransactions(applicationName);
+				open = openTransactions(client, applicationName);
 			}
 		} catch (MongoException e) {
 			// A test that broke the database connection may still be restoring it.
@@ -273,8 +282,8 @@ public class SingleNodeMongoService implements Closeable {
 	 * given application name, whether they are active or sitting idle holding
 	 * locks.
 	 */
-	private List<Document> openTransactions(String applicationName) {
-		return mongoClient.getDatabase("admin")
+	private static List<Document> openTransactions(MongoClient client, String applicationName) {
+		return client.getDatabase("admin")
 			.aggregate(List.of(
 				new Document("$currentOp", new Document("allUsers", true)
 					.append("idleSessions", true)),
@@ -345,7 +354,7 @@ public class SingleNodeMongoService implements Closeable {
 		return result;
 	}
 
-	private static DockerImageName newImageFromDockerfile(String otherImageName, String filePath) {
+	static DockerImageName newImageFromDockerfile(String otherImageName, String filePath) {
 		return DockerImageName.parse(new ImageFromDockerfile()
 			.withDockerfile(Paths.get(filePath)).get()
 		).asCompatibleSubstituteFor(otherImageName);
