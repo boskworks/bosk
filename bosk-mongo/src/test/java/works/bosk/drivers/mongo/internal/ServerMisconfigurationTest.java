@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.slf4j.event.Level.WARN;
 import static works.bosk.drivers.mongo.MongoDriverSettings.InitialDatabaseUnavailableMode.FAIL_FAST;
-import static works.bosk.drivers.mongo.internal.MongoService.newPlainMongoContainer;
+import static works.bosk.drivers.mongo.internal.SingleNodeMongoService.newPlainMongoContainer;
 
 /**
  * Separated out from other tests because this involves booting a custom
@@ -51,7 +51,7 @@ public class ServerMisconfigurationTest {
 	void notAReplicaSet() {
 		try (var mongo = newPlainMongoContainer()) {
 			mongo.start();
-			MongoClientSettings clientSettings = MongoService.mongoClientSettings(
+			MongoClientSettings clientSettings = SingleNodeMongoService.mongoClientSettings(
 				new ServerAddress(
 					mongo.getHost(),
 					mongo.getFirstMappedPort()

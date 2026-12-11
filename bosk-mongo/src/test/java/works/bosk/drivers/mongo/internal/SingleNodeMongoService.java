@@ -39,8 +39,8 @@ import org.testcontainers.utility.DockerImageName;
 import static java.util.Collections.singletonList;
 
 /**
- * An interface to the dockerized MongoDB replica set,
- * suitable for use by a test class.
+ * An interface to the dockerized single-node MongoDB replica set, suitable for
+ * use by a test class.
  *
  * <p>
  * Use {@link DisruptsMongoProxy} to make sure that
@@ -53,9 +53,9 @@ import static java.util.Collections.singletonList;
  * will disrupt other outage tests running in parallel.
  *
  */
-public class MongoService implements Closeable {
+public class SingleNodeMongoService implements Closeable {
 	// We do logging in some static initializers, so this needs to be initialized first
-	private static final Logger LOGGER = LoggerFactory.getLogger(MongoService.class);
+	private static final Logger LOGGER = LoggerFactory.getLogger(SingleNodeMongoService.class);
 
 	/**
 	 * How long to keep looking for a transaction that may be in the process of

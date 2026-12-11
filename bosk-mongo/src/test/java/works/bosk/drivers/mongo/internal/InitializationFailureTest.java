@@ -27,9 +27,9 @@ import static works.bosk.testing.BoskTestUtils.boskName;
  */
 @ReplayLogsOnFailure
 @InjectFields
-@InjectFrom({MongoService.FailureMode.class})
+@InjectFrom({SingleNodeMongoService.FailureMode.class})
 public class InitializationFailureTest extends AbstractMongoDriverTest {
-	@Injected MongoService.FailureMode failureMode;
+	@Injected SingleNodeMongoService.FailureMode failureMode;
 
 	@InjectorMethod
 	static Stream<ParameterSet> parameterSets() {

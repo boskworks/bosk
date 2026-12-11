@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Disabled("Used to explore basic MongoDB functionality; not an actual bosk unit test")
 public class MongoCursorTest {
-	final MongoService mongoService = new MongoService();
+	final SingleNodeMongoService mongoService = new SingleNodeMongoService();
 	MongoDatabase database = mongoService.client().getDatabase(DATABASE);
 	MongoCollection<Document> collection = database.getCollection(COLLECTION);
 

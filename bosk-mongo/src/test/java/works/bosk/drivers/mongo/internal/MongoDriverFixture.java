@@ -28,7 +28,7 @@ import works.bosk.testing.drivers.state.TestEntity;
  * {@code SchemaEvolutionTest}, holds one fixture per Bosk directly.
  */
 abstract class MongoDriverFixture {
-	protected static MongoService mongoService;
+	protected static SingleNodeMongoService mongoService;
 
 	protected @Injected ParameterSet parameters;
 	protected BoskLogFilter.LogController logController;
