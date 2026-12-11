@@ -284,13 +284,17 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * {@link UpdateDriver} calls this when an update changes nothing, because a
 	 * write that matched nothing may have missed because the collection was
 	 * refurbished to another format rather than because the update had nothing to do.
+	 * <p>
+	 * The read goes to the primary. A majority read from a lagging secondary is
+	 * durable but can still name the old epoch, which would make the driver drop
+	 * the update instead of reloading.
 	 *
 	 * @throws FormatChangedDuringUpdateException if the format has changed
 	 */
 	@Override
 	public void requireFormatUnchanged() throws FormatChangedDuringUpdateException {
 		try (var cursor = collection
-			.find(new BsonDocument("_id", MANIFEST_ID))
+			.findLatest(new BsonDocument("_id", MANIFEST_ID))
 			.projection(fields(include(DocumentFields.epoch.name())))
 			.limit(1)
 			.cursor()

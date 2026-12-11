@@ -219,7 +219,8 @@ issue a mix of updates, replacements, inserts, deletes, and reads. There are two
   it matched nothing, or `NeedsTransaction` carrying one `TransactionalUpdateOperation`, which the driver runs
   once in a transaction on the same session. `UpdateDriver` checks the format whenever an update is
   `NothingChanged`, because a write that matched nothing may have missed because the collection was refurbished
-  to another format.
+  to another format. The check reads the manifest from the primary: a majority read from a lagging secondary
+  is durable but can still name the old epoch, which would make the driver drop the update.
 - `TransactionalUpdateOperation` runs inside a multi-document transaction and returns `COMMIT` or `ABORT`.
   It must derive its decisions from database contents on each attempt, because the client library may replay it
   after a transient transaction error.
