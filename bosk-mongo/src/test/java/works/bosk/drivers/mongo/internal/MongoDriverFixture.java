@@ -1,8 +1,10 @@
 package works.bosk.drivers.mongo.internal;
 
+import com.mongodb.MongoClientSettings;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.TestInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,9 +94,18 @@ abstract class MongoDriverFixture {
 	}
 
 	protected <E extends Entity> DriverFactory<E> createDriverFactory(BoskLogFilter.LogController logController, TestInfo testInfo) {
+		return createDriverFactory(logController, testInfo, UnaryOperator.identity());
+	}
+
+	/**
+	 * Like {@link #createDriverFactory(BoskLogFilter.LogController, TestInfo)},
+	 * with a chance to adjust the deployment's client settings, such as a read
+	 * preference or a command listener.
+	 */
+	protected <E extends Entity> DriverFactory<E> createDriverFactory(BoskLogFilter.LogController logController, TestInfo testInfo, UnaryOperator<MongoClientSettings.Builder> adjustClientSettings) {
 		DriverFactory<E> mongoDriverFactory = (boskInfo, downstream) -> {
 			MongoDriver driver = MongoDriver.<E>factory(
-				service().clientSettings(testInfo),
+				adjustClientSettings.apply(MongoClientSettings.builder(service().clientSettings(testInfo))).build(),
 				driverSettings,
 				new BsonSerializer()
 			).build(boskInfo, downstream);

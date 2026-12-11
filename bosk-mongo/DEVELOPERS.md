@@ -531,6 +531,23 @@ that throws is indistinguishable from a real failure. For network-level faults
 need no injection at all: the race tests induce them with two genuine concurrent
 transactions.
 
+#### Test deployments
+
+Most tests use `SingleNodeMongoService`, a single-node replica set. A test that needs
+several members, an election, or a receiver following a secondary uses
+`MultiNodeMongoService` through `AbstractMultiNodeMongoDriverTest`: three
+`mongod` processes in one container, two electable members and one delayed
+replica. The container publishes each member on a host port chosen at startup,
+so concurrent test runs and leftover containers do not collide. Those tests take
+the `@MultiNodeMongo` resource lock, because an election or a changed member
+affects every client of the deployment. Elections are forced with
+`replSetStepUp`, so tests don't depend on MongoDB's election timers and the
+replica set keeps its default heartbeat and election settings.
+
+The delayed member is hidden, as MongoDB requires, so it is omitted from
+`hello` and a replica-set client cannot select one by read preference. It is
+reachable only by connecting directly to its port, and no test does that yet.
+
 #### Logging guidelines
 
 Log `warn` and `error` levels are likely to be logged by applications in production,
