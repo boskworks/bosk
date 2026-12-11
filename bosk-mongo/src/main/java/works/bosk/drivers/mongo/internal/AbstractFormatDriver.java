@@ -748,6 +748,11 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * it reports only writes that happened after it opened. That is what makes an
 	 * arrival a safe bound: the write it reports happened after the flush began,
 	 * so its frontier is later than every update acknowledged before the flush.
+	 * <p>
+	 * The cursor is on the primary, which is what makes that true. A secondary's
+	 * operation time can be behind writes acknowledged before the flush, so its
+	 * first arrival could be an earlier write, and returning it would let the
+	 * flush wait for less than it must.
 	 */
 	private MongoCursor<ChangeStreamDocument<BsonDocument>> openArrivalCursor() {
 		return collection.fromPrimary().watch(List.of(
