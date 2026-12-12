@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MainDriverFlushClassificationTest {
 	private static final Duration RETRY_AFTER = Duration.ofSeconds(42);
@@ -92,6 +93,43 @@ class MainDriverFlushClassificationTest {
 			MainDriver.classifyFlushFailure(e, RETRY_AFTER));
 		assertFalse(result instanceof RetryableFlushException,
 			"An error that a retry cannot fix must not become a retryable flush");
+	}
+
+	@Test
+	void timeoutNeedsReload() {
+		assertTrue(MainDriver.flushNeedsReload(new FlushTimeoutException("Timed out")));
+	}
+
+	@Test
+	void databaseContentChangeNeedsReload() {
+		assertTrue(MainDriver.flushNeedsReload(new DatabaseContentException("Database content changed")));
+	}
+
+	@Test
+	void oplogHistoryLostNeedsReload() {
+		assertTrue(MainDriver.flushNeedsReload(
+			new OplogHistoryLostException("Outside the oplog", new MongoTimeoutException("Aged out"))));
+	}
+
+	@Test
+	void plainFlushFailureDoesNotNeedReload() {
+		assertFalse(MainDriver.flushNeedsReload(new FlushFailureException("Probe failed")));
+	}
+
+	@Test
+	void transientMongoExceptionDoesNotNeedReload() {
+		assertFalse(MainDriver.flushNeedsReload(new MongoTimeoutException("No primary")));
+	}
+
+	@Test
+	void nonTransientMongoExceptionNeedsReload() {
+		assertTrue(MainDriver.flushNeedsReload(
+			new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress())));
+	}
+
+	@Test
+	void unexpectedExceptionNeedsReload() {
+		assertTrue(MainDriver.flushNeedsReload(new IllegalStateException("Bug")));
 	}
 
 	@Test
