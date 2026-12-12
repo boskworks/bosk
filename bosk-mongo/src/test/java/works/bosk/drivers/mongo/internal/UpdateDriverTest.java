@@ -44,14 +44,14 @@ import static works.bosk.testing.BoskTestUtils.boskName;
  * format driver.
  */
 class UpdateDriverTest {
-	private static MongoService mongoService;
+	private static SingleNodeMongoService mongoService;
 	private MongoClient client;
 	private MongoCollection<BsonDocument> raw;
 	private UpdateDriver driver;
 
 	@BeforeAll
 	static void setupMongoConnection() {
-		mongoService = new MongoService();
+		mongoService = new SingleNodeMongoService();
 	}
 
 	@AfterAll
@@ -78,7 +78,7 @@ class UpdateDriverTest {
 	@AfterEach
 	void assertNoOpenTransactions(TestInfo testInfo) throws InterruptedException {
 		try {
-			mongoService.assertNoOpenTransactions(MongoService.clientApplicationName(testInfo));
+			mongoService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo));
 		} finally {
 			client.close();
 		}

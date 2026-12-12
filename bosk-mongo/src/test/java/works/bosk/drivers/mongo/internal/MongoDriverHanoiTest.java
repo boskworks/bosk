@@ -26,7 +26,7 @@ import works.bosk.testing.drivers.HanoiTest;
 @InjectFields
 @InjectFrom(MongoDriverHanoiTest.ParameterSetInjector.class)
 public class MongoDriverHanoiTest extends HanoiTest {
-	private static MongoService mongoService;
+	private static SingleNodeMongoService mongoService;
 	private final Queue<Runnable> shutdownOperations = new ConcurrentLinkedDeque<>();
 
 	@Injected ParameterSet parameters;
@@ -72,7 +72,7 @@ public class MongoDriverHanoiTest extends HanoiTest {
 
 	@BeforeAll
 	static void setupMongoConnection() {
-		mongoService = new MongoService();
+		mongoService = new SingleNodeMongoService();
 	}
 
 	@BeforeEach

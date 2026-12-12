@@ -62,12 +62,15 @@ which allows `FormatDriver` to be largely ignorant of fault tolerance concerns:
 
 ### Operational resilience
 
-Bosk-mongo aims to have no significant operational shortcomings relative to using MongoDB directly.
-A service that talks to MongoDB through a regular client library gets certain properties for free;
-in particular, if the database is damaged and later repaired,
-the application is expected to recover without being rebooted,
-without a special startup sequence, and without an operator doing anything beyond repairing the database.
-`MongoDriver` should behave the same way.
+Operationally, a bosk-mongo application should be no harder to run than a JPA application.
+If the database goes away and comes back, the application recovers without an operator, a restart, or a special startup sequence:
+the client reconnects, the receiver resumes or reloads, and the state tree is rebuilt.
+That is a resilience property worth the effort.
+Conversely, there is a limit we accept:
+while the database is misbehaving, an individual write may fail,
+and we do not spend effort making it succeed anyway.
+The caller gets a retryable failure and decides when to try again.
+Accepting that limit keeps the driver predictable and the implementation small.
 
 We can state this as a set of properties that a running `MongoDriver` is expected to maintain:
 
@@ -219,7 +222,8 @@ issue a mix of updates, replacements, inserts, deletes, and reads. There are two
   it matched nothing, or `NeedsTransaction` carrying one `TransactionalUpdateOperation`, which the driver runs
   once in a transaction on the same session. `UpdateDriver` checks the format whenever an update is
   `NothingChanged`, because a write that matched nothing may have missed because the collection was refurbished
-  to another format.
+  to another format. The check reads the manifest from the primary: a majority read from a lagging secondary
+  is durable but can still name the old epoch, which would make the driver drop the update.
 - `TransactionalUpdateOperation` runs inside a multi-document transaction and returns `COMMIT` or `ABORT`.
   It must derive its decisions from database contents on each attempt, because the client library may replay it
   after a transient transaction error.
@@ -305,6 +309,10 @@ frontier. Sequoia advances it for each root-document state event it processes.
 the collection has not been rewritten, then captures the frontier and probes the
 change stream for state writes at or after it, waiting for the receiver to
 submit every `writeId` the probe finds at the target time.
+The flush uses one deadline for its operations rather than a duration per
+operation, so the timeout doesn't multiply with the number of operations.
+The epoch reads are deliberately outside it: they are a fixed pair, and each is
+bounded by the client's operation timeout.
 Those reads make a flush fail and reload when it can no longer follow the
 collection: another format has a different epoch, and a root deleted without
 replacement is missing. A same-format refurbish keeps the epoch and rewrites the
@@ -530,6 +538,23 @@ that throws is indistinguishable from a real failure. For network-level faults
 (connection drops, partitions), we use Toxiproxy, as described above. Write conflicts
 need no injection at all: the race tests induce them with two genuine concurrent
 transactions.
+
+#### Test deployments
+
+Most tests use `SingleNodeMongoService`, a single-node replica set. A test that needs
+several members, an election, or a receiver following a secondary uses
+`MultiNodeMongoService` through `AbstractMultiNodeMongoDriverTest`: three
+`mongod` processes in one container, two electable members and one delayed
+replica. The container publishes each member on a host port chosen at startup,
+so concurrent test runs and leftover containers do not collide. Those tests take
+the `@MultiNodeMongo` resource lock, because an election or a changed member
+affects every client of the deployment. Elections are forced with
+`replSetStepUp`, so tests don't depend on MongoDB's election timers and the
+replica set keeps its default heartbeat and election settings.
+
+The delayed member is hidden, as MongoDB requires, so it is omitted from
+`hello` and a replica-set client cannot select one by read preference. It is
+reachable only by connecting directly to its port, and no test does that yet.
 
 #### Logging guidelines
 

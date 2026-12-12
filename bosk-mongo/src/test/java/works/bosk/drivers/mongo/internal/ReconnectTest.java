@@ -70,7 +70,7 @@ import static works.bosk.testing.BoskTestUtils.boskName;
  * update.
  */
 @InjectFields
-@InjectFrom({MongoService.FailureMode.class})
+@InjectFrom({SingleNodeMongoService.FailureMode.class})
 @ReplayLogsOnFailure
 public class ReconnectTest extends AbstractMongoDriverTest {
 	private static final String DISCONNECT_PROBE_ID = "disconnectProbe";
@@ -116,7 +116,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 
 	@InjectedTest
 	@DisruptsMongoProxy
-	void networkOutage_boskRecovers(@Injected MongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
+	void networkOutage_boskRecovers(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
 		Bosk<TestEntity> bosk = new Bosk<>(
@@ -171,7 +171,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 	}
 	@InjectedTest
 	@DisruptsMongoProxy
-	void hookInterrupted_whenReceiverDisconnects(@Injected MongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
+	void hookInterrupted_whenReceiverDisconnects(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
 		Bosk<TestEntity> bosk = new Bosk<>(
@@ -246,7 +246,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 	}
 	@InjectedTest
 	@DisruptsMongoProxy
-	void hookRegisteredDuringNetworkOutage_works(@Injected MongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
+	void hookRegisteredDuringNetworkOutage_works(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
 		Bosk<TestEntity> bosk = new Bosk<>(
@@ -309,7 +309,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 	}
 	@InjectedTest
 	@DisruptsMongoProxy
-	void downstreamInitialStateThrows_wrappedInIllegalArgumentException(@Injected MongoService.FailureMode failureMode) {
+	void downstreamInitialStateThrows_wrappedInIllegalArgumentException(@Injected SingleNodeMongoService.FailureMode failureMode) {
 		suppressLogging(ERROR, MainDriver.class, ChangeReceiver.class);
 
 		// Force the downstream driver to be used for initial state

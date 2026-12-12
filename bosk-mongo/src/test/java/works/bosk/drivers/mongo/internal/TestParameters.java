@@ -28,6 +28,14 @@ public class TestParameters {
 	 */
 	public static final int LONG_TIMESCALE = 150_000;
 
+	/**
+	 * For tests against the multi-node replica set. Elections and delayed
+	 * replication need more time than the single-node tests budget for, but the
+	 * global test timeout is one minute, so this leaves room for a stepdown and
+	 * a retry while still failing a broken test rather than hanging.
+	 */
+	public static final int MULTI_NODE_TIMESCALE = 2000;
+
 	@Value
 	public static class ParameterSet {
 		String name;
@@ -88,6 +96,23 @@ public class TestParameters {
 			Stream.of(EventTiming.NORMAL)
 		).map(b -> b.applyDriverSettings(s -> s
 			.timescaleMS(SHORT_TIMESCALE) // Note that some tests can take as long as 25x this
+		));
+	}
+
+	/**
+	 * A representative format matrix for the multi-node tests. Those tests
+	 * exercise the driver's connection handling rather than the state layout,
+	 * so Sequoia plus one Pando format is enough.
+	 */
+	static Stream<ParameterSet> multiNodeDriverSettings() {
+		return driverSettings(
+			Stream.of(
+				MongoDriverSettings.DatabaseFormat.SEQUOIA,
+				PandoFormat.withGraftPoints("/catalog", "/sideTable")
+			),
+			Stream.of(EventTiming.NORMAL)
+		).map(b -> b.applyDriverSettings(s -> s
+			.timescaleMS(MULTI_NODE_TIMESCALE)
 		));
 	}
 

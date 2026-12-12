@@ -20,7 +20,7 @@ import works.bosk.logback.ReplayLogsOnFailure;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
-import static works.bosk.drivers.mongo.internal.MongoService.FailureMode.PARTITION;
+import static works.bosk.drivers.mongo.internal.SingleNodeMongoService.FailureMode.PARTITION;
 import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
 
 /**

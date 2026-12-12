@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SessionCollectionTest {
-	private static MongoService mongoService;
+	private static SingleNodeMongoService mongoService;
 	private static final String DB_NAME = "SessionCollectionTest";
 	private static final String COLLECTION_NAME = "testCollection";
 	private MongoClient client;
@@ -50,7 +50,7 @@ class SessionCollectionTest {
 
 	@BeforeAll
 	static void setupMongo() {
-		mongoService = new MongoService();
+		mongoService = new SingleNodeMongoService();
 	}
 
 	@BeforeEach

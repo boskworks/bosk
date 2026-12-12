@@ -32,7 +32,7 @@ import static works.bosk.testing.BoskTestUtils.boskName;
  * and which still require a multi-document transaction.
  */
 class PandoUpdateClassificationTest {
-	private static MongoService mongoService;
+	private static SingleNodeMongoService mongoService;
 	private MongoClient client;
 	private MongoCollection<BsonDocument> raw;
 	private Bosk<TestEntity> bosk;
@@ -40,7 +40,7 @@ class PandoUpdateClassificationTest {
 
 	@BeforeAll
 	static void setupMongoConnection() {
-		mongoService = new MongoService();
+		mongoService = new SingleNodeMongoService();
 	}
 
 	@AfterAll

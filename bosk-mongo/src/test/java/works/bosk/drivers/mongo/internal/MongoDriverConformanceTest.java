@@ -38,7 +38,7 @@ import static works.bosk.drivers.mongo.MongoDriverSettings.DatabaseFormat.SEQUOI
 @ReplayLogsOnFailure
 class MongoDriverConformanceTest extends PolyfillDriverConformanceTest {
 	private final Deque<Runnable> tearDownActions = new ArrayDeque<>();
-	private static MongoService mongoService;
+	private static SingleNodeMongoService mongoService;
 	@Injected ParameterSet parameters;
 	private MongoDriverSettings driverSettings;
 	private final AtomicInteger numOpenDrivers = new AtomicInteger(0);
@@ -95,7 +95,7 @@ class MongoDriverConformanceTest extends PolyfillDriverConformanceTest {
 
 	@BeforeAll
 	static void setupMongoConnection() {
-		mongoService = new MongoService();
+		mongoService = new SingleNodeMongoService();
 	}
 
 	@BeforeEach
@@ -109,7 +109,7 @@ class MongoDriverConformanceTest extends PolyfillDriverConformanceTest {
 		tearDownActions.forEach(Runnable::run);
 		// Check before dropping the collection: an open transaction would make
 		// the drop wait for the server to reap it.
-		mongoService.assertNoOpenTransactions(MongoService.clientApplicationName(testInfo));
+		mongoService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo));
 		mongoService.client()
 			.getDatabase(driverSettings.database())
 			.getCollection(driverSettings.collection())

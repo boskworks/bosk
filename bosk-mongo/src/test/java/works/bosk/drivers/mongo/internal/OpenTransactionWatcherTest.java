@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Shows that {@link MongoService#assertNoOpenTransactions} can see a transaction
+ * Shows that {@link SingleNodeMongoService#assertNoOpenTransactions} can see a transaction
  * that a client left open.
  * <p>
  * That check runs after every test that uses {@link AbstractMongoDriverTest} or
@@ -27,11 +27,11 @@ class OpenTransactionWatcherTest {
 	private static final String DATABASE = OpenTransactionWatcherTest.class.getSimpleName();
 	private static final String COLLECTION = "collection";
 
-	private static MongoService mongoService;
+	private static SingleNodeMongoService mongoService;
 
 	@BeforeAll
 	static void setupMongoConnection() {
-		mongoService = new MongoService();
+		mongoService = new SingleNodeMongoService();
 	}
 
 	@AfterAll
@@ -42,12 +42,12 @@ class OpenTransactionWatcherTest {
 	@Test
 	void noOpenTransaction_passes(TestInfo testInfo) throws InterruptedException {
 		assertDoesNotThrow(() ->
-			mongoService.assertNoOpenTransactions(MongoService.clientApplicationName(testInfo)));
+			mongoService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo)));
 	}
 
 	@Test
 	void transactionLeftOpen_isReported(TestInfo testInfo) throws InterruptedException {
-		String appName = MongoService.clientApplicationName(testInfo);
+		String appName = SingleNodeMongoService.clientApplicationName(testInfo);
 		try (MongoClient client = MongoClients.create(mongoService.clientSettings(testInfo))) {
 			MongoCollection<Document> collection = client.getDatabase(DATABASE).getCollection(COLLECTION);
 			// Create the collection outside the transaction so that aborting the

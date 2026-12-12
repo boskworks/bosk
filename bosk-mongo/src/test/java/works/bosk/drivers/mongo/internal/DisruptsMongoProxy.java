@@ -10,8 +10,8 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import static org.junit.jupiter.api.parallel.ResourceAccessMode.READ_WRITE;
 
 /**
- * Indicates that a test is going to use {@link MongoService},
- * and that it will use {@link MongoService#disruptConnection(MongoService.FailureMode)} to test
+ * Indicates that a test is going to use {@link SingleNodeMongoService},
+ * and that it will use {@link SingleNodeMongoService#disruptConnection(SingleNodeMongoService.FailureMode)} to test
  * network outages and other errors.
  * Only one {@link DisruptsMongoProxy} test will run at a time.
  *

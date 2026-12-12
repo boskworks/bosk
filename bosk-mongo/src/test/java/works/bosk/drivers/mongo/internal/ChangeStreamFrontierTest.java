@@ -25,6 +25,7 @@ import works.bosk.logback.ReplayLogsOnFailure;
 
 import static com.mongodb.client.model.Aggregates.match;
 import static com.mongodb.client.model.Filters.and;
+import static com.mongodb.client.model.Filters.eq;
 import static com.mongodb.client.model.Filters.exists;
 import static com.mongodb.client.model.Filters.gt;
 import static com.mongodb.client.model.Sorts.ascending;
@@ -96,9 +97,13 @@ class ChangeStreamFrontierTest extends AbstractMongoDriverTest {
 		assertEquals(transactionDocuments, events.size(),
 			"Every document in the transaction must produce an event");
 
+		// The replica set is shared by every test, so its oplog contains other
+		// transactions; without the namespace filter, getLast() could be
+		// another test's commit entry.
+		String namespace = driverSettings.database() + "." + driverSettings.collection();
 		List<BsonDocument> oplogEntries = client.getDatabase("local")
 			.getCollection("oplog.rs", BsonDocument.class)
-			.find(and(gt("ts", start), exists("o.applyOps")))
+			.find(and(gt("ts", start), exists("o.applyOps"), eq("o.applyOps.ns", namespace)))
 			.sort(ascending("ts"))
 			.into(new ArrayList<>());
 		assertTrue(oplogEntries.size() >= 2,
