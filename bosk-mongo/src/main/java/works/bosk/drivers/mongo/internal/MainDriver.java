@@ -580,23 +580,22 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	}
 
 	static IOException classifyFlushFailure(IOException e, Duration retryAfter) {
-		if (e instanceof FlushTimeoutException) {
-			return new RetryableFlushException(e, retryAfter);
-		} else {
-			return e;
-		}
+		return switch (e) {
+			case FlushTimeoutException timeout -> new RetryableFlushException(timeout, retryAfter);
+			default -> e;
+		};
 	}
 
 	static IOException classifyFlushFailure(RuntimeException e, Duration retryAfter) {
-		if (e instanceof ImmediateReconnectException) {
-			// Immediate-reconnect conditions aren't retryable-later conditions. If this
-			// escaped the receiver, it's a persistent format problem.
-			return new FlushFailureException(e);
-		} else if (e instanceof DisconnectedException) {
-			return new RetryableFlushException(e, retryAfter);
-		} else {
-			return new FlushFailureException(e);
-		}
+		return switch (e) {
+			case ImmediateReconnectException immediate -> {
+				// Immediate-reconnect conditions aren't retryable-later conditions. If this
+				// escaped the receiver, it's a persistent format problem.
+				yield new FlushFailureException(immediate);
+			}
+			case DisconnectedException disconnected -> new RetryableFlushException(disconnected, retryAfter);
+			default -> new FlushFailureException(e);
+		};
 	}
 
 	/**
