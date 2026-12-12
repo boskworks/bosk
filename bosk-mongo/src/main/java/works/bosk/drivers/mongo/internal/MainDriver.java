@@ -590,15 +590,9 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			RetryableOperation<IOException, InterruptedException> operation = () -> currentFormatDriver().flush();
 			try {
 				operation.run();
-			} catch (RetryableUpdateException e) {
-				throw e;
 			} catch (DisconnectedException e) {
 				LOGGER.debug("Driver is disconnected; will wait and retry flush ({})", e.getMessage());
 				waitAndRetry(operation, "flush");
-			} catch (IllegalArgumentException e) {
-				// Invalid update input is a caller error, not a database-health problem,
-				// so don't disconnect a healthy driver.
-				throw e;
 			} catch (Exception e) {
 				if (isInterrupt(e)) {
 					Thread.interrupted();
