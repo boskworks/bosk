@@ -104,6 +104,8 @@ class FlushBarrier {
 	/**
 	 * Waits until a frontier has been submitted, then returns it. The first
 	 * frontier is the initial state's, so this waits until a flush may start.
+	 *
+	 * @param deadlineNanos a {@link System#nanoTime()} value after which the flush may give up
 	 */
 	synchronized Frontier awaitSubmitted(long deadlineNanos) throws InterruptedException, FlushTimeoutException {
 		while (true) {
@@ -118,6 +120,8 @@ class FlushBarrier {
 	/**
 	 * Waits until the receiver has submitted every state write in {@code target},
 	 * using the caller's deadline.
+	 *
+	 * @param deadlineNanos a {@link System#nanoTime()} value after which the flush may give up
 	 */
 	synchronized void awaitSubmittedThrough(Frontier target, long deadlineNanos) throws InterruptedException, FlushTimeoutException {
 		while (true) {
@@ -139,8 +143,15 @@ class FlushBarrier {
 	 * next one, because that read began before the flush called, so the frontier
 	 * it finds can be behind the flush's writes. Flushes that share a frontier
 	 * then wait for it separately, each with its own deadline.
+	 * <p>
+	 * The operation will try until at least {@code deadlineNanos}, maybe more.
+	 * The timeout is expressed as a deadline instead of a duration to avoid
+	 * "timeout inflation" when the flush comprises multiple operations having
+	 * their own timeouts: instead, we have one collective timeout for all
+	 * operations. It's not a strict guarantee of prompt termination.
 	 *
 	 * @param read reads the change stream until it can name a frontier
+	 * @param deadlineNanos a {@link System#nanoTime()} value after which the flush may give up
 	 */
 	void awaitCaughtUpTo(ProbeRead read, long deadlineNanos) throws InterruptedException, FlushFailureException {
 		awaitSubmittedThrough(catchUpBound(read, deadlineNanos), deadlineNanos);

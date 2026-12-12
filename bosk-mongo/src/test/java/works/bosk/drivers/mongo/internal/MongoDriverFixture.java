@@ -1,8 +1,10 @@
 package works.bosk.drivers.mongo.internal;
 
+import com.mongodb.MongoClientSettings;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.TestInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,7 +30,7 @@ import works.bosk.testing.drivers.state.TestEntity;
  * {@code SchemaEvolutionTest}, holds one fixture per Bosk directly.
  */
 abstract class MongoDriverFixture {
-	protected static MongoService mongoService;
+	protected static SingleNodeMongoService mongoService;
 
 	protected @Injected ParameterSet parameters;
 	protected BoskLogFilter.LogController logController;
@@ -46,10 +48,21 @@ abstract class MongoDriverFixture {
 		driverFactory = createDriverFactory(logController, testInfo);
 
 		// Start with a clean slate
-		mongoService.client()
+		service().client()
 			.getDatabase(driverSettings.database())
 			.getCollection(driverSettings.collection())
 			.drop();
+	}
+
+	/**
+	 * The deployment this fixture's drivers connect to.
+	 * <p>
+	 * Subclasses that need a different deployment, such as the multi-node
+	 * replica set, override this instead of the static field that
+	 * {@link AbstractMongoDriverTest} keeps for its own lifecycle.
+	 */
+	protected MongoTestService service() {
+		return mongoService;
 	}
 
 	/**
@@ -81,9 +94,18 @@ abstract class MongoDriverFixture {
 	}
 
 	protected <E extends Entity> DriverFactory<E> createDriverFactory(BoskLogFilter.LogController logController, TestInfo testInfo) {
+		return createDriverFactory(logController, testInfo, UnaryOperator.identity());
+	}
+
+	/**
+	 * Like {@link #createDriverFactory(BoskLogFilter.LogController, TestInfo)},
+	 * with a chance to adjust the deployment's client settings, such as a read
+	 * preference or a command listener.
+	 */
+	protected <E extends Entity> DriverFactory<E> createDriverFactory(BoskLogFilter.LogController logController, TestInfo testInfo, UnaryOperator<MongoClientSettings.Builder> adjustClientSettings) {
 		DriverFactory<E> mongoDriverFactory = (boskInfo, downstream) -> {
 			MongoDriver driver = MongoDriver.<E>factory(
-				mongoService.clientSettings(testInfo),
+				adjustClientSettings.apply(MongoClientSettings.builder(service().clientSettings(testInfo))).build(),
 				driverSettings,
 				new BsonSerializer()
 			).build(boskInfo, downstream);
