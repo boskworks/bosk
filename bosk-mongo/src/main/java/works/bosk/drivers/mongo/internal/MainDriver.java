@@ -987,10 +987,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// so don't disconnect a healthy driver.
 				throw e;
 			} catch (Exception e) {
-				if (e instanceof InterruptedException || e instanceof MongoInterruptedException) {
-					// We can't catch these in their own clauses, because the operation's
-					// thrown type is the generic type parameter X, which could be any checked exception.
-					// The MongoDB driver wraps interrupts as MongoInterruptedException.
+				if (isInterrupt(e)) {
 					// An interrupt gives us no indication that we've lost the ability
 					// to follow the collection's state via change events, so don't
 					// disconnect a healthy driver. Retry immediately (waitAndRetry
@@ -999,15 +996,34 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 					LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
 					waitAndRetry(operation, description, args);
 				} else {
-					LOGGER.debug("Unexpected exception; will disconnect and retry operation", e);
-					logTimeoutDiagnostics(description, e);
-					setDisconnectedDriver(e, driverInUse);
-					waitAndRetry(operation, description, args);
+					disconnectAndRetry(driverInUse, e, operation, description, args);
 				}
 			} finally {
 				LOGGER.debug("Finished operation " + description, args);
 			}
 		}
+	}
+
+	/**
+	 * Whether the failure is an interrupt, which says nothing about the driver's
+	 * ability to follow the collection.
+	 * <p>
+	 * We can't catch these in their own clauses, because the operation's thrown
+	 * type is a generic type parameter that could be any checked exception. The
+	 * MongoDB driver wraps interrupts as {@link MongoInterruptedException}.
+	 */
+	private static boolean isInterrupt(Exception e) {
+		return e instanceof InterruptedException || e instanceof MongoInterruptedException;
+	}
+
+	/**
+	 * Rebuilds the driver after a failure and retries the operation once.
+	 */
+	private <X extends Exception, Y extends Exception> void disconnectAndRetry(FormatDriver<R> driverInUse, Exception e, RetryableOperation<X,Y> operation, String description, Object... args) throws X,Y {
+		LOGGER.debug("Unexpected exception; will disconnect and retry operation", e);
+		logTimeoutDiagnostics(description, e);
+		setDisconnectedDriver(e, driverInUse);
+		waitAndRetry(operation, description, args);
 	}
 
 	/**
