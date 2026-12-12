@@ -569,13 +569,47 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	@Override
 	public void flush() throws IOException, InterruptedException {
 		try {
-			this.<InterruptedException, IOException>doRetryableDriverOperation(() -> {
-				currentFormatDriver().flush();
-			}, "flush");
+			doRetryableFlush();
 		} catch (IOException e) {
 			throw classifyFlushFailure(e, reinitializationTimeout);
 		} catch (RuntimeException e) {
 			throw classifyFlushFailure(e, reinitializationTimeout);
+		}
+	}
+
+	/**
+	 * Runs a flush attempt under the flush's own failure policy.
+	 * <p>
+	 * Flush is read-only: a failed read says nothing about the receiver's change
+	 * stream. The policy can therefore differ from the one updates use, which
+	 * must assume a failed write may have applied.
+	 */
+	private void doRetryableFlush() throws IOException, InterruptedException {
+		try (var _ = beginDriverOperation("flush")) {
+			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
+			RetryableOperation<IOException, InterruptedException> operation = () -> currentFormatDriver().flush();
+			try {
+				operation.run();
+			} catch (RetryableUpdateException e) {
+				throw e;
+			} catch (DisconnectedException e) {
+				LOGGER.debug("Driver is disconnected; will wait and retry flush ({})", e.getMessage());
+				waitAndRetry(operation, "flush");
+			} catch (IllegalArgumentException e) {
+				// Invalid update input is a caller error, not a database-health problem,
+				// so don't disconnect a healthy driver.
+				throw e;
+			} catch (Exception e) {
+				if (isInterrupt(e)) {
+					Thread.interrupted();
+					LOGGER.debug("Interrupted during flush; will retry without disconnecting", e);
+					waitAndRetry(operation, "flush");
+				} else {
+					disconnectAndRetry(driverInUse, e, operation, "flush");
+				}
+			} finally {
+				LOGGER.debug("Finished operation flush");
+			}
 		}
 	}
 
@@ -956,10 +990,6 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 */
 	private void doRetryableUpdateOperation(Runnable operation, String description, Object... args) {
 		doRetryableDriverOperation(ignored -> () -> operation.run(), description, args);
-	}
-
-	private <X extends Exception, Y extends Exception> void doRetryableDriverOperation(RetryableOperation<X,Y> operation, String description, Object... args) throws X,Y {
-		doRetryableDriverOperation(ignored -> operation, description, args);
 	}
 
 	/**
