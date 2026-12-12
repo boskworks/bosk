@@ -62,12 +62,15 @@ which allows `FormatDriver` to be largely ignorant of fault tolerance concerns:
 
 ### Operational resilience
 
-Bosk-mongo aims to have no significant operational shortcomings relative to using MongoDB directly.
-A service that talks to MongoDB through a regular client library gets certain properties for free;
-in particular, if the database is damaged and later repaired,
-the application is expected to recover without being rebooted,
-without a special startup sequence, and without an operator doing anything beyond repairing the database.
-`MongoDriver` should behave the same way.
+Operationally, a bosk-mongo application should be no harder to run than a JPA application.
+If the database goes away and comes back, the application recovers without an operator, a restart, or a special startup sequence:
+the client reconnects, the receiver resumes or reloads, and the state tree is rebuilt.
+That is a resilience property worth the effort.
+Conversely, there is a limit we accept:
+while the database is misbehaving, an individual write may fail,
+and we do not spend effort making it succeed anyway.
+The caller gets a retryable failure and decides when to try again.
+Accepting that limit keeps the driver predictable and the implementation small.
 
 We can state this as a set of properties that a running `MongoDriver` is expected to maintain:
 
