@@ -1,8 +1,17 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
+import com.mongodb.MongoConnectionPoolClearedException;
+import com.mongodb.MongoCursorNotFoundException;
 import com.mongodb.MongoException;
+import com.mongodb.MongoExecutionTimeoutException;
 import com.mongodb.MongoInterruptedException;
+import com.mongodb.MongoNodeIsRecoveringException;
+import com.mongodb.MongoNotPrimaryException;
+import com.mongodb.MongoServerUnavailableException;
+import com.mongodb.MongoSocketException;
+import com.mongodb.MongoStalePrimaryException;
+import com.mongodb.MongoTimeoutException;
 import com.mongodb.TransactionOptions;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
@@ -569,14 +578,65 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	@Override
 	public void flush() throws IOException, InterruptedException {
 		try {
-			this.<InterruptedException, IOException>doRetryableDriverOperation(() -> {
-				currentFormatDriver().flush();
-			}, "flush");
+			doRetryableFlush();
 		} catch (IOException e) {
 			throw classifyFlushFailure(e, reinitializationTimeout);
 		} catch (RuntimeException e) {
 			throw classifyFlushFailure(e, reinitializationTimeout);
 		}
+	}
+
+	/**
+	 * Runs a flush attempt under the flush's own failure policy.
+	 * <p>
+	 * Flush is read-only: a failed read says nothing about the receiver's change
+	 * stream. The policy can therefore differ from the one updates use, which
+	 * must assume a failed write may have applied.
+	 */
+	private void doRetryableFlush() throws IOException, InterruptedException {
+		try (var _ = beginDriverOperation("flush")) {
+			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
+			RetryableOperation<IOException, InterruptedException> operation = () -> currentFormatDriver().flush();
+			try {
+				operation.run();
+			} catch (DisconnectedException e) {
+				LOGGER.debug("Driver is disconnected; will wait and retry flush ({})", e.getMessage());
+				waitAndRetry(operation, "flush");
+			} catch (Exception e) {
+				if (isInterrupt(e)) {
+					Thread.interrupted();
+					LOGGER.debug("Interrupted during flush; will retry without disconnecting", e);
+					waitAndRetry(operation, "flush");
+				} else if (flushNeedsReload(e)) {
+					disconnectAndRetry(driverInUse, e, operation, "flush");
+				} else {
+					LOGGER.debug("Flush failed without requiring a disconnect; will retry", e);
+					waitAndRetry(operation, "flush");
+				}
+			} finally {
+				LOGGER.debug("Finished operation flush");
+			}
+		}
+	}
+
+	/**
+	 * Whether a failed flush attempt must rebuild the driver rather than retry
+	 * against the same one. A failed database read doesn't mean the receiver's
+	 * stream is broken, so it retries; a timeout, database content that no
+	 * longer matches this driver, or an oplog that no longer contains the
+	 * flush's starting point cannot be fixed by retrying against the same
+	 * barrier. A database failure that a retry could clear up is left to the
+	 * retry.
+	 */
+	static boolean flushNeedsReload(Exception e) {
+		return switch (e) {
+			case FlushTimeoutException _,
+				DatabaseContentException _,
+				OplogHistoryLostException _ -> true;
+			case MongoException m -> !isTransientDatabaseFailure(m);
+			case FlushFailureException _ -> false;
+			default -> true;
+		};
 	}
 
 	static IOException classifyFlushFailure(IOException e, Duration retryAfter) {
@@ -594,7 +654,32 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				yield new FlushFailureException(immediate);
 			}
 			case DisconnectedException disconnected -> new RetryableFlushException(disconnected, retryAfter);
+			case MongoException m when isTransientDatabaseFailure(m) ->
+				new RetryableFlushException(m, retryAfter);
 			default -> new FlushFailureException(e);
+		};
+	}
+
+	/**
+	 * Whether retrying may succeed.
+	 * True for failures whose cause can clear before the next attempt:
+	 * a timeout, an expired cursor, a step-down, or a server that is recovering.
+	 * False for errors caused by the request itself,
+	 * like an invalid command or a permission error,
+	 * which the server will reject the same way every time.
+	 */
+	private static boolean isTransientDatabaseFailure(MongoException e) {
+		return switch (e) {
+			case MongoTimeoutException _,
+				MongoSocketException _,
+				MongoConnectionPoolClearedException _,
+				MongoNotPrimaryException _,
+				MongoNodeIsRecoveringException _,
+				MongoServerUnavailableException _,
+				MongoStalePrimaryException _,
+				MongoCursorNotFoundException _,
+				MongoExecutionTimeoutException _ -> true;
+			default -> false;
 		};
 	}
 
@@ -958,10 +1043,6 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		doRetryableDriverOperation(ignored -> () -> operation.run(), description, args);
 	}
 
-	private <X extends Exception, Y extends Exception> void doRetryableDriverOperation(RetryableOperation<X,Y> operation, String description, Object... args) throws X,Y {
-		doRetryableDriverOperation(ignored -> operation, description, args);
-	}
-
 	/**
 	 * Runs an operation under the driver's disconnect/retry policy.
 	 * <p>
@@ -987,10 +1068,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// so don't disconnect a healthy driver.
 				throw e;
 			} catch (Exception e) {
-				if (e instanceof InterruptedException || e instanceof MongoInterruptedException) {
-					// We can't catch these in their own clauses, because the operation's
-					// thrown type is the generic type parameter X, which could be any checked exception.
-					// The MongoDB driver wraps interrupts as MongoInterruptedException.
+				if (isInterrupt(e)) {
 					// An interrupt gives us no indication that we've lost the ability
 					// to follow the collection's state via change events, so don't
 					// disconnect a healthy driver. Retry immediately (waitAndRetry
@@ -999,15 +1077,34 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 					LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
 					waitAndRetry(operation, description, args);
 				} else {
-					LOGGER.debug("Unexpected exception; will disconnect and retry operation", e);
-					logTimeoutDiagnostics(description, e);
-					setDisconnectedDriver(e, driverInUse);
-					waitAndRetry(operation, description, args);
+					disconnectAndRetry(driverInUse, e, operation, description, args);
 				}
 			} finally {
 				LOGGER.debug("Finished operation " + description, args);
 			}
 		}
+	}
+
+	/**
+	 * Whether the failure is an interrupt, which says nothing about the driver's
+	 * ability to follow the collection.
+	 * <p>
+	 * We can't catch these in their own clauses, because the operation's thrown
+	 * type is a generic type parameter that could be any checked exception. The
+	 * MongoDB driver wraps interrupts as {@link MongoInterruptedException}.
+	 */
+	private static boolean isInterrupt(Exception e) {
+		return e instanceof InterruptedException || e instanceof MongoInterruptedException;
+	}
+
+	/**
+	 * Rebuilds the driver after a failure and retries the operation once.
+	 */
+	private <X extends Exception, Y extends Exception> void disconnectAndRetry(FormatDriver<R> driverInUse, Exception e, RetryableOperation<X,Y> operation, String description, Object... args) throws X,Y {
+		LOGGER.debug("Unexpected exception; will disconnect and retry operation", e);
+		logTimeoutDiagnostics(description, e);
+		setDisconnectedDriver(e, driverInUse);
+		waitAndRetry(operation, description, args);
 	}
 
 	/**

@@ -494,25 +494,25 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * and the deadline exists to stop the probe and the barrier wait from
 	 * multiplying the timeout, not to interrupt a read already in flight.
 	 *
-	 * @throws FlushFailureException if the manifest or root is
+	 * @throws DatabaseContentException if the manifest or root is
 	 * missing, unreadable, or carries another epoch
 	 */
-	private void requireExpectedEpoch() throws FlushFailureException {
+	private void requireExpectedEpoch() throws DatabaseContentException {
 		BsonDocument manifestDocument = collection
 			.findLatest(new BsonDocument("_id", MANIFEST_ID))
 			.limit(1)
 			.first();
 		if (manifestDocument == null) {
-			throw new FlushFailureException("Manifest document is missing; reloading");
+			throw new DatabaseContentException("Manifest document is missing; reloading");
 		}
 		Manifest manifest;
 		try {
 			manifest = formatter.decodeManifest(manifestDocument);
 		} catch (UnrecognizedFormatException e) {
-			throw new FlushFailureException("Manifest is no longer readable; reloading", e);
+			throw new DatabaseContentException("Manifest is no longer readable; reloading", e);
 		}
 		if (!epoch.equals(manifest.epoch())) {
-			throw new FlushFailureException("Manifest epoch has changed; reloading");
+			throw new DatabaseContentException("Manifest epoch has changed; reloading");
 		}
 		BsonDocument rootDocument = collection
 			.findLatest(rootDocumentsFilter())
@@ -520,11 +520,11 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 			.limit(1)
 			.first();
 		if (rootDocument == null) {
-			throw new FlushFailureException("Root document is missing; reloading");
+			throw new DatabaseContentException("Root document is missing; reloading");
 		}
 		BsonValue rootEpoch = rootDocument.get(DocumentFields.epoch.name());
 		if (!(rootEpoch instanceof BsonString s) || !s.getValue().equals(epoch.toString())) {
-			throw new FlushFailureException("Root document epoch has changed; reloading");
+			throw new DatabaseContentException("Root document epoch has changed; reloading");
 		}
 	}
 
@@ -605,7 +605,22 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 			exception.initCause(e);
 			throw exception;
 		} catch (MongoException e) {
-			throw new FlushFailureException("Flush probe failed", e);
+			throwIfOplogHistoryLost(e);
+			throw e;
+		}
+	}
+
+	/**
+	 * Throws {@link OplogHistoryLostException} if the database reports that the
+	 * probe's starting point has aged out of the oplog, and otherwise returns so
+	 * the caller can rethrow the original failure.
+	 * <p>
+	 * The barrier's starting point is fixed, so no retry against it can succeed;
+	 * a reload moves the frontier forward.
+	 */
+	static void throwIfOplogHistoryLost(MongoException e) throws OplogHistoryLostException {
+		if (e.getCode() == CHANGE_STREAM_HISTORY_LOST) {
+			throw new OplogHistoryLostException("The oplog no longer contains the flush's starting point; reloading", e);
 		}
 	}
 
@@ -792,6 +807,12 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * for 1ms instead.
 	 */
 	private static final long MIN_WAIT_MS = 1;
+
+	/**
+	 * MongoDB's error code for a change stream whose resume point has aged out
+	 * of the oplog.
+	 */
+	private static final int CHANGE_STREAM_HISTORY_LOST = 286;
 
 	/**
 	 * How many events the backlog probe asks for per round trip. The loop drains whatever
