@@ -605,7 +605,22 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 			exception.initCause(e);
 			throw exception;
 		} catch (MongoException e) {
-			throw new FlushFailureException("Flush probe failed", e);
+			throwIfOplogHistoryLost(e);
+			throw e;
+		}
+	}
+
+	/**
+	 * Throws {@link OplogHistoryLostException} if the database reports that the
+	 * probe's starting point has aged out of the oplog, and otherwise returns so
+	 * the caller can rethrow the original failure.
+	 * <p>
+	 * The barrier's starting point is fixed, so no retry against it can succeed;
+	 * a reload moves the frontier forward.
+	 */
+	static void throwIfOplogHistoryLost(MongoException e) throws OplogHistoryLostException {
+		if (e.getCode() == CHANGE_STREAM_HISTORY_LOST) {
+			throw new OplogHistoryLostException("The oplog no longer contains the flush's starting point; reloading", e);
 		}
 	}
 
@@ -792,6 +807,12 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * for 1ms instead.
 	 */
 	private static final long MIN_WAIT_MS = 1;
+
+	/**
+	 * MongoDB's error code for a change stream whose resume point has aged out
+	 * of the oplog.
+	 */
+	private static final int CHANGE_STREAM_HISTORY_LOST = 286;
 
 	/**
 	 * How many events the backlog probe asks for per round trip. The loop drains whatever
