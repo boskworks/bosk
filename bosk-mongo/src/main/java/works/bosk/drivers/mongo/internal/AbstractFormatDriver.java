@@ -56,6 +56,7 @@ import static works.bosk.drivers.mongo.internal.BsonFormatter.dottedFieldNameOf;
 import static works.bosk.drivers.mongo.internal.DocumentFieldTracker.TrackedField.DIAGNOSTICS;
 import static works.bosk.drivers.mongo.internal.FlushBarrier.Frontier;
 import static works.bosk.drivers.mongo.internal.MainDriver.MANIFEST_ID;
+import static works.bosk.drivers.mongo.internal.MongoFailures.CHANGE_STREAM_HISTORY_LOST;
 
 abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implements FormatDriver<R> {
 	final RootReference<R> rootRef;
@@ -807,12 +808,6 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * for 1ms instead.
 	 */
 	private static final long MIN_WAIT_MS = 1;
-
-	/**
-	 * MongoDB's error code for a change stream whose resume point has aged out
-	 * of the oplog.
-	 */
-	private static final int CHANGE_STREAM_HISTORY_LOST = 286;
 
 	/**
 	 * How many events the backlog probe asks for per round trip. The loop drains whatever

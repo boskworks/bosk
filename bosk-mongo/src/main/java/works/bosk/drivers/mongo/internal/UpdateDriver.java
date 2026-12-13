@@ -22,6 +22,7 @@ import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.Done;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.NeedsTransaction;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.NothingChanged;
+import static works.bosk.drivers.mongo.internal.MongoFailures.WRITE_CONFLICT_CODE;
 import static works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Outcome.ABORT;
 
 /**
@@ -256,13 +257,5 @@ final class UpdateDriver implements BoskDriver {
 		throw new UnsupportedOperationException("UpdateDriver only handles updates");
 	}
 
-	/**
-	 * The server's {@code WriteConflict} error code, from
-	 * <a href="https://www.mongodb.com/docs/manual/reference/error-codes/">MongoDB's error codes table</a>.
-	 * The client library has no constant for it. We need the code as well as the
-	 * transient-transaction-error label because the library attaches that label
-	 * to connectivity failures too.
-	 */
-	private static final int WRITE_CONFLICT_CODE = 112;
 	private static final Logger LOGGER = LoggerFactory.getLogger(UpdateDriver.class);
 }

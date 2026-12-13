@@ -40,4 +40,19 @@ final class MongoFailures {
 			default -> false;
 		};
 	}
+
+	/**
+	 * The server's {@code WriteConflict} error code, from
+	 * <a href="https://www.mongodb.com/docs/manual/reference/error-codes/">MongoDB's error codes table</a>.
+	 * The client library has no constant for it. We need the code as well as the
+	 * transient-transaction-error label because the library attaches that label
+	 * to connectivity failures too.
+	 */
+	static final int WRITE_CONFLICT_CODE = 112;
+
+	/**
+	 * MongoDB's error code for a change stream whose resume point has aged out
+	 * of the oplog.
+	 */
+	static final int CHANGE_STREAM_HISTORY_LOST = 286;
 }
