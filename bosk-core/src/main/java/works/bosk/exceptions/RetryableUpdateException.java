@@ -23,12 +23,12 @@ public class RetryableUpdateException extends RuntimeException {
 		this.retryAfter = requireNonNull(retryAfter);
 	}
 
-	public RetryableUpdateException(String message, Throwable cause, Duration retryAfter) {
+	public RetryableUpdateException(String message, Duration retryAfter, Throwable cause) {
 		super(message, cause);
 		this.retryAfter = requireNonNull(retryAfter);
 	}
 
-	public RetryableUpdateException(Throwable cause, Duration retryAfter) {
+	public RetryableUpdateException(Duration retryAfter, Throwable cause) {
 		super(cause);
 		this.retryAfter = requireNonNull(retryAfter);
 	}

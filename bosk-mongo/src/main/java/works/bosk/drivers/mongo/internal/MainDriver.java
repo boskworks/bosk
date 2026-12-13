@@ -632,7 +632,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	static IOException classifyFlushFailure(IOException e, Duration retryAfter) {
 		return switch (e) {
-			case FlushTimeoutException timeout -> new RetryableFlushException(timeout, retryAfter);
+			case FlushTimeoutException timeout -> new RetryableFlushException(retryAfter, timeout);
 			default -> e;
 		};
 	}
@@ -644,9 +644,9 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// escaped the receiver, it's a persistent format problem.
 				yield new FlushFailureException(immediate);
 			}
-			case DisconnectedException disconnected -> new RetryableFlushException(disconnected, retryAfter);
+			case DisconnectedException disconnected -> new RetryableFlushException(retryAfter, disconnected);
 			case MongoException m when MongoFailures.isTransient(m) ->
-				new RetryableFlushException(m, retryAfter);
+				new RetryableFlushException(retryAfter, m);
 			default -> new FlushFailureException(e);
 		};
 	}

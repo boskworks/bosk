@@ -25,12 +25,12 @@ public class RetryableFlushException extends FlushFailureException {
 		this.retryAfter = requireNonNull(retryAfter);
 	}
 
-	public RetryableFlushException(String message, Throwable cause, Duration retryAfter) {
+	public RetryableFlushException(String message, Duration retryAfter, Throwable cause) {
 		super(message, cause);
 		this.retryAfter = requireNonNull(retryAfter);
 	}
 
-	public RetryableFlushException(Throwable cause, Duration retryAfter) {
+	public RetryableFlushException(Duration retryAfter, Throwable cause) {
 		super(cause);
 		this.retryAfter = requireNonNull(retryAfter);
 	}

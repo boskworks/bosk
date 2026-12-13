@@ -196,7 +196,7 @@ final class UpdateDriver implements BoskDriver {
 			LOGGER.warn("Exhausted transaction conflict retries after {} ms", conflictRetryAfter.toMillis(), e);
 			return new RetryableUpdateException(
 				"Unable to complete update after transaction conflict retries",
-				e, conflictRetryAfter);
+				conflictRetryAfter, e);
 		} else {
 			LOGGER.debug("MongoException is not recoverable; disconnecting", e);
 			return disconnect(e);
