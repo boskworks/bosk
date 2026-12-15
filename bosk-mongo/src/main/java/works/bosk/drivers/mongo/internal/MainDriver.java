@@ -232,7 +232,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 			this.queryCollection = SessionCollection.of(queryClient
 				.getDatabase(driverSettings.database())
-				.getCollection(driverSettings.collection(), BsonDocument.class), queryClient, testProbes.findInterceptor(), testProbes.writeInterceptor(), testProbes.commitInterceptor(), testProbes.sessionInterceptor());
+				.getCollection(driverSettings.collection(), BsonDocument.class), queryClient, testProbes.findInterceptor(), testProbes.writeInterceptor(), testProbes.writeListener(), testProbes.commitInterceptor(), testProbes.sessionInterceptor());
 			FormatDriver<R> initialFormatDriver = new DisconnectedDriver<>(new Exception("Driver not yet initialized"));
 			this.drivers = new Drivers<>(initialFormatDriver, newUpdateDriver(initialFormatDriver), Optional.empty());
 			LOGGER.debug("Using database \"{}\" collection \"{}\"", driverSettings.database(), driverSettings.collection());

@@ -54,6 +54,7 @@ class SessionCollection {
 	private final MongoClient mongoClient;
 	private final FindInterceptor findInterceptor;
 	private final WriteInterceptor writeInterceptor;
+	private final WriteListener writeListener;
 	private final CommitInterceptor commitInterceptor;
 	private final SessionInterceptor sessionInterceptor;
 	private final ThreadLocal<Session> currentSession = new ThreadLocal<>();
@@ -62,7 +63,7 @@ class SessionCollection {
 	 * A {@code SessionCollection} with no read, write, or commit interposition.
 	 */
 	static SessionCollection of(MongoCollection<BsonDocument> downstream, MongoClient mongoClient) {
-		return of(downstream, mongoClient, FindInterceptor.identity(), WriteInterceptor.identity(), CommitInterceptor.identity(), SessionInterceptor.identity());
+		return of(downstream, mongoClient, FindInterceptor.identity(), WriteInterceptor.identity(), WriteListener.identity(), CommitInterceptor.identity(), SessionInterceptor.identity());
 	}
 
 	/**
@@ -442,26 +443,35 @@ class SessionCollection {
 
 	public InsertOneResult insertOne(BsonDocument document) {
 		requireWritable();
-		writeInterceptor.beforeWrite(new BsonDocument("_id", document.get("_id")));
-		return this.downstream.insertOne(currentSession(), document);
+		Bson filter = new BsonDocument("_id", document.get("_id"));
+		writeInterceptor.beforeWrite(filter);
+		InsertOneResult result = this.downstream.insertOne(currentSession(), document);
+		writeListener.afterWrite(filter);
+		return result;
 	}
 
 	public DeleteResult deleteOne(Bson filter) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
-		return this.downstream.deleteOne(currentSession(), filter);
+		DeleteResult result = this.downstream.deleteOne(currentSession(), filter);
+		writeListener.afterWrite(filter);
+		return result;
 	}
 
 	public DeleteResult deleteMany(Bson filter) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
-		return this.downstream.deleteMany(currentSession(), filter);
+		DeleteResult result = this.downstream.deleteMany(currentSession(), filter);
+		writeListener.afterWrite(filter);
+		return result;
 	}
 
 	public UpdateResult replaceOne(Bson filter, BsonDocument replacement, ReplaceOptions replaceOptions) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
-		return this.downstream.replaceOne(currentSession(), filter, replacement, replaceOptions);
+		UpdateResult result = this.downstream.replaceOne(currentSession(), filter, replacement, replaceOptions);
+		writeListener.afterWrite(filter);
+		return result;
 	}
 
 	/**
@@ -489,19 +499,26 @@ class SessionCollection {
 			currentSession(),
 			writes.stream().map(WriteRequest::model).toList(),
 			new BulkWriteOptions().ordered(true));
+		for (WriteRequest write : writes) {
+			writeListener.afterWrite(write.filter());
+		}
 		LOGGER.debug("| Bulk write result: {}", result);
 	}
 
 	public UpdateResult updateOne(Bson filter, Bson update) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
-		return this.downstream.updateOne(currentSession(), filter, update);
+		UpdateResult result = this.downstream.updateOne(currentSession(), filter, update);
+		writeListener.afterWrite(filter);
+		return result;
 	}
 
 	public UpdateResult updateOne(Bson filter, Bson update, UpdateOptions updateOptions) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
-		return this.downstream.updateOne(currentSession(), filter, update, updateOptions);
+		UpdateResult result = this.downstream.updateOne(currentSession(), filter, update, updateOptions);
+		writeListener.afterWrite(filter);
+		return result;
 	}
 
 	private void requireWritable() {

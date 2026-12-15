@@ -45,6 +45,8 @@ import works.bosk.drivers.mongo.internal.MainDriver.MongoClientFactory;
  * {@link FindInterceptor}.</li>
  * <li>{@code writeInterceptor}: interposes on database writes; see
  * {@link WriteInterceptor}.</li>
+ * <li>{@code writeListener}: observes database writes after they execute; see
+ * {@link WriteListener}.</li>
  * <li>{@code commitInterceptor}: interposes on transaction commits; see
  * {@link CommitInterceptor}.</li>
  * <li>{@code sessionInterceptor}: interposes on session close; see
@@ -61,12 +63,13 @@ record TestProbes(
 	Runnable beforeInitialStateApplied,
 	FindInterceptor findInterceptor,
 	WriteInterceptor writeInterceptor,
+	WriteListener writeListener,
 	CommitInterceptor commitInterceptor,
 	SessionInterceptor sessionInterceptor,
 	Consumer<Throwable> onDisruption
 ) {
 	static TestProbes noop() {
-		return new TestProbes(MongoClientFactory.ALWAYS_CREATE, null, NOOP, NOOP, NOOP, NOOP, FindInterceptor.identity(), WriteInterceptor.identity(), CommitInterceptor.identity(), SessionInterceptor.identity(), NOOP_DISRUPTION);
+		return new TestProbes(MongoClientFactory.ALWAYS_CREATE, null, NOOP, NOOP, NOOP, NOOP, FindInterceptor.identity(), WriteInterceptor.identity(), WriteListener.identity(), CommitInterceptor.identity(), SessionInterceptor.identity(), NOOP_DISRUPTION);
 	}
 
 	/**
