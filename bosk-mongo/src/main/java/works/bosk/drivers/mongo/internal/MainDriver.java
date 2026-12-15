@@ -507,7 +507,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitReplacement(Reference<T> target, T newValue) {
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			// Polyfills are schema-evolution defaults, not part of the main update's atomic unit.
 			// Materialize each one as a separate top-level update before the main update.
@@ -518,7 +518,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitConditionalReplacement(Reference<T> target, T newValue, Reference<Identifier> precondition, Identifier requiredValue) {
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitConditionalReplacement(target, newValue, precondition, requiredValue);
@@ -527,7 +527,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitConditionalCreation(Reference<T> target, T newValue) {
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitConditionalCreation(target, newValue);
@@ -537,7 +537,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	@Override
 	public <T> void submitDeletion(Reference<T> target) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitDeletion(target);
@@ -547,7 +547,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	@Override
 	public <T> void submitConditionalDeletion(Reference<T> target, Reference<Identifier> precondition, Identifier requiredValue) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdateOperation(() -> {
+		doRetryableUpdate(() -> {
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitConditionalDeletion(target, precondition, requiredValue);
@@ -667,9 +667,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 */
 	@Override
 	public void refurbish() throws IOException {
-		doRetryableRefurbish(driverInUse -> () -> {
-			refurbishTransaction(driverInUse, "refurbish");
-		}, "refurbish");
+		doRetryableRefurbish();
 	}
 
 	@Override
@@ -1007,23 +1005,11 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * Runs an update operation, conventionally a {@link BoskDriver} submit method,
 	 * which doesn't declare checked exceptions.
 	 */
-	private void doRetryableUpdateOperation(Runnable operation, String description, Object... args) {
-		doRetryableUpdate(_ -> () -> operation.run(), description, args);
-	}
-
-	/**
-	 * Runs an operation under the driver's disconnect/retry policy.
-	 * <p>
-	 * This wrapper deliberately knows nothing about sessions or transactions:
-	 * each operation decides for itself whether it needs either. The factory
-	 * receives the format driver that was current when the operation started,
-	 * so a failure in this operation doesn't tear down a replacement driver and
-	 * force an unnecessary reconnect cycle.
-	 */
-	private <X extends Exception, Y extends Exception> void doRetryableUpdate(Function<FormatDriver<R>, RetryableOperation<X,Y>> operationFactory, String description, Object... args) throws X,Y {
+	private void doRetryableUpdate(Runnable operationArg, String description, Object... args) {
 		try (var _ = beginDriverOperation(description, args)) {
+			// Capture the driver now so a failure doesn't tear down a replacement.
 			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
-			RetryableOperation<X,Y> operation = operationFactory.apply(driverInUse);
+			var operation = RetryableOperation.of(operationArg::run);
 			try {
 				operation.run();
 			} catch (RetryableUpdateException e) {
@@ -1054,43 +1040,25 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	}
 
 	/**
-	 * Runs an operation under the driver's disconnect/retry policy.
+	 * Runs a refurbish operation under the driver's disconnect/retry policy.
 	 * <p>
-	 * This wrapper deliberately knows nothing about sessions or transactions:
-	 * each operation decides for itself whether it needs either. The factory
-	 * receives the format driver that was current when the operation started,
+	 * The format driver that was current when the operation started is captured,
 	 * so a failure in this operation doesn't tear down a replacement driver and
 	 * force an unnecessary reconnect cycle.
 	 */
-	private <X extends Exception, Y extends Exception> void doRetryableRefurbish(Function<FormatDriver<R>, RetryableOperation<X,Y>> operationFactory, String description, Object... args) throws X,Y {
-		try (var _ = beginDriverOperation(description, args)) {
+	private void doRetryableRefurbish() throws IOException {
+		try (var _ = beginDriverOperation("refurbish")) {
 			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
-			RetryableOperation<X,Y> operation = operationFactory.apply(driverInUse);
+			var operation = RetryableOperation.of(() -> refurbishTransaction(driverInUse, "refurbish"));
 			try {
 				operation.run();
-			} catch (RetryableUpdateException e) {
-				throw e;
 			} catch (DisconnectedException e) {
 				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
-				waitAndRetry(operation, description, args);
-			} catch (IllegalArgumentException e) {
-				// Invalid update input is a caller error, not a database-health problem,
-				// so don't disconnect a healthy driver.
-				throw e;
-			} catch (Exception e) {
-				if (isInterrupt(e)) {
-					// An interrupt gives us no indication that we've lost the ability
-					// to follow the collection's state via change events, so don't
-					// disconnect a healthy driver. Retry immediately (waitAndRetry
-					// skips its wait because the driver is healthy).
-					Thread.interrupted();
-					LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
-					waitAndRetry(operation, description, args);
-				} else {
-					disconnectAndRetry(driverInUse, e, operation, description, args);
-				}
+				waitAndRetry(operation, "refurbish");
+			} catch (IOException e) {
+				disconnectAndRetry(driverInUse, e, operation, "refurbish");
 			} finally {
-				LOGGER.debug("Finished operation " + description, args);
+				LOGGER.debug("Finished operation refurbish");
 			}
 		}
 	}
@@ -1331,6 +1299,10 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	private interface RetryableOperation<X extends Exception, Y extends Exception> {
 		void run() throws X,Y;
+
+		static <X extends Exception, Y extends Exception> RetryableOperation<X,Y> of(RetryableOperation<X,Y> operation) {
+			return operation;
+		}
 	}
 
 	public static final BsonString MANIFEST_ID = new BsonString("!Manifest");
