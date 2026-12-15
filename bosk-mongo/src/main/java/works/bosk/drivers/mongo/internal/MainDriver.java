@@ -1099,6 +1099,11 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	}
 
 	private <X extends Exception, Y extends Exception> void waitAndRetry(RetryableOperation<X, Y> operation, String description, Object... args) throws X, Y {
+		waitForReconnect(description, args);
+		operation.run();
+	}
+
+	private void waitForReconnect(String description, Object... args) {
 		testProbes.prePublicationWaitAction().run();
 		driversLock.lock();
 		try {
@@ -1134,7 +1139,6 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			driversLock.unlock();
 		}
 		LOGGER.debug("Retrying " + description + " w/" + drivers.formatDriver().getClass().getSimpleName(), args);
-		operation.run();
 	}
 
 	/**
