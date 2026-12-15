@@ -1,14 +1,21 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
+import org.bson.BsonDocument;
+import org.bson.BsonInt32;
+import org.bson.BsonString;
 import org.junit.jupiter.api.TestInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
+import works.bosk.Bosk;
 import works.bosk.DriverFactory;
 import works.bosk.DriverStack;
 import works.bosk.Entity;
@@ -16,6 +23,7 @@ import works.bosk.drivers.mongo.BsonSerializer;
 import works.bosk.drivers.mongo.MongoDriver;
 import works.bosk.drivers.mongo.MongoDriverSettings;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
+import works.bosk.exceptions.RetryableFlushException;
 import works.bosk.junit.Injected;
 import works.bosk.logback.BoskLogFilter;
 import works.bosk.testing.drivers.state.TestEntity;
@@ -128,6 +136,47 @@ abstract class MongoDriverFixture {
 				+ "."
 				+ testInfo.getTestMethod().map(Method::getName).orElse(null);
 		LOGGER.info("{} {} {}", verb, method, testInfo.getDisplayName());
+	}
+
+	/**
+	 * Flushes, retrying while the driver reports the flush as retryable. Tests
+	 * use this for flushes that are not the behaviour under test, so an election
+	 * or a reload does not fail a test that is about something else.
+	 */
+	protected static void flushUntilSuccess(Bosk<?> bosk, long budgetMs) throws InterruptedException {
+		long deadlineNanos = System.nanoTime() + budgetMs * 1_000_000L;
+		while (true) {
+			try {
+				bosk.driver().flush();
+				return;
+			} catch (RetryableFlushException e) {
+				long remainingNanos = deadlineNanos - System.nanoTime();
+				if (remainingNanos <= 0) {
+					throw new AssertionError("Flush did not succeed within " + budgetMs + "ms", e);
+				}
+				long retryAfterNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(1, e.retryAfter().toMillis()));
+				TimeUnit.NANOSECONDS.sleep(Math.min(retryAfterNanos, remainingNanos));
+				if (System.nanoTime() - deadlineNanos >= 0) {
+					throw new AssertionError("Flush did not succeed within " + budgetMs + "ms", e);
+				}
+			} catch (IOException e) {
+				throw new AssertionError("Flush failed", e);
+			}
+		}
+	}
+
+	protected static void awaitQuietly(CountDownLatch latch) {
+		try {
+			latch.await();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	protected static BsonDocument commandResponse(int code, String message) {
+		return new BsonDocument("ok", new BsonInt32(0))
+			.append("code", new BsonInt32(code))
+			.append("errmsg", new BsonString(message));
 	}
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(MongoDriverFixture.class);

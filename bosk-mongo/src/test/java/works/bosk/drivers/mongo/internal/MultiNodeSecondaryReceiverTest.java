@@ -142,14 +142,6 @@ class MultiNodeSecondaryReceiverTest extends AbstractMultiNodeMongoDriverTest {
 			.addCommandListener(recorder));
 	}
 
-	private static void awaitQuietly(CountDownLatch latch) {
-		try {
-			latch.await();
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-		}
-	}
-
 	// Generous guards against a hang, except FLUSH_CHECK_MS, which is expected
 	// to elapse: the flush must still be waiting when it does.
 	private static final int EVENT_TIMEOUT_SECONDS = 10;

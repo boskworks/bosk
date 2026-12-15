@@ -12,9 +12,6 @@ import com.mongodb.connection.ClusterId;
 import com.mongodb.connection.ServerId;
 import java.io.IOException;
 import java.time.Duration;
-import org.bson.BsonDocument;
-import org.bson.BsonInt32;
-import org.bson.BsonString;
 import org.junit.jupiter.api.Test;
 import works.bosk.drivers.mongo.exceptions.DisconnectedException;
 import works.bosk.exceptions.FlushFailureException;
@@ -47,7 +44,7 @@ class MainDriverFlushClassificationTest {
 
 	@Test
 	void notPrimaryException_becomesRetryableFlush() {
-		MongoNotPrimaryException e = new MongoNotPrimaryException(commandResponse(10107, "not primary"), new ServerAddress());
+		MongoNotPrimaryException e = new MongoNotPrimaryException(MongoDriverFixture.commandResponse(10107, "not primary"), new ServerAddress());
 		RetryableFlushException result = assertInstanceOf(RetryableFlushException.class,
 			MainDriver.classifyFlushFailure(e, RETRY_AFTER));
 		assertEquals(RETRY_AFTER, result.retryAfter());
@@ -72,7 +69,7 @@ class MainDriverFlushClassificationTest {
 
 	@Test
 	void cursorNotFound_becomesRetryableFlush() {
-		MongoCursorNotFoundException e = new MongoCursorNotFoundException(1L, commandResponse(43, "cursor not found"), new ServerAddress());
+		MongoCursorNotFoundException e = new MongoCursorNotFoundException(1L, MongoDriverFixture.commandResponse(43, "cursor not found"), new ServerAddress());
 		RetryableFlushException result = assertInstanceOf(RetryableFlushException.class,
 			MainDriver.classifyFlushFailure(e, RETRY_AFTER));
 		assertEquals(RETRY_AFTER, result.retryAfter());
@@ -88,7 +85,7 @@ class MainDriverFlushClassificationTest {
 
 	@Test
 	void nonTransientMongoException_staysFlushFailure() {
-		MongoCommandException e = new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
+		MongoCommandException e = new MongoCommandException(MongoDriverFixture.commandResponse(13, "not authorized"), new ServerAddress());
 		FlushFailureException result = assertInstanceOf(FlushFailureException.class,
 			MainDriver.classifyFlushFailure(e, RETRY_AFTER));
 		assertFalse(result instanceof RetryableFlushException,
@@ -124,7 +121,7 @@ class MainDriverFlushClassificationTest {
 	@Test
 	void nonTransientMongoExceptionNeedsReload() {
 		assertTrue(MainDriver.flushNeedsReload(
-			new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress())));
+			new MongoCommandException(MongoDriverFixture.commandResponse(13, "not authorized"), new ServerAddress())));
 	}
 
 	@Test
@@ -174,11 +171,5 @@ class MainDriverFlushClassificationTest {
 			MainDriver.classifyFlushFailure(e, RETRY_AFTER));
 		assertFalse(result instanceof RetryableFlushException,
 			"A programming error must not become a retryable flush");
-	}
-
-	private static BsonDocument commandResponse(int code, String message) {
-		return new BsonDocument("ok", new BsonInt32(0))
-			.append("code", new BsonInt32(code))
-			.append("errmsg", new BsonString(message));
 	}
 }
