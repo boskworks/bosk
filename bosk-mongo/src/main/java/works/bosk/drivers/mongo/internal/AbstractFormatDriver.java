@@ -598,9 +598,6 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		try (var source = new MongoProbeSource(openBacklogCursor(start))) {
 			return probe(start, deadlineNanos, source);
 		} catch (MongoInterruptedException e) {
-			// The driver sets the interrupt flag before throwing. Clear it and
-			// rethrow as an interrupt, so doRetryableDriverOperation retries
-			// without disconnecting a healthy driver.
 			Thread.interrupted();
 			InterruptedException exception = new InterruptedException("Interrupted while probing the change stream");
 			exception.initCause(e);

@@ -667,7 +667,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 */
 	@Override
 	public void refurbish() throws IOException {
-		doRetryableDriverOperation(driverInUse -> () -> {
+		doRetryableRefurbish(driverInUse -> () -> {
 			refurbishTransaction(driverInUse, "refurbish");
 		}, "refurbish");
 	}
@@ -1008,7 +1008,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * which doesn't declare checked exceptions.
 	 */
 	private void doRetryableUpdateOperation(Runnable operation, String description, Object... args) {
-		doRetryableDriverOperation(ignored -> () -> operation.run(), description, args);
+		doRetryableUpdate(_ -> () -> operation.run(), description, args);
 	}
 
 	/**
@@ -1020,7 +1020,49 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * so a failure in this operation doesn't tear down a replacement driver and
 	 * force an unnecessary reconnect cycle.
 	 */
-	private <X extends Exception, Y extends Exception> void doRetryableDriverOperation(Function<FormatDriver<R>, RetryableOperation<X,Y>> operationFactory, String description, Object... args) throws X,Y {
+	private <X extends Exception, Y extends Exception> void doRetryableUpdate(Function<FormatDriver<R>, RetryableOperation<X,Y>> operationFactory, String description, Object... args) throws X,Y {
+		try (var _ = beginDriverOperation(description, args)) {
+			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
+			RetryableOperation<X,Y> operation = operationFactory.apply(driverInUse);
+			try {
+				operation.run();
+			} catch (RetryableUpdateException e) {
+				throw e;
+			} catch (DisconnectedException e) {
+				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
+				waitAndRetry(operation, description, args);
+			} catch (IllegalArgumentException e) {
+				// Invalid update input is a caller error, not a database-health problem,
+				// so don't disconnect a healthy driver.
+				throw e;
+			} catch (Exception e) {
+				if (isInterrupt(e)) {
+					// An interrupt gives us no indication that we've lost the ability
+					// to follow the collection's state via change events, so don't
+					// disconnect a healthy driver. Retry immediately (waitAndRetry
+					// skips its wait because the driver is healthy).
+					Thread.interrupted();
+					LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
+					waitAndRetry(operation, description, args);
+				} else {
+					disconnectAndRetry(driverInUse, e, operation, description, args);
+				}
+			} finally {
+				LOGGER.debug("Finished operation " + description, args);
+			}
+		}
+	}
+
+	/**
+	 * Runs an operation under the driver's disconnect/retry policy.
+	 * <p>
+	 * This wrapper deliberately knows nothing about sessions or transactions:
+	 * each operation decides for itself whether it needs either. The factory
+	 * receives the format driver that was current when the operation started,
+	 * so a failure in this operation doesn't tear down a replacement driver and
+	 * force an unnecessary reconnect cycle.
+	 */
+	private <X extends Exception, Y extends Exception> void doRetryableRefurbish(Function<FormatDriver<R>, RetryableOperation<X,Y>> operationFactory, String description, Object... args) throws X,Y {
 		try (var _ = beginDriverOperation(description, args)) {
 			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
 			RetryableOperation<X,Y> operation = operationFactory.apply(driverInUse);
