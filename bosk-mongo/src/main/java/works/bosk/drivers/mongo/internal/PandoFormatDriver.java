@@ -405,14 +405,10 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	}
 
 	@Override
-	public void writeAllState(R state) {
+	public void writeAllState(R state, @Nullable BsonDocument existingRootDocument) {
 		BsonValue initialState = formatter.object2bsonValue(state, rootRef.targetType());
 
-		LOGGER.debug("** Initial upsert");
-		writeAllState(initialState);
-	}
-
-	private void writeAllState(BsonValue initialState) {
+		LOGGER.debug(existingRootDocument == null ? "** Initial upsert" : "** In-place refurbish update");
 		// The diagnostic attributes come from the current thread.
 		// Note: the manifest is written by MainDriver, so the caller must have started
 		// a transaction that makes these state document writes and the manifest write atomic.
@@ -423,7 +419,9 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 		}
 		BsonDocument rootDocument = initialDocument(initialState, ROOT_DOCUMENT_ID);
 		fieldTracker.seed(ROOT_DOCUMENT_ID, rootDocument);
-		BsonDocument update = new BsonDocument("$set", rootDocument);
+		BsonDocument update = existingRootDocument == null
+			? new BsonDocument("$set", rootDocument)
+			: inPlaceRootUpdate(rootDocument, existingRootDocument);
 		BsonDocument filter = rootDocumentsFilter();
 		filter.put("_id", ROOT_DOCUMENT_ID);
 		UpdateOptions options = new UpdateOptions().upsert(true);
@@ -1138,8 +1136,12 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 					}
 					LOGGER.debug("| Delete {}", ref);
 					downstream.submitDeletion(ref);
-				} else {
+				} else if (DocumentFields.isField(dottedName) && !DocumentFields.lockId.name().equals(dottedName)) {
 					throw new UnprocessableEventException("Deletion of metadata field " + dottedName, operationType);
+				} else {
+					// A refurbish removes fields the current code no longer recognizes,
+					// and the lockId is only a write-intent marker.
+					LOGGER.debug("Ignoring removal of metadata field {}", dottedName);
 				}
 			}
 		}

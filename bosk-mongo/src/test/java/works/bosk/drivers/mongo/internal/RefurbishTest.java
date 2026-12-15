@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.bson.BsonDocument;
 import org.bson.BsonString;
@@ -16,6 +17,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import works.bosk.Bosk;
 import works.bosk.BoskConfig;
+import works.bosk.DriverFactory;
+import works.bosk.DriverStack;
+import works.bosk.Reference;
+import works.bosk.drivers.ForwardingDriver;
 import works.bosk.drivers.mongo.MongoDriver;
 import works.bosk.drivers.mongo.MongoDriverSettings.DatabaseFormat;
 import works.bosk.drivers.mongo.PandoFormat;
@@ -65,11 +70,11 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 		return recorder;
 	}
 
-	private void assertOnlyExpectedDisconnections(String description) {
+	private void assertNoDisconnections(String description) {
 		errorRecorders.forEach(recorder -> {
 			assertEquals(0, recorder.failureCount, "No connection failures " + description);
-			assertTrue(recorder.disconnections.stream().allMatch(CollectionRewrittenException.class::isInstance),
-				"A refurbish may only cause the expected reload " + description + ": " + recorder);
+			assertTrue(recorder.disconnections.isEmpty(),
+				"A refurbish must not disconnect " + description + ": " + recorder);
 		});
 	}
 
@@ -89,7 +94,7 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 	void refurbish_createsField(TestInfo testInfo) throws IOException, InterruptedException {
 		// We'll use this as an honest observer of the actual state
 		LOGGER.debug("Create Original bosk");
-		var originalErrors = installErrorRecorder();
+		installErrorRecorder();
 		Bosk<TestEntity> originalBosk = new Bosk<>(
 			boskName("Original"),
 			TestEntity.class,
@@ -114,6 +119,7 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 		LOGGER.debug("Call refurbish");
 		upgradeableBosk.getDriver(MongoDriver.class).refurbish();
 		originalBosk.driver().flush(); // Not the bosk that did refurbish!
+		upgradeableBosk.driver().flush();
 
 		LOGGER.debug("Check state after");
 		Optional<TestValues> after;
@@ -122,9 +128,7 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 		}
 		assertEquals(Optional.of(TestValues.blank()), after); // Now it's there
 
-		assertEquals(0, originalErrors.failureCount, "No connection failures");
-		assertTrue(originalErrors.disconnections.stream().allMatch(CollectionRewrittenException.class::isInstance),
-			"A refurbish may only cause the expected reload: " + originalErrors);
+		assertNoDisconnections("after refurbish");
 	}
 
 	@Test
@@ -140,41 +144,60 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 		// (Close this so it doesn't crash when we start mucking with the database)
 		initialBosk.getDriver(MongoDriver.class).close();
 
-		// Add a bogus metadata field
+		// Add a bogus metadata field and a lock marker
 		MongoCollection<BsonDocument> collection = mongoService.client()
 			.getDatabase(driverSettings.database())
 			.getCollection(driverSettings.collection(), BsonDocument.class);
 		String bogusField = "bogusField";
-		addFields(collection, bogusField);
+		String lockIdField = "lockId";
+		addFields(collection, bogusField, lockIdField);
 
 		// Make the bosk whose refurbish operation we want to test
 		installErrorRecorder();
+		AtomicInteger rootReplacements = new AtomicInteger();
+		DriverFactory<TestEntity> counting = (_, downstream) -> new ForwardingDriver(downstream) {
+			@Override
+			public <T> void submitReplacement(Reference<T> target, T newValue) {
+				if (target.path().isEmpty()) {
+					rootReplacements.incrementAndGet();
+				}
+				super.submitReplacement(target, newValue);
+			}
+		};
 		Bosk<TestEntity> bosk = new Bosk<>(
 			boskName("Main"),
 			TestEntity.class,
 			AbstractMongoDriverTest::initialState,
-			BoskConfig.<TestEntity>builder().driverFactory(createDriverFactory(logController, testInfo)).build());
+			BoskConfig.<TestEntity>builder()
+				.driverFactory(DriverStack.of(driverFactory, counting))
+				.build());
 
 		// Get the new bosk reconnected
 		bosk.driver().flush();
+		rootReplacements.set(0);
 
 		// Verify that the fields are indeed there
 		BsonDocument filterDoc = rootDocumentsFilter();
 		try (MongoCursor<BsonDocument> cursor = collection.find(filterDoc).cursor()) {
 			BsonDocument doc = cursor.next();
 			assertEquals(new BsonString(bogusField), doc.getString(bogusField));
+			assertEquals(new BsonString(lockIdField), doc.getString(lockIdField));
 		}
 
 		// Refurbish
 		bosk.getDriver(MongoDriver.class).refurbish();
+		bosk.driver().flush();
 
-		// Verify the field is now gone
+		// Verify the fields are now gone
 		try (MongoCursor<BsonDocument> cursor = collection.find(filterDoc).cursor()) {
 			BsonDocument doc = cursor.next();
 			assertNull(doc.get(bogusField));
+			assertNull(doc.get(lockIdField));
 		}
+		assertEquals(0, rootReplacements.get(),
+			"An unchanged refurbish must not submit a root replacement");
 
-		assertOnlyExpectedDisconnections("after test");
+		assertNoDisconnections("after test");
 	}
 
 	private void addFields(MongoCollection<BsonDocument> collection, String... fieldNames) {
