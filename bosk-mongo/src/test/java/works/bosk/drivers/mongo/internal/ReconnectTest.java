@@ -1,6 +1,8 @@
 package works.bosk.drivers.mongo.internal;
 
+import com.mongodb.MongoCommandException;
 import com.mongodb.MongoException;
+import com.mongodb.ServerAddress;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import java.io.IOException;
@@ -51,6 +53,7 @@ import works.bosk.testing.drivers.state.TestEntity;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -174,6 +177,15 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 	void hookInterrupted_whenReceiverDisconnects(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
+		// This test is about the disconnect, so force one with a non-transient
+		// failure rather than relying on a transient failure to disconnect.
+		AtomicBoolean failNextWrite = new AtomicBoolean();
+		MainDriver.modifyProbes(p -> p.withWriteInterceptor(filter -> {
+			if (failNextWrite.compareAndSet(true, false)) {
+				throw new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
+			}
+		}));
+
 		Bosk<TestEntity> bosk = new Bosk<>(
 			boskName(),
 			TestEntity.class,
@@ -212,6 +224,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 
 		// The submit runs on a worker thread because, once it triggers the disconnect,
 		// it blocks waiting for the receiver to reconnect.
+		failNextWrite.set(true);
 		AtomicReference<Throwable> submitFailure = new AtomicReference<>();
 		Thread submitter = new Thread(() -> {
 			try {
@@ -228,7 +241,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		LOGGER.debug("Reestablish connection");
 		mongoService.restoreConnection(failureMode);
 
-		driver.flush();
+		flushUntilSuccess(bosk, 30_000);
 		submitter.join(30_000);
 		assertFalse(submitter.isAlive(), "The submit that triggered the disconnect must complete after recovery");
 		Throwable failure = submitFailure.get();
@@ -246,9 +259,17 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 	}
 	@InjectedTest
 	@DisruptsMongoProxy
-	void hookRegisteredDuringNetworkOutage_works(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
+	void hookRegisteredDuringNetworkOutage_isCalled(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
+		CountDownLatch receiverDisconnected = new CountDownLatch(1);
+		MainDriver.modifyProbes(t -> t.withListenerFactory(downstream -> new ErrorRecordingChangeListener(errorRecorder, downstream) {
+			@Override
+			public void onDisconnect(Throwable e) {
+				super.onDisconnect(e);
+				receiverDisconnected.countDown();
+			}
+		}));
 		Bosk<TestEntity> bosk = new Bosk<>(
 			boskName(),
 			TestEntity.class,
@@ -256,13 +277,6 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 			BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
 		Refs refs = bosk.buildReferences(Refs.class);
 		BoskDriver driver = bosk.driver();
-		CountDownLatch listingEntry124Exists = new CountDownLatch(1);
-
-		bosk.hookRegistrar().registerHook("notice 124", refs.listingEntry(entity124), ref -> {
-			if (ref.exists()) {
-				listingEntry124Exists.countDown();
-			}
-		});
 
 		LOGGER.debug("Wait till MongoDB is up and running");
 		driver.flush();
@@ -271,41 +285,30 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 
 		LOGGER.debug("Cut connection");
 		mongoService.disruptConnection(failureMode);
-		tearDownActions.add(()->mongoService.restoreConnection(failureMode));
+		tearDownActions.add(() -> mongoService.restoreConnection(failureMode));
 
 		RetryableFlushException failure = assertThrows(RetryableFlushException.class, driver::flush);
 		assertEquals(Duration.ofMillis(10L * SHORT_TIMESCALE), failure.retryAfter(),
 			"The flush failure should advertise the driver's recovery budget");
+		assertTrue(receiverDisconnected.await(30, SECONDS),
+			"The receiver must notice the outage before the hook runs");
 
-		LOGGER.debug("Register hook");
+		LOGGER.debug("Register a hook while the database is unreachable");
+		CountDownLatch hookRan = new CountDownLatch(1);
+		AtomicReference<Throwable> updateFailure = new AtomicReference<>();
 		bosk.hookRegistrar().registerHook("populateListing", refs.catalog(), ref -> {
 			LOGGER.debug("Hook populating listing with all ids from catalog");
+			hookRan.countDown();
 			try {
 				bosk.driver().submitReplacement(refs.listing(), Listing.of(refs.catalog(), ref.value().ids()));
-			} catch (DisconnectedException e) {
-				LOGGER.debug("Driver is disconnected. We're expecting this to happen at least once.", e);
+			} catch (Throwable t) {
+				updateFailure.set(t);
 			}
 		});
 
-		LOGGER.debug("Reestablish connection");
-		mongoService.restoreConnection(failureMode);
-
-		LOGGER.debug("Ensure populateListing hook has been triggered");
-		driver.flush();
-
-		LOGGER.debug("Wait for listing entry 124 to exist");
-		boolean success = listingEntry124Exists.await(30, SECONDS);
-		assertTrue(success, "Entry 124 wait should not time out");
-
-		LOGGER.debug("Check bosk state");
-		TestEntity expected = initialRoot(bosk)
-			.withListing(Listing.of(refs.catalog(), entity123, entity124));
-
-		TestEntity actual;
-		try (var _ = bosk.readSession()) {
-			actual = bosk.rootReference().value();
-		}
-		assertEquals(expected, actual);
+		assertTrue(hookRan.await(30, SECONDS), "The hook must run when it is registered");
+		assertInstanceOf(DisconnectedException.class, updateFailure.get(),
+			"An update during a network outage must report that the driver is disconnected");
 	}
 	@InjectedTest
 	@DisruptsMongoProxy

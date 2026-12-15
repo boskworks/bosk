@@ -282,7 +282,7 @@ class SessionCollectionTest {
 	@Test
 	void close_whenAbortFails_stillClosesClientSession() throws FailedMongoClientSessionException {
 		collection = SessionCollection.of(raw, client,
-			FindInterceptor.identity(), WriteInterceptor.identity(), CommitInterceptor.identity(),
+			FindInterceptor.identity(), WriteInterceptor.identity(), WriteListener.identity(), CommitInterceptor.identity(),
 			() -> { throw new MongoException("simulated abort failure"); });
 
 		Session session = collection.newSession();
@@ -302,7 +302,7 @@ class SessionCollectionTest {
 	void close_clearsInterruptWhileAborting_andRestoresIt() throws FailedMongoClientSessionException {
 		AtomicBoolean interruptedDuringAbort = new AtomicBoolean();
 		collection = SessionCollection.of(raw, client,
-			FindInterceptor.identity(), WriteInterceptor.identity(), CommitInterceptor.identity(),
+			FindInterceptor.identity(), WriteInterceptor.identity(), WriteListener.identity(), CommitInterceptor.identity(),
 			() -> interruptedDuringAbort.set(Thread.currentThread().isInterrupted()));
 
 		Session session = collection.newSession();
@@ -585,6 +585,20 @@ class SessionCollectionTest {
 	}
 
 	@Test
+	void afterWrite_runsAfterTheWriteApplies() throws FailedMongoClientSessionException {
+		AtomicBoolean observed = new AtomicBoolean();
+		WriteListener afterWrite = filter ->
+			observed.set(raw.find(new BsonDocument("_id", new BsonString("afterWriteDoc"))).first() != null);
+		SessionCollection coll = SessionCollection.of(raw, client,
+			FindInterceptor.identity(), WriteInterceptor.identity(), afterWrite,
+			CommitInterceptor.identity(), SessionInterceptor.identity());
+		try (Session _ = coll.newSession()) {
+			coll.insertOne(new BsonDocument("_id", new BsonString("afterWriteDoc")));
+		}
+		assertTrue(observed.get(), "afterWrite must run after the write has been applied");
+	}
+
+	@Test
 	void ensureTransactionStarted_twice_isIdempotent() throws FailedMongoClientSessionException {
 		try (Session _ = collection.newSession()) {
 			collection.ensureTransactionStarted();
@@ -745,7 +759,7 @@ class SessionCollectionTest {
 		MongoCollection<BsonDocument> raw = client
 			.getDatabase(DB_NAME)
 			.getCollection(COLLECTION_NAME, BsonDocument.class);
-		return SessionCollection.of(raw, client, FindInterceptor.identity(), WriteInterceptor.identity(), interceptor, SessionInterceptor.identity());
+		return SessionCollection.of(raw, client, FindInterceptor.identity(), WriteInterceptor.identity(), WriteListener.identity(), interceptor, SessionInterceptor.identity());
 	}
 
 	private static MongoException unknownCommitResult() {

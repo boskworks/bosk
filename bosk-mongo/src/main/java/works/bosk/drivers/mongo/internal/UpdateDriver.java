@@ -22,6 +22,7 @@ import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.Done;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.NeedsTransaction;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.NothingChanged;
+import static works.bosk.drivers.mongo.internal.MongoFailures.WRITE_CONFLICT_CODE;
 import static works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Outcome.ABORT;
 
 /**
@@ -29,8 +30,9 @@ import static works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Out
  * <p>
  * This is an internal driver that only handles updates. It owns the session and
  * transaction lifecycle, runs an atomic operation as a retryable write with at
- * most one transactional fallback, and translates database failures into the
- * driver's exception types. It does not own reconnection, retries, polyfill
+ * most one transactional fallback, and classifies database failures. Transient
+ * failures are re-thrown for {@link MainDriver} to retry; other failures become
+ * the driver's exception types. It does not own reconnection, retries, polyfill
  * initialization, or state loading; those remain {@link MainDriver}'s job.
  * <p>
  * Each instance is bound to a single {@link FormatDriver}. When
@@ -131,7 +133,7 @@ final class UpdateDriver implements BoskDriver {
 				Thread.interrupted();
 				throw e;
 			} catch (MongoException e) {
-				throw disconnect(e);
+				throw databaseFailure(e);
 			}
 			// An atomic attempt has no transaction to commit or abort, so a
 			// transaction here means the format driver broke the contract and its
@@ -186,7 +188,7 @@ final class UpdateDriver implements BoskDriver {
 	/**
 	 * Chooses the exception that an update should throw for a failed
 	 * transaction. Write-conflict exhaustion is retryable and leaves the driver
-	 * connected; everything else is a database-health failure that disconnects.
+	 * connected; everything else is classified like any other database failure.
 	 */
 	private RuntimeException transactionFailure(MongoException e) {
 		if (isWriteConflict(e)) {
@@ -196,9 +198,25 @@ final class UpdateDriver implements BoskDriver {
 			LOGGER.warn("Exhausted transaction conflict retries after {} ms", conflictRetryAfter.toMillis(), e);
 			return new RetryableUpdateException(
 				"Unable to complete update after transaction conflict retries",
-				e, conflictRetryAfter);
+				conflictRetryAfter, e);
 		} else {
-			LOGGER.debug("MongoException is not recoverable; disconnecting", e);
+			return databaseFailure(e);
+		}
+	}
+
+	/**
+	 * Chooses the exception an update should throw for a database failure.
+	 * <p>
+	 * A transient failure is rethrown for {@link MainDriver} to retry against
+	 * the same driver, because its cause may clear before the next attempt.
+	 * Any other failure disconnects: either the driver can no longer be trusted
+	 * to follow the collection, or the request will fail the same way again.
+	 */
+	private RuntimeException databaseFailure(MongoException e) {
+		if (MongoFailures.isTransient(e)) {
+			return e;
+		} else {
+			LOGGER.debug("MongoException is not transient; disconnecting", e);
 			return disconnect(e);
 		}
 	}
@@ -256,13 +274,5 @@ final class UpdateDriver implements BoskDriver {
 		throw new UnsupportedOperationException("UpdateDriver only handles updates");
 	}
 
-	/**
-	 * The server's {@code WriteConflict} error code, from
-	 * <a href="https://www.mongodb.com/docs/manual/reference/error-codes/">MongoDB's error codes table</a>.
-	 * The client library has no constant for it. We need the code as well as the
-	 * transient-transaction-error label because the library attaches that label
-	 * to connectivity failures too.
-	 */
-	private static final int WRITE_CONFLICT_CODE = 112;
 	private static final Logger LOGGER = LoggerFactory.getLogger(UpdateDriver.class);
 }

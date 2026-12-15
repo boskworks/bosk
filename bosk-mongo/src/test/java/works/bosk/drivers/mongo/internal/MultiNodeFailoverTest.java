@@ -111,14 +111,6 @@ class MultiNodeFailoverTest extends AbstractMultiNodeMongoDriverTest {
 		}
 	}
 
-	private static void awaitQuietly(CountDownLatch latch) {
-		try {
-			latch.await();
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-		}
-	}
-
 	// EVENT_TIMEOUT_SECONDS and INITIAL_FLUSH_BUDGET_MS are guards against a
 	// hang. FLUSH_CHECK_MS is expected to elapse: the flush must still be
 	// waiting when it does.

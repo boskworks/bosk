@@ -1,0 +1,280 @@
+package works.bosk.drivers.mongo.internal;
+
+import com.mongodb.MongoCommandException;
+import com.mongodb.MongoTimeoutException;
+import com.mongodb.ServerAddress;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import works.bosk.Bosk;
+import works.bosk.BoskConfig;
+import works.bosk.Identifier;
+import works.bosk.Reference;
+import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
+import works.bosk.exceptions.InvalidTypeException;
+import works.bosk.exceptions.RetryableUpdateException;
+import works.bosk.junit.InjectFields;
+import works.bosk.junit.InjectorMethod;
+import works.bosk.logback.ReplayLogsOnFailure;
+import works.bosk.testing.drivers.state.TestEntity;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.slf4j.event.Level.WARN;
+import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
+import static works.bosk.testing.BoskTestUtils.boskName;
+
+/**
+ * An update's database write can fail transiently, for example while a primary
+ * steps down. That says nothing about the receiver's change stream, so the
+ * driver retries the update against the same driver and leaves the receiver
+ * alone. A failure that a retry cannot fix still disconnects and reloads.
+ */
+@InjectFields
+@ReplayLogsOnFailure
+class UpdateTransientFailureTest extends AbstractMongoDriverTest {
+	private final AtomicInteger receiverConnections = new AtomicInteger();
+
+	@InjectorMethod
+	static Stream<ParameterSet> parameterSets() {
+		return TestParameters.standardDriverSettings();
+	}
+
+	@BeforeEach
+	void suppressExpectedWarnings() {
+		// A non-transient failure disconnects the receiver, which is the point
+		// of that test.
+		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
+	}
+
+	@AfterEach
+	void resetProbes() {
+		MainDriver.resetProbes();
+	}
+
+	@Test
+	void transientFailure_isRetriedWithoutDisconnecting() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failNextWrite = new AtomicBoolean();
+		Bosk<TestEntity> bosk = newBosk(filter -> {
+			if (failNextWrite.compareAndSet(true, false)) {
+				throw new MongoTimeoutException("Simulated transient write failure");
+			}
+		});
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<TestEntity> entry = refs.catalog().then(entity123);
+		TestEntity newValue = TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("retried");
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+
+		failNextWrite.set(true);
+		bosk.driver().submitReplacement(entry, newValue);
+		bosk.driver().flush();
+
+		try (var _ = bosk.readSession()) {
+			assertEquals("retried", entry.value().string());
+		}
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"A transient update failure must not disconnect and reload the receiver");
+	}
+
+	@Test
+	void repeatedTransientFailure_isRetryableWithoutDisconnecting() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failWrites = new AtomicBoolean(false);
+		Bosk<TestEntity> bosk = newBosk(filter -> {
+			if (failWrites.get()) {
+				throw new MongoTimeoutException("Simulated transient write failure");
+			}
+		});
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<TestEntity> entry = refs.catalog().then(entity123);
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+
+		failWrites.set(true);
+		RetryableUpdateException e = assertThrows(RetryableUpdateException.class,
+			() -> bosk.driver().submitReplacement(entry,
+				TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("first")));
+		assertEquals(Duration.ofMillis(SHORT_TIMESCALE), e.retryAfter());
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"A transient update failure must not disconnect and reload the receiver");
+
+		failWrites.set(false);
+		bosk.driver().submitReplacement(entry,
+			TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("after"));
+		bosk.driver().flush();
+		try (var _ = bosk.readSession()) {
+			assertEquals("after", entry.value().string());
+		}
+	}
+
+	@Test
+	void transientFailureAfterWrite_isRetriedWithoutDisconnecting() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failAfterWrite = new AtomicBoolean();
+		AtomicInteger writes = new AtomicInteger();
+		Bosk<TestEntity> bosk = newBosk(
+			filter -> writes.incrementAndGet(),
+			FindInterceptor.identity(),
+			filter -> {
+				if (failAfterWrite.compareAndSet(true, false)) {
+					throw new MongoTimeoutException("Simulated lost response");
+				}
+			});
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<TestEntity> entry = refs.catalog().then(entity123);
+		TestEntity newValue = TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("appliedThenRetried");
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+		writes.set(0);
+
+		failAfterWrite.set(true);
+		bosk.driver().submitReplacement(entry, newValue);
+		bosk.driver().flush();
+
+		assertEquals(2, writes.get(), "The update must be retried after the write applied");
+		try (var _ = bosk.readSession()) {
+			assertEquals("appliedThenRetried", entry.value().string());
+		}
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"A transient update failure must not disconnect and reload the receiver");
+	}
+
+	@Test
+	void conditionalUpdates_areRetriedWithoutDisconnecting() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failNextWrite = new AtomicBoolean();
+		Bosk<TestEntity> bosk = newBosk(filter -> {
+			if (failNextWrite.compareAndSet(true, false)) {
+				throw new MongoTimeoutException("Simulated transient write failure");
+			}
+		});
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<Identifier> precondition = bosk.rootReference().then(Identifier.class, TestEntity.Fields.id);
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+
+		Identifier newId = Identifier.from("newEntry");
+		Reference<TestEntity> newEntry = refs.catalog().then(newId);
+		failNextWrite.set(true);
+		bosk.driver().submitConditionalCreation(newEntry,
+			TestEntity.empty(newId, refs.childCatalog(newId)).withString("created"));
+		bosk.driver().flush();
+		try (var _ = bosk.readSession()) {
+			assertEquals("created", newEntry.value().string());
+		}
+
+		Reference<String> targetString = refs.catalog().then(entity123).then(String.class, "string");
+		failNextWrite.set(true);
+		bosk.driver().submitConditionalReplacement(targetString, "replaced", precondition, rootID);
+		bosk.driver().flush();
+		try (var _ = bosk.readSession()) {
+			assertEquals("replaced", targetString.value());
+		}
+
+		Reference<TestEntity> victim = refs.catalog().then(entity124);
+		failNextWrite.set(true);
+		bosk.driver().submitConditionalDeletion(victim, precondition, rootID);
+		bosk.driver().flush();
+		try (var _ = bosk.readSession()) {
+			assertFalse(victim.exists(), "Conditional deletion must be retried");
+		}
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"A transient update failure must not disconnect and reload the receiver");
+	}
+
+	@Test
+	void nonTransientFailureOnRetry_disconnects() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failNextWrite = new AtomicBoolean();
+		AtomicBoolean failManifestRead = new AtomicBoolean();
+		Bosk<TestEntity> bosk = newBosk(
+			filter -> {
+				if (failNextWrite.compareAndSet(true, false)) {
+					failManifestRead.set(true);
+					throw new MongoTimeoutException("Simulated transient write failure");
+				}
+			},
+			(filter, options, cursor) -> {
+				if (failManifestRead.compareAndSet(true, false)) {
+					throw new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
+				}
+				return cursor;
+			});
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<Identifier> precondition = bosk.rootReference().then(Identifier.class, TestEntity.Fields.id);
+		Reference<String> targetString = bosk.rootReference().then(String.class, TestEntity.Fields.string);
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+
+		failNextWrite.set(true);
+		assertThrows(MongoCommandException.class,
+			() -> bosk.driver().submitConditionalReplacement(targetString, "ignored",
+				precondition, Identifier.from("wrong")));
+		flushUntilSuccess(bosk, FLUSH_BUDGET_MS);
+		assertTrue(receiverConnections.get() > connectionsBefore,
+			"A non-transient failure on the retry must disconnect and reload the receiver");
+	}
+
+	@Test
+	void nonTransientFailure_disconnectsAndRetries() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failNextWrite = new AtomicBoolean();
+		Bosk<TestEntity> bosk = newBosk(filter -> {
+			if (failNextWrite.compareAndSet(true, false)) {
+				throw new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
+			}
+		});
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<TestEntity> entry = refs.catalog().then(entity123);
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+
+		failNextWrite.set(true);
+		bosk.driver().submitReplacement(entry,
+			TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("afterReload"));
+		bosk.driver().flush();
+
+		try (var _ = bosk.readSession()) {
+			assertEquals("afterReload", entry.value().string());
+		}
+		assertTrue(receiverConnections.get() > connectionsBefore,
+			"A non-transient failure must disconnect and reload the receiver");
+	}
+
+	private Bosk<TestEntity> newBosk(WriteInterceptor writeInterceptor) {
+		return newBosk(writeInterceptor, FindInterceptor.identity(), WriteListener.identity());
+	}
+
+	private Bosk<TestEntity> newBosk(WriteInterceptor writeInterceptor, FindInterceptor findInterceptor) {
+		return newBosk(writeInterceptor, findInterceptor, WriteListener.identity());
+	}
+
+	private Bosk<TestEntity> newBosk(WriteInterceptor writeInterceptor, FindInterceptor findInterceptor, WriteListener writeListener) {
+		MainDriver.setProbes(TestProbes.noop()
+			.withListenerFactory(listener -> new ForwardingChangeListener(listener) {
+				@Override
+				public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+					receiverConnections.incrementAndGet();
+					super.onConnectionSucceeded();
+				}
+			})
+			.withFindInterceptor(findInterceptor)
+			.withWriteInterceptor(writeInterceptor)
+			.withWriteListener(writeListener));
+		try {
+			return new Bosk<>(
+				boskName(),
+				TestEntity.class,
+				AbstractMongoDriverTest::initialState,
+				BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
+		} finally {
+			MainDriver.resetProbes();
+		}
+	}
+
+	private static final long FLUSH_BUDGET_MS = 20_000;
+}

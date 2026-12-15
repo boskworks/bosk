@@ -149,6 +149,7 @@ class MultiNodeMongoService implements MongoTestService {
 	/**
 	 * Makes the current primary step down, which forces an election among the
 	 * surviving voting members.
+	 * Returns once the successor has been elected primary.
 	 *
 	 * @param seconds how long the stepped-down member refuses to seek election
 	 */
@@ -164,7 +165,16 @@ class MultiNodeMongoService implements MongoTestService {
 			// usually reports a network error even though it took effect.
 			LOGGER.debug("Step-down of {} ended with {}", primary, e.toString());
 		}
-		forceElection(successor);
+		// The successor can refuse an election while it catches up with the
+		// stepped-down member, so keep prompting it until it becomes primary.
+		long deadline = System.nanoTime() + SECONDS.toNanos(ELECTION_TIMEOUT_SECONDS);
+		while (!successor.equals(primaryAddress())) {
+			if (System.nanoTime() - deadline >= 0) {
+				throw new IllegalStateException("Replica set did not elect " + successor + " after stepping down " + primary);
+			}
+			forceElection(successor);
+			sleepBriefly();
+		}
 	}
 
 	/**
@@ -346,6 +356,13 @@ class MultiNodeMongoService implements MongoTestService {
 
 	private static final int MEMBER_COUNT = 3;
 	private static final long SETTLE_TIME_MS = 100;
+
+	/**
+	 * How long to keep prompting the successor to call an election.
+	 * This is three times MongoDB's default 10-second election timeout, so a
+	 * successor that is still catching up has time to become eligible.
+	 */
+	private static final int ELECTION_TIMEOUT_SECONDS = 30;
 	private static final int[] MEMBER_PORTS = freePorts(MEMBER_COUNT);
 	private static final List<ServerAddress> MEMBER_ADDRESSES = addresses();
 	private static final DockerImageName MONGO_IMAGE =

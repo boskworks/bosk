@@ -1,17 +1,8 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoConnectionPoolClearedException;
-import com.mongodb.MongoCursorNotFoundException;
 import com.mongodb.MongoException;
-import com.mongodb.MongoExecutionTimeoutException;
 import com.mongodb.MongoInterruptedException;
-import com.mongodb.MongoNodeIsRecoveringException;
-import com.mongodb.MongoNotPrimaryException;
-import com.mongodb.MongoServerUnavailableException;
-import com.mongodb.MongoSocketException;
-import com.mongodb.MongoStalePrimaryException;
-import com.mongodb.MongoTimeoutException;
 import com.mongodb.TransactionOptions;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
@@ -241,7 +232,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 			this.queryCollection = SessionCollection.of(queryClient
 				.getDatabase(driverSettings.database())
-				.getCollection(driverSettings.collection(), BsonDocument.class), queryClient, testProbes.findInterceptor(), testProbes.writeInterceptor(), testProbes.commitInterceptor(), testProbes.sessionInterceptor());
+				.getCollection(driverSettings.collection(), BsonDocument.class), queryClient, testProbes.findInterceptor(), testProbes.writeInterceptor(), testProbes.writeListener(), testProbes.commitInterceptor(), testProbes.sessionInterceptor());
 			FormatDriver<R> initialFormatDriver = new DisconnectedDriver<>(new Exception("Driver not yet initialized"));
 			this.drivers = new Drivers<>(initialFormatDriver, newUpdateDriver(initialFormatDriver), Optional.empty());
 			LOGGER.debug("Using database \"{}\" collection \"{}\"", driverSettings.database(), driverSettings.collection());
@@ -516,7 +507,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitReplacement(Reference<T> target, T newValue) {
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			// Polyfills are schema-evolution defaults, not part of the main update's atomic unit.
 			// Materialize each one as a separate top-level update before the main update.
@@ -527,7 +518,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitConditionalReplacement(Reference<T> target, T newValue, Reference<Identifier> precondition, Identifier requiredValue) {
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitConditionalReplacement(target, newValue, precondition, requiredValue);
@@ -536,7 +527,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitConditionalCreation(Reference<T> target, T newValue) {
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitConditionalCreation(target, newValue);
@@ -546,7 +537,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	@Override
 	public <T> void submitDeletion(Reference<T> target) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdateOperation(()->{
+		doRetryableUpdate(()->{
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitDeletion(target);
@@ -556,7 +547,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	@Override
 	public <T> void submitConditionalDeletion(Reference<T> target, Reference<Identifier> precondition, Identifier requiredValue) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdateOperation(() -> {
+		doRetryableUpdate(() -> {
 			UpdateDriver driver = currentUpdateDriver();
 			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
 			driver.submitConditionalDeletion(target, precondition, requiredValue);
@@ -633,7 +624,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			case FlushTimeoutException _,
 				DatabaseContentException _,
 				OplogHistoryLostException _ -> true;
-			case MongoException m -> !isTransientDatabaseFailure(m);
+			case MongoException m -> !MongoFailures.isTransient(m);
 			case FlushFailureException _ -> false;
 			default -> true;
 		};
@@ -641,7 +632,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	static IOException classifyFlushFailure(IOException e, Duration retryAfter) {
 		return switch (e) {
-			case FlushTimeoutException timeout -> new RetryableFlushException(timeout, retryAfter);
+			case FlushTimeoutException timeout -> new RetryableFlushException(retryAfter, timeout);
 			default -> e;
 		};
 	}
@@ -653,33 +644,10 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// escaped the receiver, it's a persistent format problem.
 				yield new FlushFailureException(immediate);
 			}
-			case DisconnectedException disconnected -> new RetryableFlushException(disconnected, retryAfter);
-			case MongoException m when isTransientDatabaseFailure(m) ->
-				new RetryableFlushException(m, retryAfter);
+			case DisconnectedException disconnected -> new RetryableFlushException(retryAfter, disconnected);
+			case MongoException m when MongoFailures.isTransient(m) ->
+				new RetryableFlushException(retryAfter, m);
 			default -> new FlushFailureException(e);
-		};
-	}
-
-	/**
-	 * Whether retrying may succeed.
-	 * True for failures whose cause can clear before the next attempt:
-	 * a timeout, an expired cursor, a step-down, or a server that is recovering.
-	 * False for errors caused by the request itself,
-	 * like an invalid command or a permission error,
-	 * which the server will reject the same way every time.
-	 */
-	private static boolean isTransientDatabaseFailure(MongoException e) {
-		return switch (e) {
-			case MongoTimeoutException _,
-				MongoSocketException _,
-				MongoConnectionPoolClearedException _,
-				MongoNotPrimaryException _,
-				MongoNodeIsRecoveringException _,
-				MongoServerUnavailableException _,
-				MongoStalePrimaryException _,
-				MongoCursorNotFoundException _,
-				MongoExecutionTimeoutException _ -> true;
-			default -> false;
 		};
 	}
 
@@ -699,9 +667,21 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 */
 	@Override
 	public void refurbish() throws IOException {
-		doRetryableDriverOperation(driverInUse -> () -> {
-			refurbishTransaction(driverInUse, "refurbish");
-		}, "refurbish");
+		try (var _ = beginDriverOperation("refurbish")) {
+			// Capture the driver now so a failure doesn't tear down a replacement.
+			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
+			var operation = RetryableOperation.of(() -> refurbishTransaction(driverInUse, "refurbish"));
+			try {
+				operation.run();
+			} catch (DisconnectedException e) {
+				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
+				waitAndRetry(operation, "refurbish");
+			} catch (IOException e) {
+				disconnectAndRetry(driverInUse, e, operation, "refurbish");
+			} finally {
+				LOGGER.debug("Finished operation refurbish");
+			}
+		}
 	}
 
 	@Override
@@ -1038,46 +1018,74 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	/**
 	 * Runs an update operation, conventionally a {@link BoskDriver} submit method,
 	 * which doesn't declare checked exceptions.
-	 */
-	private void doRetryableUpdateOperation(Runnable operation, String description, Object... args) {
-		doRetryableDriverOperation(ignored -> () -> operation.run(), description, args);
-	}
-
-	/**
-	 * Runs an operation under the driver's disconnect/retry policy.
 	 * <p>
-	 * This wrapper deliberately knows nothing about sessions or transactions:
-	 * each operation decides for itself whether it needs either. The factory
-	 * receives the format driver that was current when the operation started,
-	 * so a failure in this operation doesn't tear down a replacement driver and
-	 * force an unnecessary reconnect cycle.
+	 * An update that fails with a transient database failure is retried against
+	 * the same driver.
+	 * The write is planned from the target reference, and its conditional checks
+	 * run in the database, so a retry does not depend on the receiver having
+	 * caught up.
+	 * Reloading the state tree is therefore unnecessary, and a step-down need
+	 * not disturb the receiver or its downstream.
+	 * <p>
+	 * Other database failures disconnect and reload before the retry:
+	 * either the write may have applied in a way we can no longer follow,
+	 * or the failure will simply repeat.
 	 */
-	private <X extends Exception, Y extends Exception> void doRetryableDriverOperation(Function<FormatDriver<R>, RetryableOperation<X,Y>> operationFactory, String description, Object... args) throws X,Y {
+	private void doRetryableUpdate(Runnable operationArg, String description, Object... args) {
 		try (var _ = beginDriverOperation(description, args)) {
-			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
-			RetryableOperation<X,Y> operation = operationFactory.apply(driverInUse);
 			try {
-				operation.run();
-			} catch (RetryableUpdateException e) {
-				throw e;
-			} catch (DisconnectedException e) {
-				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
-				waitAndRetry(operation, description, args);
-			} catch (IllegalArgumentException e) {
-				// Invalid update input is a caller error, not a database-health problem,
-				// so don't disconnect a healthy driver.
-				throw e;
-			} catch (Exception e) {
-				if (isInterrupt(e)) {
-					// An interrupt gives us no indication that we've lost the ability
-					// to follow the collection's state via change events, so don't
-					// disconnect a healthy driver. Retry immediately (waitAndRetry
-					// skips its wait because the driver is healthy).
-					Thread.interrupted();
-					LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
-					waitAndRetry(operation, description, args);
-				} else {
-					disconnectAndRetry(driverInUse, e, operation, description, args);
+				for (int attempt = 1; ; attempt++) {
+					// Capture the driver now so a failure doesn't tear down a replacement.
+					FormatDriver<R> driverInUse = currentDrivers().formatDriver();
+					try {
+						operationArg.run();
+						return;
+					} catch (RetryableUpdateException e) {
+						throw e;
+					} catch (IllegalArgumentException e) {
+						// Invalid update input is a caller error, not a database-health problem,
+						// so don't disconnect a healthy driver.
+						throw e;
+					} catch (RuntimeException e) {
+						boolean retrying = attempt < MAX_UPDATE_ATTEMPTS;
+						if (e instanceof DisconnectedException) {
+							if (retrying) {
+								LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
+								waitForReconnect(description, args);
+							} else {
+								throw e;
+							}
+						} else if (isInterrupt(e)) {
+							// An interrupt gives us no indication that we've lost the ability
+							// to follow the collection's state via change events, so don't
+							// disconnect a healthy driver. Retry immediately (waitAndRetry
+							// skips its wait because the driver is healthy).
+							Thread.interrupted();
+							if (retrying) {
+								LOGGER.debug("Interrupted during update; will retry without disconnecting", e);
+								waitForReconnect(description, args);
+							} else {
+								throw e;
+							}
+						} else if (e instanceof MongoException m && MongoFailures.isTransient(m)) {
+							if (retrying) {
+								LOGGER.debug("Transient database failure; will retry update without disconnecting", m);
+								waitForReconnect(description, args);
+							} else {
+								// The retry failed too. The driver is still connected, so tell the
+								// caller to try again later instead of reporting a disconnect.
+								throw new RetryableUpdateException("Database failure outlasted the update retry", Duration.ofMillis(timescaleMS), m);
+							}
+						} else if (retrying) {
+							disconnectForRetry(driverInUse, e, description);
+							waitForReconnect(description, args);
+						} else {
+							LOGGER.debug("Unexpected exception; disconnecting", e);
+							logTimeoutDiagnostics(description, e);
+							setDisconnectedDriver(e, driverInUse);
+							throw e;
+						}
+					}
 				}
 			} finally {
 				LOGGER.debug("Finished operation " + description, args);
@@ -1101,10 +1109,14 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * Rebuilds the driver after a failure and retries the operation once.
 	 */
 	private <X extends Exception, Y extends Exception> void disconnectAndRetry(FormatDriver<R> driverInUse, Exception e, RetryableOperation<X,Y> operation, String description, Object... args) throws X,Y {
+		disconnectForRetry(driverInUse, e, description);
+		waitAndRetry(operation, description, args);
+	}
+
+	private void disconnectForRetry(FormatDriver<R> driverInUse, Exception e, String description) {
 		LOGGER.debug("Unexpected exception; will disconnect and retry operation", e);
 		logTimeoutDiagnostics(description, e);
 		setDisconnectedDriver(e, driverInUse);
-		waitAndRetry(operation, description, args);
 	}
 
 	/**
@@ -1131,6 +1143,11 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	}
 
 	private <X extends Exception, Y extends Exception> void waitAndRetry(RetryableOperation<X, Y> operation, String description, Object... args) throws X, Y {
+		waitForReconnect(description, args);
+		operation.run();
+	}
+
+	private void waitForReconnect(String description, Object... args) {
 		testProbes.prePublicationWaitAction().run();
 		driversLock.lock();
 		try {
@@ -1166,7 +1183,6 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			driversLock.unlock();
 		}
 		LOGGER.debug("Retrying " + description + " w/" + drivers.formatDriver().getClass().getSimpleName(), args);
-		operation.run();
 	}
 
 	/**
@@ -1321,7 +1337,13 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	private interface RetryableOperation<X extends Exception, Y extends Exception> {
 		void run() throws X,Y;
+
+		static <X extends Exception, Y extends Exception> RetryableOperation<X,Y> of(RetryableOperation<X,Y> operation) {
+			return operation;
+		}
 	}
+
+	private static final int MAX_UPDATE_ATTEMPTS = 2;
 
 	public static final BsonString MANIFEST_ID = new BsonString("!Manifest");
 	private static final Exception FAILURE_TO_COMPUTE_INITIAL_STATE = new IllegalStateException("Failure to compute initial state");
