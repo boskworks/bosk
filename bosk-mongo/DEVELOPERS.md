@@ -115,7 +115,8 @@ and creating a new one.
 
 Update execution is handled by `UpdateDriver`, which `MainDriver` creates and replaces together with the
 `FormatDriver`. `UpdateDriver` asks its `FormatDriver` for an `UpdateOperation`, runs it in the right kind of
-session, and translates database failures into the driver's exception types. The split lets the format driver
+session, and translates database failures into the driver's exception types, except transient failures, which
+it rethrows for `MainDriver` to retry. The split lets the format driver
 decide whether an operation touches one document or several, while one place owns the session and transaction
 lifecycle. Neither `MainDriver` nor `FormatDriver` needs to know how to commit a transaction for an update.
 
@@ -241,7 +242,8 @@ preconditions remain transactional. A graft-point container's stub set remains t
 and ordering; operations that may add or remove a stub stay transactional.
 
 `UpdateDriver` opens the session, runs the atomic attempt, runs an optional fallback transaction, applies
-transaction outcomes, and translates failures. Operations must not create, commit, or abort sessions or
+transaction outcomes, and classifies failures: transient failures are rethrown for `MainDriver` to retry, and
+the rest become the driver's exception types. Operations must not create, commit, or abort sessions or
 transactions themselves; they receive the live `SessionCollection`, which is bound to the current session.
 
 #### State document fields
@@ -354,13 +356,14 @@ A step-down therefore usually reaches the caller as a slow flush rather than an
 exception; only a second failure is reported, as `RetryableFlushException` when
 the cause is retryable.
 
-Updates get the same treatment by their own route. A database failure during an
-update disconnects the driver, the receiver reloads, and the operation is
-retried once; only write-conflict exhaustion is reported as
-`RetryableUpdateException`, because that leaves the driver connected. A
-step-down that outlasts both attempts reaches the caller as
-`DisconnectedException`, which is the update-side signal that the driver is
-reconnecting and the update may need to be tried again.
+Updates take the same approach by their own route. A transient database failure
+is retried against the same driver: the write is planned from the target
+reference and its conditional checks run in the database, so the retry does not
+depend on the receiver having caught up, and the receiver is left alone. Any
+other database failure keeps the cautious path: disconnect the driver, let the
+receiver reload, and retry the operation once. A step-down that outlasts both
+attempts reaches the caller as `RetryableUpdateException`, which leaves the
+driver connected; write-conflict exhaustion is reported the same way.
 
 Flush's reads must come from the primary.
 Every write reaches the primary before it's acknowledged, so the primary is the
@@ -408,7 +411,7 @@ Here is a summary of the responsibilities of `MainDriver`, `UpdateDriver`, and `
 - Executes the `UpdateOperation` produced by the current `FormatDriver`
 - Owns update sessions and transactions: retryable writes for atomic operations, `withTransaction` for transactional ones and for an atomic operation's optional fallback
 - Applies `COMMIT`/`ABORT` outcomes
-- Translates database failures into `DisconnectedException` or `RetryableUpdateException`
+- Rethrows transient database failures for `MainDriver` to retry, and translates other failures into `DisconnectedException` or `RetryableUpdateException`
 - Does not handle reconnection, retries, polyfills, or state loading
 
 `FormatDriver`:

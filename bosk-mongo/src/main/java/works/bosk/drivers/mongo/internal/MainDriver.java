@@ -1018,6 +1018,18 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	/**
 	 * Runs an update operation, conventionally a {@link BoskDriver} submit method,
 	 * which doesn't declare checked exceptions.
+	 * <p>
+	 * An update that fails with a transient database failure is retried against
+	 * the same driver.
+	 * The write is planned from the target reference, and its conditional checks
+	 * run in the database, so a retry does not depend on the receiver having
+	 * caught up.
+	 * Reloading the state tree is therefore unnecessary, and a step-down need
+	 * not disturb the receiver or its downstream.
+	 * <p>
+	 * Other database failures disconnect and reload before the retry:
+	 * either the write may have applied in a way we can no longer follow,
+	 * or the failure will simply repeat.
 	 */
 	private void doRetryableUpdate(Runnable operationArg, String description, Object... args) {
 		try (var _ = beginDriverOperation(description, args)) {
@@ -1035,22 +1047,43 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 						// so don't disconnect a healthy driver.
 						throw e;
 					} catch (RuntimeException e) {
-						if (attempt >= MAX_UPDATE_ATTEMPTS) {
-							throw e;
-						} else if (e instanceof DisconnectedException) {
-							LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
-							waitForReconnect(description, args);
+						boolean retrying = attempt < MAX_UPDATE_ATTEMPTS;
+						if (e instanceof DisconnectedException) {
+							if (retrying) {
+								LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
+								waitForReconnect(description, args);
+							} else {
+								throw e;
+							}
 						} else if (isInterrupt(e)) {
 							// An interrupt gives us no indication that we've lost the ability
 							// to follow the collection's state via change events, so don't
 							// disconnect a healthy driver. Retry immediately (waitAndRetry
 							// skips its wait because the driver is healthy).
 							Thread.interrupted();
-							LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
-							waitForReconnect(description, args);
-						} else {
+							if (retrying) {
+								LOGGER.debug("Interrupted during update; will retry without disconnecting", e);
+								waitForReconnect(description, args);
+							} else {
+								throw e;
+							}
+						} else if (e instanceof MongoException m && MongoFailures.isTransient(m)) {
+							if (retrying) {
+								LOGGER.debug("Transient database failure; will retry update without disconnecting", m);
+								waitForReconnect(description, args);
+							} else {
+								// The retry failed too. The driver is still connected, so tell the
+								// caller to try again later instead of reporting a disconnect.
+								throw new RetryableUpdateException("Database failure outlasted the update retry", Duration.ofMillis(timescaleMS), m);
+							}
+						} else if (retrying) {
 							disconnectForRetry(driverInUse, e, description);
 							waitForReconnect(description, args);
+						} else {
+							LOGGER.debug("Unexpected exception; disconnecting", e);
+							logTimeoutDiagnostics(description, e);
+							setDisconnectedDriver(e, driverInUse);
+							throw e;
 						}
 					}
 				}

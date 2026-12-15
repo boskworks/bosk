@@ -5,9 +5,10 @@ import java.time.Duration;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Indicates that an update could not be completed because the driver could not
- * win a transient transaction conflict within its retry budget, but a later
- * attempt may succeed.
+ * Indicates that an update could not be completed because a transient condition
+ * outlasted the driver's retry budget, but a later attempt may succeed. This
+ * includes transaction write conflicts and transient database failures such as
+ * a step-down or a timeout.
  * <p>
  * This is the update counterpart to {@link RetryableFlushException}. It is
  * unchecked because update methods such as
