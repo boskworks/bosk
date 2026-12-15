@@ -1021,31 +1021,38 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 */
 	private void doRetryableUpdate(Runnable operationArg, String description, Object... args) {
 		try (var _ = beginDriverOperation(description, args)) {
-			// Capture the driver now so a failure doesn't tear down a replacement.
-			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
-			var operation = RetryableOperation.of(operationArg::run);
 			try {
-				operation.run();
-			} catch (RetryableUpdateException e) {
-				throw e;
-			} catch (DisconnectedException e) {
-				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
-				waitAndRetry(operation, description, args);
-			} catch (IllegalArgumentException e) {
-				// Invalid update input is a caller error, not a database-health problem,
-				// so don't disconnect a healthy driver.
-				throw e;
-			} catch (Exception e) {
-				if (isInterrupt(e)) {
-					// An interrupt gives us no indication that we've lost the ability
-					// to follow the collection's state via change events, so don't
-					// disconnect a healthy driver. Retry immediately (waitAndRetry
-					// skips its wait because the driver is healthy).
-					Thread.interrupted();
-					LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
-					waitAndRetry(operation, description, args);
-				} else {
-					disconnectAndRetry(driverInUse, e, operation, description, args);
+				for (int attempt = 1; ; attempt++) {
+					// Capture the driver now so a failure doesn't tear down a replacement.
+					FormatDriver<R> driverInUse = currentDrivers().formatDriver();
+					try {
+						operationArg.run();
+						return;
+					} catch (RetryableUpdateException e) {
+						throw e;
+					} catch (IllegalArgumentException e) {
+						// Invalid update input is a caller error, not a database-health problem,
+						// so don't disconnect a healthy driver.
+						throw e;
+					} catch (RuntimeException e) {
+						if (attempt >= MAX_UPDATE_ATTEMPTS) {
+							throw e;
+						} else if (e instanceof DisconnectedException) {
+							LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
+							waitForReconnect(description, args);
+						} else if (isInterrupt(e)) {
+							// An interrupt gives us no indication that we've lost the ability
+							// to follow the collection's state via change events, so don't
+							// disconnect a healthy driver. Retry immediately (waitAndRetry
+							// skips its wait because the driver is healthy).
+							Thread.interrupted();
+							LOGGER.debug("Interrupted during driver operation; will retry without disconnecting", e);
+							waitForReconnect(description, args);
+						} else {
+							disconnectForRetry(driverInUse, e, description);
+							waitForReconnect(description, args);
+						}
+					}
 				}
 			} finally {
 				LOGGER.debug("Finished operation " + description, args);
@@ -1069,10 +1076,14 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * Rebuilds the driver after a failure and retries the operation once.
 	 */
 	private <X extends Exception, Y extends Exception> void disconnectAndRetry(FormatDriver<R> driverInUse, Exception e, RetryableOperation<X,Y> operation, String description, Object... args) throws X,Y {
+		disconnectForRetry(driverInUse, e, description);
+		waitAndRetry(operation, description, args);
+	}
+
+	private void disconnectForRetry(FormatDriver<R> driverInUse, Exception e, String description) {
 		LOGGER.debug("Unexpected exception; will disconnect and retry operation", e);
 		logTimeoutDiagnostics(description, e);
 		setDisconnectedDriver(e, driverInUse);
-		waitAndRetry(operation, description, args);
 	}
 
 	/**
@@ -1298,6 +1309,8 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			return operation;
 		}
 	}
+
+	private static final int MAX_UPDATE_ATTEMPTS = 2;
 
 	public static final BsonString MANIFEST_ID = new BsonString("!Manifest");
 	private static final Exception FAILURE_TO_COMPUTE_INITIAL_STATE = new IllegalStateException("Failure to compute initial state");
