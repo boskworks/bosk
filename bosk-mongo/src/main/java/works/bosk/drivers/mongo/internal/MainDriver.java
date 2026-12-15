@@ -667,7 +667,21 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 */
 	@Override
 	public void refurbish() throws IOException {
-		doRetryableRefurbish();
+		try (var _ = beginDriverOperation("refurbish")) {
+			// Capture the driver now so a failure doesn't tear down a replacement.
+			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
+			var operation = RetryableOperation.of(() -> refurbishTransaction(driverInUse, "refurbish"));
+			try {
+				operation.run();
+			} catch (DisconnectedException e) {
+				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
+				waitAndRetry(operation, "refurbish");
+			} catch (IOException e) {
+				disconnectAndRetry(driverInUse, e, operation, "refurbish");
+			} finally {
+				LOGGER.debug("Finished operation refurbish");
+			}
+		}
 	}
 
 	@Override
@@ -1035,30 +1049,6 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				}
 			} finally {
 				LOGGER.debug("Finished operation " + description, args);
-			}
-		}
-	}
-
-	/**
-	 * Runs a refurbish operation under the driver's disconnect/retry policy.
-	 * <p>
-	 * The format driver that was current when the operation started is captured,
-	 * so a failure in this operation doesn't tear down a replacement driver and
-	 * force an unnecessary reconnect cycle.
-	 */
-	private void doRetryableRefurbish() throws IOException {
-		try (var _ = beginDriverOperation("refurbish")) {
-			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
-			var operation = RetryableOperation.of(() -> refurbishTransaction(driverInUse, "refurbish"));
-			try {
-				operation.run();
-			} catch (DisconnectedException e) {
-				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
-				waitAndRetry(operation, "refurbish");
-			} catch (IOException e) {
-				disconnectAndRetry(driverInUse, e, operation, "refurbish");
-			} finally {
-				LOGGER.debug("Finished operation refurbish");
 			}
 		}
 	}
