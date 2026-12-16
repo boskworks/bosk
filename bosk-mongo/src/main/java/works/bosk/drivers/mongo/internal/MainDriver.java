@@ -39,6 +39,7 @@ import works.bosk.Identifier;
 import works.bosk.MapValue;
 import works.bosk.Reference;
 import works.bosk.StateTreeNode;
+import works.bosk.drivers.PartialDriver;
 import works.bosk.drivers.mongo.BsonSerializer;
 import works.bosk.drivers.mongo.MongoDriver;
 import works.bosk.drivers.mongo.MongoDriverSettings;
@@ -507,51 +508,54 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitReplacement(Reference<T> target, T newValue) {
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			// Polyfills are schema-evolution defaults, not part of the main update's atomic unit.
-			// Materialize each one as a separate top-level update before the main update.
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitReplacement(target, newValue);
-		}, "submitReplacement({})", target);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitReplacement(target, newValue),
+			"submitReplacement({})", target);
 	}
 
 	@Override
 	public <T> void submitConditionalReplacement(Reference<T> target, T newValue, Reference<Identifier> precondition, Identifier requiredValue) {
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitConditionalReplacement(target, newValue, precondition, requiredValue);
-		}, "submitConditionalReplacement({}, {}={})", target, precondition, requiredValue);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitConditionalReplacement(target, newValue, precondition, requiredValue),
+			"submitConditionalReplacement({}, {}={})", target, precondition, requiredValue);
 	}
 
 	@Override
 	public <T> void submitConditionalCreation(Reference<T> target, T newValue) {
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitConditionalCreation(target, newValue);
-		}, "submitConditionalCreation({})", target);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitConditionalCreation(target, newValue),
+			"submitConditionalCreation({})", target);
 	}
 
 	@Override
 	public <T> void submitDeletion(Reference<T> target) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitDeletion(target);
-		}, "submitDeletion({})", target);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitDeletion(target),
+			"submitDeletion({})", target);
 	}
 
 	@Override
 	public <T> void submitConditionalDeletion(Reference<T> target, Reference<Identifier> precondition, Identifier requiredValue) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdate(() -> {
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitConditionalDeletion(target, precondition, requiredValue);
-		}, "submitConditionalDeletion({}, {}={})", target, precondition, requiredValue);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitConditionalDeletion(target, precondition, requiredValue),
+			"submitConditionalDeletion({}, {}={})", target, precondition, requiredValue);
+	}
+
+	/**
+	 * Materializes each missing enclosing polyfill as its own retryable update
+	 * before the main update, since polyfills are independent updates and not
+	 * part of the main update's atomic unit.
+	 */
+	private void initializeEnclosingPolyfills(Reference<?> target) {
+		bsonSerializer.initializeAllEnclosingPolyfills(target, new PartialDriver() {
+			@Override
+			public <T> void submitConditionalCreation(Reference<T> target, T newValue) {
+				doRetryableUpdate(() -> currentUpdateDriver().submitConditionalCreation(target, newValue),
+					"submitConditionalCreation({})", target);
+			}
+		});
 	}
 
 	private Drivers<R> currentDrivers() {
@@ -1019,17 +1023,20 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * Runs an update operation, conventionally a {@link BoskDriver} submit method,
 	 * which doesn't declare checked exceptions.
 	 * <p>
-	 * An update that fails with a transient database failure is retried against
-	 * the same driver.
-	 * The write is planned from the target reference, and its conditional checks
-	 * run in the database, so a retry does not depend on the receiver having
-	 * caught up.
-	 * Reloading the state tree is therefore unnecessary, and a step-down need
-	 * not disturb the receiver or its downstream.
+	 * The MongoDB client retries a retryable write itself, preserving the write
+	 * identity so it applies at most once. We retry an attempt only when the
+	 * previous attempt definitely did not apply: the driver was disconnected, or
+	 * no write was dispatched to the MongoDB client during the attempt, including
+	 * any polyfill writes before the main update, or a format change made the
+	 * write miss. In those
+	 * cases the retry does not depend on the receiver having caught up, and
+	 * reloading is unnecessary when the driver is still connected.
 	 * <p>
-	 * Other database failures disconnect and reload before the retry:
-	 * either the write may have applied in a way we can no longer follow,
-	 * or the failure will simply repeat.
+	 * A failure after a write may have been dispatched is not replayed against
+	 * the same driver: that would create a new retryable-write identity and
+	 * could apply the update twice. A transient failure in that case reaches the
+	 * caller as {@link RetryableUpdateException} without disconnecting the
+	 * driver; other failures disconnect and are rethrown.
 	 */
 	private void doRetryableUpdate(Runnable operationArg, String description, Object... args) {
 		try (var _ = beginDriverOperation(description, args)) {
@@ -1069,16 +1076,13 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 							}
 						} else if (e instanceof MongoException m && MongoFailures.isTransient(m)) {
 							if (retrying) {
-								LOGGER.debug("Transient database failure; will retry update without disconnecting", m);
+								LOGGER.debug("Transient database failure before a write was dispatched; will retry update without disconnecting", m);
 								waitForReconnect(description, args);
 							} else {
 								// The retry failed too. The driver is still connected, so tell the
 								// caller to try again later instead of reporting a disconnect.
 								throw new RetryableUpdateException("Database failure outlasted the update retry", Duration.ofMillis(timescaleMS), m);
 							}
-						} else if (retrying) {
-							disconnectForRetry(driverInUse, e, description);
-							waitForReconnect(description, args);
 						} else {
 							LOGGER.debug("Unexpected exception; disconnecting", e);
 							logTimeoutDiagnostics(description, e);

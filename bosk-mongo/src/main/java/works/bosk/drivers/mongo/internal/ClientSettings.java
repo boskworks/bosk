@@ -73,6 +73,11 @@ record ClientSettings(
 			// so we override the ReadConcern in those cases.
 			.readConcern(ReadConcern.MAJORITY)
 			.writeConcern(WriteConcern.MAJORITY)
+			// The client retries a retryable write with the same write identity, so
+			// a step-down can be transparent without applying the update twice.
+			// Bosk still works if this is off, but then more transient failures
+			// reach the caller.
+			.retryWrites(true)
 			// Both clients bound the phases of an operation the same way.
 			//
 			// Server selection needs a budget larger than minHeartbeatFrequency

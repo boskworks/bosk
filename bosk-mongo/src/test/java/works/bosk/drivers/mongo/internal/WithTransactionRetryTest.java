@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoException;
+import com.mongodb.MongoTimeoutException;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -21,6 +22,7 @@ import works.bosk.logback.SuppressLogs;
 import works.bosk.testing.drivers.state.TestEntity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
 import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
@@ -113,6 +115,37 @@ class WithTransactionRetryTest extends AbstractMongoDriverTest {
 
 		try (var _ = bosk.readSession()) {
 			assertEquals("retried", entry.value().string());
+		}
+	}
+
+	@Test
+	void transientFailureAfterTransactionalWrite_isNotRetried() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failAfterWrite = new AtomicBoolean(false);
+		MainDriver.setProbes(TestProbes.noop().withWriteListener(filter -> {
+			if (failAfterWrite.compareAndSet(true, false)) {
+				throw new MongoTimeoutException("Simulated lost response");
+			}
+		}));
+
+		Bosk<TestEntity> bosk = new Bosk<>(
+			boskName(),
+			TestEntity.class,
+			AbstractMongoDriverTest::initialState,
+			BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
+
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<TestEntity> entry = refs.catalog().then(entity123);
+		TestEntity newValue = TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("newValue");
+		bosk.driver().flush();
+
+		failAfterWrite.set(true);
+		RetryableUpdateException e = assertThrows(RetryableUpdateException.class,
+			() -> bosk.driver().submitReplacement(entry, newValue));
+		assertInstanceOf(MongoTimeoutException.class, e.getCause());
+		bosk.driver().flush();
+		try (var _ = bosk.readSession()) {
+			assertEquals(entity123.toString(), entry.value().string(),
+				"The aborted transaction must not have been replayed");
 		}
 	}
 

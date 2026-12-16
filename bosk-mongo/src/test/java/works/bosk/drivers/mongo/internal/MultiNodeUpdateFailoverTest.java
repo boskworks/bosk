@@ -37,8 +37,8 @@ import static works.bosk.testing.BoskTestUtils.boskName;
 /**
  * A step-down during an update must not fail the update. A real update write is
  * paused before it is sent, the primary steps down while it is in flight, and
- * the update must then retry against the newly elected primary without
- * disconnecting the receiver.
+ * the MongoDB client must retry the write against the newly elected primary,
+ * without disconnecting the receiver.
  */
 @InjectFields
 @MultiNodeMongo
@@ -48,27 +48,31 @@ class MultiNodeUpdateFailoverTest extends AbstractMultiNodeMongoDriverTest {
 	private final CountDownLatch updateCommandStarted = new CountDownLatch(1);
 	private final CountDownLatch releaseUpdateCommand = new CountDownLatch(1);
 	private final AtomicInteger receiverConnections = new AtomicInteger();
+	private final AtomicInteger updateCommands = new AtomicInteger();
 	private final CommandListener pauseUpdateCommand = new CommandListener() {
 		@Override
 		public void commandStarted(CommandStartedEvent event) {
-			if ("update".equals(event.getCommandName()) && pauseNextUpdate.compareAndSet(true, false)) {
-				updateCommandStarted.countDown();
-				awaitQuietly(releaseUpdateCommand);
+			if ("update".equals(event.getCommandName())) {
+				updateCommands.incrementAndGet();
+				if (pauseNextUpdate.compareAndSet(true, false)) {
+					updateCommandStarted.countDown();
+					awaitQuietly(releaseUpdateCommand);
+				}
 			}
 		}
 	};
 
 	@InjectorMethod
 	static Stream<ParameterSet> parameterSets() {
-		return TestParameters.multiNodeDriverSettings();
+		return TestParameters.multiNodeDriverSettings()
+			// A transaction's timeout comes from the driver's timescale, so leave
+			// enough budget for the election to finish before the client gives up.
+			.map(p -> p.applyDriverSettings(s -> s.timescaleMS(10_000)));
 	}
 
 	@Override
 	protected <E extends Entity> DriverFactory<E> createDriverFactory(BoskLogFilter.LogController logController, TestInfo testInfo) {
 		return createDriverFactory(logController, testInfo, settings -> settings
-			// Let the step-down error reach MainDriver's retry path instead of
-			// letting the client library retry the write itself.
-			.retryWrites(false)
 			// Keep the receiver off the stepped-down primary so this test isolates
 			// the update retry from the change-stream's own step-down behavior.
 			.readPreference(ReadPreference.secondaryPreferred())
@@ -83,19 +87,12 @@ class MultiNodeUpdateFailoverTest extends AbstractMultiNodeMongoDriverTest {
 
 	@Test
 	void updateInProgressSurvivesPrimaryStepDown() throws InvalidTypeException, IOException, InterruptedException {
-		AtomicBoolean armed = new AtomicBoolean();
-		AtomicInteger writeAttempts = new AtomicInteger();
 		MainDriver.setProbes(TestProbes.noop()
 			.withListenerFactory(listener -> new ForwardingChangeListener(listener) {
 				@Override
 				public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
 					receiverConnections.incrementAndGet();
 					super.onConnectionSucceeded();
-				}
-			})
-			.withWriteInterceptor(filter -> {
-				if (armed.get()) {
-					writeAttempts.incrementAndGet();
 				}
 			}));
 		Bosk<TestEntity> bosk;
@@ -115,8 +112,8 @@ class MultiNodeUpdateFailoverTest extends AbstractMultiNodeMongoDriverTest {
 
 		flushUntilSuccess(bosk, INITIAL_FLUSH_BUDGET_MS);
 		int connectionsBefore = receiverConnections.get();
+		int commandsBefore = updateCommands.get();
 
-		armed.set(true);
 		pauseNextUpdate.set(true);
 		AtomicReference<Throwable> updateFailure = new AtomicReference<>();
 		Thread updater = Thread.ofPlatform().daemon(true).name("test-update").start(() -> {
@@ -133,8 +130,8 @@ class MultiNodeUpdateFailoverTest extends AbstractMultiNodeMongoDriverTest {
 		updater.join(SECONDS.toMillis(EVENT_TIMEOUT_SECONDS));
 		assertFalse(updater.isAlive(), "The update must finish after the step-down");
 		assertNull(updateFailure.get(), () -> "The step-down must not fail the update: " + updateFailure.get());
-		assertEquals(2, writeAttempts.get(),
-			"The update must be retried after the step-down failure");
+		assertEquals(2, updateCommands.get() - commandsBefore,
+			"The MongoDB client must retry the write after the step-down failure");
 
 		flushUntilSuccess(bosk, INITIAL_FLUSH_BUDGET_MS);
 		try (var _ = bosk.readSession()) {

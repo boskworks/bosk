@@ -804,6 +804,7 @@ This can be useful in composing your own drivers, and in unit tests.
 
 - `BufferingDriver` queues all updates, and applies them only when `flush()` is called.
 - `ForwardingDriver` simply forwards updates to a downstream driver; subclasses can override the update methods to add additional functionality.
+- `PartialDriver` throws `UnsupportedOperationException` from every method; subclasses can override the operations they implement, so unexpected calls to the rest fail loudly.
 - `ReplicaSet` allows bosks to join a group of bosks such that updates to any of the bosks are replicated to all the others.
 - `MongoDriver` enables persistence and replication, and is important enough that it deserves its own section.
 
