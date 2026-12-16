@@ -39,6 +39,7 @@ import works.bosk.Identifier;
 import works.bosk.MapValue;
 import works.bosk.Reference;
 import works.bosk.StateTreeNode;
+import works.bosk.drivers.PartialDriver;
 import works.bosk.drivers.mongo.BsonSerializer;
 import works.bosk.drivers.mongo.MongoDriver;
 import works.bosk.drivers.mongo.MongoDriverSettings;
@@ -507,51 +508,54 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitReplacement(Reference<T> target, T newValue) {
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			// Polyfills are schema-evolution defaults, not part of the main update's atomic unit.
-			// Materialize each one as a separate top-level update before the main update.
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitReplacement(target, newValue);
-		}, "submitReplacement({})", target);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitReplacement(target, newValue),
+			"submitReplacement({})", target);
 	}
 
 	@Override
 	public <T> void submitConditionalReplacement(Reference<T> target, T newValue, Reference<Identifier> precondition, Identifier requiredValue) {
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitConditionalReplacement(target, newValue, precondition, requiredValue);
-		}, "submitConditionalReplacement({}, {}={})", target, precondition, requiredValue);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitConditionalReplacement(target, newValue, precondition, requiredValue),
+			"submitConditionalReplacement({}, {}={})", target, precondition, requiredValue);
 	}
 
 	@Override
 	public <T> void submitConditionalCreation(Reference<T> target, T newValue) {
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitConditionalCreation(target, newValue);
-		}, "submitConditionalCreation({})", target);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitConditionalCreation(target, newValue),
+			"submitConditionalCreation({})", target);
 	}
 
 	@Override
 	public <T> void submitDeletion(Reference<T> target) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdate(()->{
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitDeletion(target);
-		}, "submitDeletion({})", target);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitDeletion(target),
+			"submitDeletion({})", target);
 	}
 
 	@Override
 	public <T> void submitConditionalDeletion(Reference<T> target, Reference<Identifier> precondition, Identifier requiredValue) {
 		AbstractFormatDriver.requireDeletable(target);
-		doRetryableUpdate(() -> {
-			UpdateDriver driver = currentUpdateDriver();
-			bsonSerializer.initializeAllEnclosingPolyfills(target, driver);
-			driver.submitConditionalDeletion(target, precondition, requiredValue);
-		}, "submitConditionalDeletion({}, {}={})", target, precondition, requiredValue);
+		initializeEnclosingPolyfills(target);
+		doRetryableUpdate(() -> currentUpdateDriver().submitConditionalDeletion(target, precondition, requiredValue),
+			"submitConditionalDeletion({}, {}={})", target, precondition, requiredValue);
+	}
+
+	/**
+	 * Materializes each missing enclosing polyfill as its own retryable update
+	 * before the main update, since polyfills are independent updates and not
+	 * part of the main update's atomic unit.
+	 */
+	private void initializeEnclosingPolyfills(Reference<?> target) {
+		bsonSerializer.initializeAllEnclosingPolyfills(target, new PartialDriver() {
+			@Override
+			public <T> void submitConditionalCreation(Reference<T> target, T newValue) {
+				doRetryableUpdate(() -> currentUpdateDriver().submitConditionalCreation(target, newValue),
+					"submitConditionalCreation({})", target);
+			}
+		});
 	}
 
 	private Drivers<R> currentDrivers() {

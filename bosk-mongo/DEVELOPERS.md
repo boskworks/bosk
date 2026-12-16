@@ -403,7 +403,7 @@ Here is a summary of the responsibilities of `MainDriver`, `UpdateDriver`, and `
 - Implements `initialRoot` in terms of `loadAllState`
 - Implements `refurbish` in terms of `loadAllState` and `writeAllState`
 - Writes the manifest document when initializing the collection
-- Runs polyfill initialization before submitting an update
+- Runs enclosing polyfill initialization as separate retryable updates before submitting an update
 - Orchestrates disconnect/reconnect and retries
 - Debounces reinitialization requests
 
