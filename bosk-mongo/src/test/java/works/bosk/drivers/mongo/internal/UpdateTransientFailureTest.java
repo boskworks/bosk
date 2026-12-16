@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,9 +24,12 @@ import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
 import works.bosk.logback.ReplayLogsOnFailure;
 import works.bosk.testing.drivers.state.TestEntity;
+import works.bosk.testing.drivers.state.TestValues;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.slf4j.event.Level.WARN;
@@ -33,10 +37,12 @@ import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
 import static works.bosk.testing.BoskTestUtils.boskName;
 
 /**
- * An update's database write can fail transiently, for example while a primary
- * steps down. That says nothing about the receiver's change stream, so the
- * driver retries the update against the same driver and leaves the receiver
- * alone. A failure that a retry cannot fix still disconnects and reloads.
+ * An update can fail transiently before its write is dispatched, for example
+ * while waiting for a session. That says nothing about the receiver's change
+ * stream, so the driver retries the update against the same driver and leaves
+ * the receiver alone. Once a write was dispatched, its outcome may be unknown:
+ * the driver reports the failure instead of replaying it, and leaves the
+ * receiver alone as long as the failure is transient.
  */
 @InjectFields
 @ReplayLogsOnFailure
@@ -116,7 +122,7 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void transientFailureAfterWrite_isRetriedWithoutDisconnecting() throws InvalidTypeException, IOException, InterruptedException {
+	void transientFailureAfterWrite_isNotRetriedWithoutDisconnecting() throws InvalidTypeException, IOException, InterruptedException {
 		AtomicBoolean failAfterWrite = new AtomicBoolean();
 		AtomicInteger writes = new AtomicInteger();
 		Bosk<TestEntity> bosk = newBosk(
@@ -128,22 +134,104 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 				}
 			});
 		Refs refs = bosk.buildReferences(Refs.class);
-		Reference<TestEntity> entry = refs.catalog().then(entity123);
-		TestEntity newValue = TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("appliedThenRetried");
+		Reference<String> targetString = bosk.rootReference().then(String.class, TestEntity.Fields.string);
 		bosk.driver().flush();
 		int connectionsBefore = receiverConnections.get();
 		writes.set(0);
 
 		failAfterWrite.set(true);
-		bosk.driver().submitReplacement(entry, newValue);
+		RetryableUpdateException e = assertThrows(RetryableUpdateException.class,
+			() -> bosk.driver().submitReplacement(targetString, "appliedThenReported"));
+		assertInstanceOf(MongoTimeoutException.class, e.getCause());
 		bosk.driver().flush();
 
-		assertEquals(2, writes.get(), "The update must be retried after the write applied");
+		assertEquals(1, writes.get(), "The update must not be retried after the write may have applied");
 		try (var _ = bosk.readSession()) {
-			assertEquals("appliedThenRetried", entry.value().string());
+			assertEquals("appliedThenReported", targetString.value());
 		}
 		assertEquals(connectionsBefore, receiverConnections.get(),
 			"A transient update failure must not disconnect and reload the receiver");
+	}
+
+	@Test
+	void nonTransientFailureAfterWrite_isNotRetried() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failAfterWrite = new AtomicBoolean();
+		AtomicInteger writes = new AtomicInteger();
+		Bosk<TestEntity> bosk = newBosk(
+			filter -> writes.incrementAndGet(),
+			FindInterceptor.identity(),
+			filter -> {
+				if (failAfterWrite.compareAndSet(true, false)) {
+					throw new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
+				}
+			});
+		Refs refs = bosk.buildReferences(Refs.class);
+		Reference<String> targetString = bosk.rootReference().then(String.class, TestEntity.Fields.string);
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+		writes.set(0);
+
+		failAfterWrite.set(true);
+		assertThrows(MongoCommandException.class,
+			() -> bosk.driver().submitReplacement(targetString, "appliedThenReported"));
+		flushUntilSuccess(bosk, FLUSH_BUDGET_MS);
+
+		assertEquals(1, writes.get(), "The update must not be retried after the write may have applied");
+		try (var _ = bosk.readSession()) {
+			assertEquals("appliedThenReported", targetString.value());
+		}
+		assertTrue(receiverConnections.get() > connectionsBefore,
+			"A non-transient failure after a write must disconnect and reload the receiver");
+	}
+
+	@Test
+	void conditionalCreationAfterAmbiguousFailure_isNotReplayed() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failAfterWrite = new AtomicBoolean();
+		AtomicReference<Bosk<TestEntity>> boskRef = new AtomicReference<>();
+		AtomicReference<Refs> refsRef = new AtomicReference<>();
+		AtomicReference<Throwable> deletionFailure = new AtomicReference<>();
+		Bosk<TestEntity> bosk = newBosk(
+			filter -> {},
+			FindInterceptor.identity(),
+			filter -> {
+				if (failAfterWrite.compareAndSet(true, false)) {
+					// Re-establish the conditional creation's precondition before
+					// the first attempt's failure is reported.
+					Thread deleter = Thread.ofPlatform().daemon(true).name("test-deleter").start(() -> {
+						try {
+							boskRef.get().driver().submitDeletion(refsRef.get().values());
+						} catch (Throwable e) {
+							deletionFailure.set(e);
+						}
+					});
+					try {
+						deleter.join(30_000);
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+						throw new AssertionError("Interrupted while deleting", e);
+					}
+					assertFalse(deleter.isAlive(), "The competing deletion must finish before the failure is reported");
+					assertNull(deletionFailure.get(), () -> "The competing deletion must succeed: " + deletionFailure.get());
+					throw new MongoTimeoutException("Simulated lost response");
+				}
+			});
+		boskRef.set(bosk);
+		Refs refs = bosk.buildReferences(Refs.class);
+		refsRef.set(refs);
+		bosk.driver().flush();
+		int connectionsBefore = receiverConnections.get();
+
+		failAfterWrite.set(true);
+		RetryableUpdateException e = assertThrows(RetryableUpdateException.class,
+			() -> bosk.driver().submitConditionalCreation(refs.values(), TestValues.blank()));
+		assertInstanceOf(MongoTimeoutException.class, e.getCause());
+		bosk.driver().flush();
+		try (var _ = bosk.readSession()) {
+			assertFalse(refs.values().exists(),
+				"The conditional creation must not be replayed after the deletion");
+		}
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"An ambiguous update failure must not disconnect and reload the receiver");
 	}
 
 	@Test

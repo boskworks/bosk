@@ -139,6 +139,7 @@ class SessionCollection {
 		final SessionType type;
 		final String name;
 		final String oldMDC;
+		private boolean writeWasDispatched;
 		static final AtomicLong identityCounter = new AtomicLong(1);
 
 		public Session(SessionType type) throws FailedMongoClientSessionException {
@@ -445,6 +446,7 @@ class SessionCollection {
 		requireWritable();
 		Bson filter = new BsonDocument("_id", document.get("_id"));
 		writeInterceptor.beforeWrite(filter);
+		markWriteDispatched();
 		InsertOneResult result = this.downstream.insertOne(currentSession(), document);
 		writeListener.afterWrite(filter);
 		return result;
@@ -453,6 +455,7 @@ class SessionCollection {
 	public DeleteResult deleteOne(Bson filter) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
+		markWriteDispatched();
 		DeleteResult result = this.downstream.deleteOne(currentSession(), filter);
 		writeListener.afterWrite(filter);
 		return result;
@@ -461,6 +464,7 @@ class SessionCollection {
 	public DeleteResult deleteMany(Bson filter) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
+		markWriteDispatched();
 		DeleteResult result = this.downstream.deleteMany(currentSession(), filter);
 		writeListener.afterWrite(filter);
 		return result;
@@ -469,6 +473,7 @@ class SessionCollection {
 	public UpdateResult replaceOne(Bson filter, BsonDocument replacement, ReplaceOptions replaceOptions) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
+		markWriteDispatched();
 		UpdateResult result = this.downstream.replaceOne(currentSession(), filter, replacement, replaceOptions);
 		writeListener.afterWrite(filter);
 		return result;
@@ -495,6 +500,7 @@ class SessionCollection {
 		for (WriteRequest write : writes) {
 			writeInterceptor.beforeWrite(write.filter());
 		}
+		markWriteDispatched();
 		BulkWriteResult result = this.downstream.bulkWrite(
 			currentSession(),
 			writes.stream().map(WriteRequest::model).toList(),
@@ -508,6 +514,7 @@ class SessionCollection {
 	public UpdateResult updateOne(Bson filter, Bson update) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
+		markWriteDispatched();
 		UpdateResult result = this.downstream.updateOne(currentSession(), filter, update);
 		writeListener.afterWrite(filter);
 		return result;
@@ -516,6 +523,7 @@ class SessionCollection {
 	public UpdateResult updateOne(Bson filter, Bson update, UpdateOptions updateOptions) {
 		requireWritable();
 		writeInterceptor.beforeWrite(filter);
+		markWriteDispatched();
 		UpdateResult result = this.downstream.updateOne(currentSession(), filter, update, updateOptions);
 		writeListener.afterWrite(filter);
 		return result;
@@ -528,6 +536,37 @@ class SessionCollection {
 		} else if (session.type.isReadOnly()) {
 			throw new IllegalStateException("Cannot write in a read-only session");
 		}
+	}
+
+	/**
+	 * Whether a write was dispatched to the MongoDB client in the current
+	 * session.
+	 * <p>
+	 * A write counts as dispatched once the write interceptor has run and this
+	 * wrapper is about to invoke the MongoDB collection write method. From that
+	 * point on, a failure leaves the write's outcome unknown, because the client
+	 * may already have sent it to the server. Callers use this to avoid replaying
+	 * such an attempt as if it had never happened.
+	 */
+	boolean writeWasDispatched() {
+		Session session = currentSession.get();
+		return session != null && session.writeWasDispatched;
+	}
+
+	/**
+	 * Forgets that a write was dispatched to the MongoDB client, for an attempt
+	 * that proved it changed nothing (for example, an atomic operation that
+	 * matched no document).
+	 */
+	void clearWriteDispatched() {
+		Session session = currentSession.get();
+		if (session != null) {
+			session.writeWasDispatched = false;
+		}
+	}
+
+	private void markWriteDispatched() {
+		currentSession.get().writeWasDispatched = true;
 	}
 
 	/**

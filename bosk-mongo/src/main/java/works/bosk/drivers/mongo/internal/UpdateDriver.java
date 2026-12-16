@@ -30,10 +30,15 @@ import static works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Out
  * <p>
  * This is an internal driver that only handles updates. It owns the session and
  * transaction lifecycle, runs an atomic operation as a retryable write with at
- * most one transactional fallback, and classifies database failures. Transient
- * failures are re-thrown for {@link MainDriver} to retry; other failures become
- * the driver's exception types. It does not own reconnection, retries, polyfill
- * initialization, or state loading; those remain {@link MainDriver}'s job.
+ * most one transactional fallback, and classifies database failures. A failure
+ * before any write was dispatched to the MongoDB client can be retried safely:
+ * transient failures are re-thrown for {@link MainDriver} to retry, and other
+ * failures become a {@link DisconnectedException}. Once a write was dispatched,
+ * a transient failure becomes a {@link RetryableUpdateException} without a
+ * retry, and other failures disconnect and are re-thrown, because the write may
+ * have applied.
+ * It does not own reconnection, retries, polyfill initialization, or state
+ * loading; those remain {@link MainDriver}'s job.
  * <p>
  * Each instance is bound to a single {@link FormatDriver}. When
  * {@link MainDriver} replaces its format driver, it replaces this driver too,
@@ -61,7 +66,7 @@ final class UpdateDriver implements BoskDriver {
 	private final SessionCollection collection;
 	private final TransactionOptions transactionOptions;
 	private final Consumer<Throwable> onFailure;
-	private final Duration conflictRetryAfter;
+	private final Duration retryAfter;
 
 	/**
 	 * @param formatDriver the format driver that plans this executor's updates
@@ -79,7 +84,7 @@ final class UpdateDriver implements BoskDriver {
 			.timeout(timescaleMS, MILLISECONDS)
 			.build();
 		this.onFailure = onFailure;
-		this.conflictRetryAfter = Duration.ofMillis(timescaleMS);
+		this.retryAfter = Duration.ofMillis(timescaleMS);
 	}
 
 	@Override
@@ -126,12 +131,7 @@ final class UpdateDriver implements BoskDriver {
 			try {
 				outcome = operation.execute(collection);
 			} catch (MongoInterruptedException e) {
-				// The MongoDB driver sets the interrupt flag before throwing.
-				// An interrupt gives us no indication that we've lost the
-				// ability to follow the collection's state via change events,
-				// so clear the flag and let MainDriver retry without disconnecting.
-				Thread.interrupted();
-				throw e;
+				throw interruptFailure(e);
 			} catch (MongoException e) {
 				throw databaseFailure(e);
 			}
@@ -142,8 +142,14 @@ final class UpdateDriver implements BoskDriver {
 			switch (outcome) {
 				case Done _ ->
 					LOGGER.debug("Update matched a document; no need for a format check");
-				case NothingChanged _ -> requireFormatUnchanged();
-				case NeedsTransaction n -> runTransactionalInCurrentSession(n.operation());
+				case NothingChanged _ -> {
+					collection.clearWriteDispatched();
+					requireFormatUnchanged();
+				}
+				case NeedsTransaction n -> {
+					collection.clearWriteDispatched();
+					runTransactionalInCurrentSession(n.operation());
+				}
 			}
 		} catch (FailedMongoClientSessionException e) {
 			throw disconnect(e);
@@ -170,16 +176,14 @@ final class UpdateDriver implements BoskDriver {
 					// The operation changed nothing: either it had nothing to do,
 					// or it missed because the format changed. Only the format
 					// driver can tell those apart.
+					collection.clearWriteDispatched();
 					requireFormatUnchanged();
 					collection.abortTransaction();
 				}
 				return null;
 			});
 		} catch (MongoInterruptedException e) {
-			// See runAtomic: an interrupt gives no indication that we've lost
-			// the ability to follow the collection's state.
-			Thread.interrupted();
-			throw e;
+			throw interruptFailure(e);
 		} catch (MongoException e) {
 			throw transactionFailure(e);
 		}
@@ -195,10 +199,10 @@ final class UpdateDriver implements BoskDriver {
 			// The transaction kept losing to other writers. That's contention,
 			// not a database-health problem, so leave the driver connected and
 			// let the caller retry later.
-			LOGGER.warn("Exhausted transaction conflict retries after {} ms", conflictRetryAfter.toMillis(), e);
+			LOGGER.warn("Exhausted transaction conflict retries after {} ms", retryAfter.toMillis(), e);
 			return new RetryableUpdateException(
 				"Unable to complete update after transaction conflict retries",
-				conflictRetryAfter, e);
+				retryAfter, e);
 		} else {
 			return databaseFailure(e);
 		}
@@ -207,17 +211,49 @@ final class UpdateDriver implements BoskDriver {
 	/**
 	 * Chooses the exception an update should throw for a database failure.
 	 * <p>
-	 * A transient failure is rethrown for {@link MainDriver} to retry against
-	 * the same driver, because its cause may clear before the next attempt.
-	 * Any other failure disconnects: either the driver can no longer be trusted
-	 * to follow the collection, or the request will fail the same way again.
+	 * A failure before any write was dispatched to the MongoDB client can be
+	 * retried safely: a transient failure is rethrown for {@link MainDriver} to
+	 * retry against the same driver, and any other failure disconnects.
+	 * <p>
+	 * Once a write was dispatched, its outcome may be unknown, so it must not
+	 * be replayed against a new retryable-write identity. A transient failure
+	 * becomes a {@link RetryableUpdateException} and leaves the driver
+	 * connected; any other failure disconnects and is rethrown.
 	 */
 	private RuntimeException databaseFailure(MongoException e) {
-		if (MongoFailures.isTransient(e)) {
+		if (collection.writeWasDispatched()) {
+			if (MongoFailures.isTransient(e)) {
+				LOGGER.debug("Transient database failure after a write was dispatched; not retrying", e);
+				return new RetryableUpdateException(
+					"Transient database failure after the update may have been applied",
+					retryAfter, e);
+			} else {
+				LOGGER.debug("MongoException after a write was dispatched; disconnecting", e);
+				onFailure.accept(e);
+				return e;
+			}
+		} else if (MongoFailures.isTransient(e)) {
 			return e;
 		} else {
 			LOGGER.debug("MongoException is not transient; disconnecting", e);
 			return disconnect(e);
+		}
+	}
+
+	/**
+	 * Handles an interrupt during an update. The MongoDB client sets the
+	 * interrupt flag before throwing, so clear it first. If no write was
+	 * dispatched, the operation can be retried safely; otherwise its outcome is
+	 * unknown and the interrupt must not cause a replay.
+	 */
+	private RuntimeException interruptFailure(MongoInterruptedException e) {
+		Thread.interrupted();
+		if (collection.writeWasDispatched()) {
+			return new RetryableUpdateException(
+				"Update was interrupted after a write may have been applied",
+				retryAfter, e);
+		} else {
+			return e;
 		}
 	}
 

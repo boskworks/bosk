@@ -356,14 +356,21 @@ A step-down therefore usually reaches the caller as a slow flush rather than an
 exception; only a second failure is reported, as `RetryableFlushException` when
 the cause is retryable.
 
-Updates take the same approach by their own route. A transient database failure
-is retried against the same driver: the write is planned from the target
-reference and its conditional checks run in the database, so the retry does not
-depend on the receiver having caught up, and the receiver is left alone. Any
-other database failure keeps the cautious path: disconnect the driver, let the
-receiver reload, and retry the operation once. A step-down that outlasts both
-attempts reaches the caller as `RetryableUpdateException`, which leaves the
-driver connected; write-conflict exhaustion is reported the same way.
+Updates take their own approach. Bosk enables MongoDB retryable writes, so the
+client retries a failed single-document write itself with the same
+retryable-write identity, and `withTransaction` retries transaction failures
+and unknown commit results. Bosk still works if `retryWrites` is off, but then
+more transient update failures reach the caller.
+
+Bosk retries an update attempt itself only when the previous attempt definitely
+did not apply: the driver was disconnected, no write was dispatched to the
+MongoDB client during the attempt, or a format change made the write miss. A failure after a write may have been dispatched is
+not replayed with a new retryable-write identity, because that could apply the
+update twice if another update re-establishes a conditional precondition. A
+transient failure in that case reaches the caller as `RetryableUpdateException`,
+which leaves the driver connected, and the update may already have been applied.
+Any other failure after a dispatched write disconnects and is rethrown.
+Write-conflict exhaustion is reported as `RetryableUpdateException` as well.
 
 Flush's reads must come from the primary.
 Every write reaches the primary before it's acknowledged, so the primary is the
@@ -404,14 +411,15 @@ Here is a summary of the responsibilities of `MainDriver`, `UpdateDriver`, and `
 - Implements `refurbish` in terms of `loadAllState` and `writeAllState`
 - Writes the manifest document when initializing the collection
 - Runs enclosing polyfill initialization as separate retryable updates before submitting an update
-- Orchestrates disconnect/reconnect and retries
+- Orchestrates disconnect/reconnect and retries, replaying an update attempt only if no write was dispatched during it
 - Debounces reinitialization requests
 
 `UpdateDriver`:
 - Executes the `UpdateOperation` produced by the current `FormatDriver`
 - Owns update sessions and transactions: retryable writes for atomic operations, `withTransaction` for transactional ones and for an atomic operation's optional fallback
 - Applies `COMMIT`/`ABORT` outcomes
-- Rethrows transient database failures for `MainDriver` to retry, and translates other failures into `DisconnectedException` or `RetryableUpdateException`
+- Tracks whether a write was dispatched in the session, so that a failure before dispatch can be retried safely while a failure after dispatch is never replayed
+- Rethrows transient failures before dispatch for `MainDriver` to retry, reports transient failures after dispatch as `RetryableUpdateException`, and translates other failures into `DisconnectedException` or rethrows them
 - Does not handle reconnection, retries, polyfills, or state loading
 
 `FormatDriver`:
