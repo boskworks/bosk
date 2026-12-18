@@ -812,6 +812,19 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		public void onEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException, CollectionRewrittenException {
 			LOGGER.debug("onEvent({}:{})", event.getOperationType().getValue(), getDocumentKeyValue(event));
 			LOGGER.trace("Event details: {}", event);
+			switch (event.getOperationType()) {
+				case INSERT:
+				case UPDATE:
+				case REPLACE:
+				case DELETE:
+					break;
+				case RENAME:
+				case DROP:
+				case DROP_DATABASE:
+				case INVALIDATE:
+				case OTHER:
+					throw new UnprocessableEventException("Disruptive event received", event.getOperationType());
+			}
 			BsonTimestamp eventTime = event.getClusterTime();
 			if (eventTime == null) {
 				throw new UnprocessableEventException("Change event has no cluster time", event.getOperationType());

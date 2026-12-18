@@ -413,21 +413,8 @@ class ChangeReceiver implements Closeable {
 		}
 		try {
 			MDC.put(MdcKeys.EVENT, "e" + EVENT_COUNTER.incrementAndGet());
-			switch (event.getOperationType()) {
-				case INSERT:
-				case UPDATE:
-				case REPLACE:
-				case DELETE:
-					synchronized (this) {
-						listener.onEvent(event);
-					}
-					break;
-				case RENAME:
-				case DROP:
-				case DROP_DATABASE:
-				case INVALIDATE:
-				case OTHER:
-					throw new UnprocessableEventException("Disruptive event received", event.getOperationType());
+			synchronized (this) {
+				listener.onEvent(event);
 			}
 		} finally {
 			MDC.remove(MdcKeys.EVENT);

@@ -9,6 +9,10 @@ import works.bosk.BoskDriver;
 /**
  * Used by {@link ChangeReceiver} to delegate handling of events to other components.
  * <p>
+ * The listener is opinionated about the events it consumes. Returning normally
+ * from {@link #onEvent} means the event was consumed; throwing means the
+ * receiver cannot assume the event was consumed.
+ * <p>
  * Meeting the ordering guarantees of {@link works.bosk.BoskDriver BoskDriver}
  * is simplified tremendously if all change events are processed by the same thread,
  * and we use the {@code ChangeReceiver} thread for that purpose,
@@ -31,7 +35,8 @@ interface ChangeListener {
 		UnrecognizedFormatException;
 
 	/**
-	 * @param event is a document-specific event, with a non-null {@link ChangeStreamDocument#getDocumentKey() document key}.
+	 * Processes a change event, accepting any event kind it is prepared to see and
+	 * throwing {@link UnprocessableEventException} for one it is not.
 	 */
 	void onEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException, CollectionRewrittenException;
 
