@@ -163,6 +163,30 @@ class ChangeReceiver implements Closeable {
 	}
 
 	/**
+	 * Runs {@link ChangeListener#onConnectionSucceeded()} unless the receiver has
+	 * been closed. Holds {@link #connectionSetupLock} so {@link #close()} waits
+	 * for connection setup to finish before interrupting it.
+	 */
+	private void onConnectionSucceeded() throws
+		FailedMongoClientSessionException,
+		InitialStateException,
+		InterruptedException,
+		InvalidCollectionContentsException,
+		IOException,
+		TimeoutException,
+		UnrecognizedFormatException
+	{
+		connectionSetupLock.lock();
+		try {
+			if (!isClosed) {
+				listener.onConnectionSucceeded();
+			}
+		} finally {
+			connectionSetupLock.unlock();
+		}
+	}
+
+	/**
 	 * This method has a loop to do immediate reconnections and skip the
 	 * {@link MongoDriverSettings#timescaleMS()} delay,
 	 * but besides that, exiting this method has the same effect as continuing
@@ -203,14 +227,7 @@ class ChangeReceiver implements Closeable {
 					try (var cursor = openCursor()) {
 						try {
 							try {
-								connectionSetupLock.lock();
-								try {
-									if (!isClosed) {
-										listener.onConnectionSucceeded();
-									}
-								} finally {
-									connectionSetupLock.unlock();
-								}
+								onConnectionSucceeded();
 
 								// Note that eventLoop does not throw RuntimeException; therefore,
 								// any RuntimeException must have occurred before this point.
@@ -263,19 +280,7 @@ class ChangeReceiver implements Closeable {
 							return;
 						}
 					} catch (RuntimeException e) {
-						addContextToException(e);
-						if (isClosed) {
-							// close() interrupts the connection attempt, so this is shutdown, not a fault.
-							LOGGER.debug("(Driver is already closed) Unable to connect to MongoDB database", e);
-						} else {
-							LOGGER.warn("Unable to connect to MongoDB database; will wait and retry", e);
-						}
-						try {
-							listener.onConnectionFailed(e);
-						} catch (DownstreamInitialStateException e2) {
-							addContextToException(e2);
-							LOGGER.error("Unable to initialize; will wait and reconnect", e2);
-						}
+						handleConnectionFailure(e);
 						return;
 					}
 					LOGGER.trace("Change event processing returned normally");
@@ -287,6 +292,22 @@ class ChangeReceiver implements Closeable {
 		} catch (RuntimeException e) {
 			addContextToException(e);
 			LOGGER.warn("connectionLoop task ended with unexpected {}; discarding", e.getClass().getSimpleName(), e);
+		}
+	}
+
+	private void handleConnectionFailure(RuntimeException e) {
+		addContextToException(e);
+		if (isClosed) {
+			// close() interrupts the connection attempt, so this is shutdown, not a fault.
+			LOGGER.debug("(Driver is already closed) Unable to connect to MongoDB database", e);
+		} else {
+			LOGGER.warn("Unable to connect to MongoDB database; will wait and retry", e);
+		}
+		try {
+			listener.onConnectionFailed(e);
+		} catch (DownstreamInitialStateException e2) {
+			addContextToException(e2);
+			LOGGER.error("Unable to initialize; will wait and reconnect", e2);
 		}
 	}
 
