@@ -235,7 +235,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				.getDatabase(driverSettings.database())
 				.getCollection(driverSettings.collection(), BsonDocument.class), queryClient, testProbes.findInterceptor(), testProbes.writeInterceptor(), testProbes.writeListener(), testProbes.commitInterceptor(), testProbes.sessionInterceptor());
 			FormatDriver<R> initialFormatDriver = new DisconnectedDriver<>(new Exception("Driver not yet initialized"));
-			this.drivers = new Drivers<>(initialFormatDriver, newUpdateDriver(initialFormatDriver), Optional.empty());
+			this.drivers = newDrivers(initialFormatDriver, Optional.empty());
 			LOGGER.debug("Using database \"{}\" collection \"{}\"", driverSettings.database(), driverSettings.collection());
 
 			this.formatter = new Formatter(boskInfo, bsonSerializer);
@@ -981,6 +981,10 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		LOGGER.debug("| Manifest result: {}", result);
 	}
 
+	private Drivers<R> newDrivers(FormatDriver<R> formatDriver, Optional<BsonTimestamp> loadTime) {
+		return new Drivers<>(formatDriver, newUpdateDriver(formatDriver), loadTime);
+	}
+
 	private UpdateDriver newUpdateDriver(FormatDriver<R> driver) {
 		return new UpdateDriver(driver, queryCollection, timescaleMS, reason -> setDisconnectedDriver(reason, driver));
 	}
@@ -1310,7 +1314,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			}
 			oldDriver.close();
 			FormatDriver<R> disconnectedDriver = new DisconnectedDriver<>(reason);
-			drivers = new Drivers<>(disconnectedDriver, newUpdateDriver(disconnectedDriver), Optional.empty());
+			drivers = newDrivers(disconnectedDriver, Optional.empty());
 		} finally {
 			driversLock.unlock();
 		}
@@ -1344,7 +1348,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		try {
 			driversLock.lock();
 			currentFormatDriver().close();
-			drivers = new Drivers<>(newFormatDriver, newUpdateDriver(newFormatDriver), Optional.of(loadTime));
+			drivers = newDrivers(newFormatDriver, Optional.of(loadTime));
 			LOGGER.debug("Signaling");
 			driversChanged.signalAll();
 		} finally {
