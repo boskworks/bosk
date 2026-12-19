@@ -158,9 +158,9 @@ class RefurbishLocalStateTest extends AbstractMongoDriverTest {
 		AtomicInteger connections = new AtomicInteger(0);
 		MainDriver.setProbes(TestProbes.noop().withListenerFactory(listener -> new ForwardingChangeListener(listener) {
 			@Override
-			public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, TimeoutException, InitialStateException, FailedMongoClientSessionException, InvalidCollectionContentsException {
-				super.onConnectionSucceeded();
-				if (connections.incrementAndGet() == 2) {
+			public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, InterruptedException, IOException, TimeoutException, InitialStateException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+				super.onCursorStarted(start);
+				if (start instanceof CursorStart.Now && connections.incrementAndGet() == 2) {
 					reloaded.countDown();
 				}
 			}

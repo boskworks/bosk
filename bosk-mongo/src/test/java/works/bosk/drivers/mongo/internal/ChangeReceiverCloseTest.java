@@ -51,7 +51,12 @@ public class ChangeReceiverCloseTest extends AbstractMongoDriverTest {
 		AtomicBoolean setupWasInterrupted = new AtomicBoolean(false);
 		ChangeListener listener = new ChangeListener() {
 			@Override
-			public void onConnectionSucceeded() {
+			public CursorStart cursorStart() {
+				return new CursorStart.Now();
+			}
+
+			@Override
+			public void onCursorStarted(CursorStart start) {
 				setupStarted.countDown();
 				try {
 					setupMayFinish.await();

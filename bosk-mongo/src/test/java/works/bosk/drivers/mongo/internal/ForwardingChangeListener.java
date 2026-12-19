@@ -13,8 +13,13 @@ class ForwardingChangeListener implements ChangeListener {
 	}
 
 	@Override
-	public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
-		downstream.onConnectionSucceeded();
+	public CursorStart cursorStart() {
+		return downstream.cursorStart();
+	}
+
+	@Override
+	public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+		downstream.onCursorStarted(start);
 	}
 
 	@Override

@@ -115,7 +115,7 @@ public class InitializationEventBoundaryTest extends AbstractMongoDriverTest {
 	}
 
 	/**
-	 * Blocks the reader inside {@link ChangeListener#onConnectionSucceeded()},
+	 * Blocks the reader inside {@link ChangeListener#onCursorStarted()},
 	 * after its change stream cursor is open but before it loads the state.
 	 */
 	private static class BlockingListener extends ErrorRecordingChangeListener {
@@ -129,12 +129,14 @@ public class InitializationEventBoundaryTest extends AbstractMongoDriverTest {
 		}
 
 		@Override
-		public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
-			cursorOpened.countDown();
-			if (!resume.await(30, SECONDS)) {
-				throw new TimeoutException("Test did not allow initialization to proceed");
+		public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+			if (start instanceof CursorStart.Now) {
+				cursorOpened.countDown();
+				if (!resume.await(30, SECONDS)) {
+					throw new TimeoutException("Test did not allow initialization to proceed");
+				}
 			}
-			super.onConnectionSucceeded();
+			super.onCursorStarted(start);
 		}
 	}
 }

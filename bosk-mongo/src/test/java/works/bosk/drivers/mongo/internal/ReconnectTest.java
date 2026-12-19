@@ -35,11 +35,11 @@ import works.bosk.drivers.mongo.BsonSerializer;
 import works.bosk.drivers.mongo.MongoDriver;
 import works.bosk.drivers.mongo.MongoDriverSettings;
 import works.bosk.drivers.mongo.PandoFormat;
-import works.bosk.drivers.mongo.exceptions.DisconnectedException;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
 import works.bosk.exceptions.FlushFailureException;
 import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.exceptions.RetryableFlushException;
+import works.bosk.exceptions.RetryableUpdateException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectFrom;
 import works.bosk.junit.Injected;
@@ -262,12 +262,12 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 	void hookRegisteredDuringNetworkOutage_isCalled(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
-		CountDownLatch receiverDisconnected = new CountDownLatch(1);
+		CountDownLatch receiverNoticedOutage = new CountDownLatch(1);
 		MainDriver.modifyProbes(t -> t.withListenerFactory(downstream -> new ErrorRecordingChangeListener(errorRecorder, downstream) {
 			@Override
-			public void onDisconnect(Throwable e) {
-				super.onDisconnect(e);
-				receiverDisconnected.countDown();
+			public void onConnectionFailed(Exception cause) throws DownstreamInitialStateException {
+				super.onConnectionFailed(cause);
+				receiverNoticedOutage.countDown();
 			}
 		}));
 		Bosk<TestEntity> bosk = new Bosk<>(
@@ -290,7 +290,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		RetryableFlushException failure = assertThrows(RetryableFlushException.class, driver::flush);
 		assertEquals(Duration.ofMillis(10L * SHORT_TIMESCALE), failure.retryAfter(),
 			"The flush failure should advertise the driver's recovery budget");
-		assertTrue(receiverDisconnected.await(30, SECONDS),
+		assertTrue(receiverNoticedOutage.await(30, SECONDS),
 			"The receiver must notice the outage before the hook runs");
 
 		LOGGER.debug("Register a hook while the database is unreachable");
@@ -307,8 +307,8 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		});
 
 		assertTrue(hookRan.await(30, SECONDS), "The hook must run when it is registered");
-		assertInstanceOf(DisconnectedException.class, updateFailure.get(),
-			"An update during a network outage must report that the driver is disconnected");
+		assertInstanceOf(RetryableUpdateException.class, updateFailure.get(),
+			"An update during a network outage must report a retryable failure, leaving the format connected");
 	}
 	@InjectedTest
 	@DisruptsMongoProxy
@@ -354,7 +354,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		//     -> DisconnectedException
 		//     -> prePublicationWaitAction
 		//          countDown(appAtPreWait)
-		//          await(published)     onConnectionSucceeded
+		//          await(published)     onCursorStarted
 		//                                 await(appAtPreWait)
 		//                                 publishFormatDriver  <-- signal fires here,
 		//                                                          but nobody waiting yet
@@ -383,17 +383,17 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 			}
 
 			@Override
-			public void onConnectionSucceeded() throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
-				if (initializationDone.get()) {
-					LOGGER.debug("onConnectionSucceeded waiting for appAtPreWait");
+			public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
+				if (start instanceof CursorStart.Now && initializationDone.get()) {
+					LOGGER.debug("onCursorStarted waiting for appAtPreWait");
 					appAtPreWait.await();
-					LOGGER.debug("onConnectionSucceeded proceeding");
-					super.onConnectionSucceeded();
-					LOGGER.debug("onConnectionSucceeded complete; counting down published");
+					LOGGER.debug("onCursorStarted proceeding");
+					super.onCursorStarted(start);
+					LOGGER.debug("onCursorStarted complete; counting down published");
 					published.countDown();
 				} else {
-					LOGGER.debug("onConnectionSucceeded during initialization; passing through");
-					super.onConnectionSucceeded();
+					LOGGER.debug("onCursorStarted passing through");
+					super.onCursorStarted(start);
 				}
 			}
 		})
@@ -466,7 +466,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		//          insert scratch doc
 		//          await(reconnected)      onEvent (armed listener throws)
 		//                                  onDisconnect
-		//                                  onConnectionSucceeded
+		//                                  onCursorStarted
 		//                                    publishFormatDriver (recovered)
 		//                                    countDown(reconnected)
 		//          throw MongoException
@@ -494,13 +494,11 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 				}
 
 				@Override
-				public void onConnectionSucceeded() throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
-					super.onConnectionSucceeded();
-					// The first connection is the initial one; only subsequent connections are reconnects.
-					// We can't tell them apart using a flag set by the main thread, because this
-					// callback runs on the ChangeReceiver thread and races with the flag being set.
-					if (connectCount.incrementAndGet() > 1) {
-						LOGGER.debug("onConnectionSucceeded after initialization; count = {}", reconnects.incrementAndGet());
+				public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
+					super.onCursorStarted(start);
+					// The first establish is the initial one; only subsequent establishes are reconnects.
+					if (start instanceof CursorStart.Now && connectCount.incrementAndGet() > 1) {
+						LOGGER.debug("onCursorStarted after initialization; count = {}", reconnects.incrementAndGet());
 						reconnected.countDown();
 					}
 				}
@@ -596,13 +594,11 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 				}
 
 				@Override
-				public void onConnectionSucceeded() throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
-					super.onConnectionSucceeded();
-					// The first connection is the initial one; only subsequent connections are reconnects.
-					// We can't tell them apart using a flag set by the main thread, because this
-					// callback runs on the ChangeReceiver thread and races with the flag being set.
-					if (connectCount.incrementAndGet() > 1) {
-						LOGGER.debug("onConnectionSucceeded after initialization; count = {}", reconnects.incrementAndGet());
+				public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
+					super.onCursorStarted(start);
+					// The first establish is the initial one; only subsequent establishes are reconnects.
+					if (start instanceof CursorStart.Now && connectCount.incrementAndGet() > 1) {
+						LOGGER.debug("onCursorStarted after initialization; count = {}", reconnects.incrementAndGet());
 					}
 				}
 			}));
@@ -679,7 +675,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		//          countDown(flushAboutToWait)
 		//          await(driversChanged)
 		//   countDown(proceedWithReconnect)
-		//                                 onConnectionSucceeded
+		//                                 onCursorStarted
 		//                                   loadAllState (reads the snapshot)
 		//                                   publishFormatDriver (wakes the flush)
 		//     (flush retries against the   downstream.submitReplacement
@@ -739,13 +735,13 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 				}
 
 				@Override
-				public void onConnectionSucceeded() throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
-					if (initializationDone.get()) {
-						LOGGER.debug("onConnectionSucceeded waiting for the test to write fresh state");
+				public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, FailedMongoClientSessionException, InterruptedException, IOException, TimeoutException, InvalidCollectionContentsException, InitialStateException {
+					if (start instanceof CursorStart.Now && initializationDone.get()) {
+						LOGGER.debug("onCursorStarted waiting for the test to write fresh state");
 						proceedWithReconnect.await();
-						LOGGER.debug("onConnectionSucceeded proceeding");
+						LOGGER.debug("onCursorStarted proceeding");
 					}
-					super.onConnectionSucceeded();
+					super.onCursorStarted(start);
 				}
 			})
 			.withPrePublicationWaitAction(() -> {

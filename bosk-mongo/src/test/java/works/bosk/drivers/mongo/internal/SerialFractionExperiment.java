@@ -410,7 +410,12 @@ public class SerialFractionExperiment extends AbstractMongoDriverTest {
 		}
 
 		@Override
-		public void onConnectionSucceeded() throws
+		public CursorStart cursorStart() {
+			return downstream.cursorStart();
+		}
+
+		@Override
+		public void onCursorStarted(CursorStart start) throws
 			FailedMongoClientSessionException,
 			InitialStateException,
 			InterruptedException,
@@ -419,7 +424,7 @@ public class SerialFractionExperiment extends AbstractMongoDriverTest {
 			TimeoutException,
 			UnrecognizedFormatException
 		{
-			downstream.onConnectionSucceeded();
+			downstream.onCursorStarted(start);
 		}
 
 		@Override

@@ -257,7 +257,12 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 		}
 
 		@Override
-		public void onConnectionSucceeded() throws
+		public CursorStart cursorStart() {
+			return downstream.cursorStart();
+		}
+
+		@Override
+		public void onCursorStarted(CursorStart start) throws
 			FailedMongoClientSessionException,
 			InitialStateException,
 			InterruptedException,
@@ -266,7 +271,7 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 			TimeoutException,
 			UnrecognizedFormatException
 		{
-			downstream.onConnectionSucceeded();
+			downstream.onCursorStarted(start);
 		}
 
 		@Override
@@ -407,7 +412,7 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 
 	/**
 	 * A {@link ChangeListener} that blocks in
-	 * {@link ChangeListener#onConnectionSucceeded()} until the test releases
+	 * {@link ChangeListener#onCursorStarted()} until the test releases
 	 * {@code connectionGate}, so the test can commit writes after the change
 	 * stream cursor is open but before the state is loaded.
 	 */
@@ -420,7 +425,7 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 		}
 
 		@Override
-		public void onConnectionSucceeded() throws
+		public void onCursorStarted(CursorStart start) throws
 			UnrecognizedFormatException,
 			InterruptedException,
 			IOException,
@@ -429,9 +434,11 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 			FailedMongoClientSessionException,
 			InvalidCollectionContentsException
 		{
-			connectionGate.signal();
-			connectionGate.awaitRelease(Duration.ofSeconds(60));
-			super.onConnectionSucceeded();
+			if (start instanceof CursorStart.Now) {
+				connectionGate.signal();
+				connectionGate.awaitRelease(Duration.ofSeconds(60));
+			}
+			super.onCursorStarted(start);
 		}
 	}
 

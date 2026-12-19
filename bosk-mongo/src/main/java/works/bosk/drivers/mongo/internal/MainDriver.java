@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
@@ -153,17 +154,21 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	}
 
 	/**
-	 * The driver stack currently in use, and the time that the in-memory state
-	 * corresponds to.
+	 * The driver stack currently in use, the time that the in-memory state
+	 * corresponds to, and how the receiver should start its next cursor for that state.
 	 *
 	 * @param loadTime the time of the snapshot the state was loaded from, or of
 	 * the commit that initialized it, or empty if there is no state to compare
 	 * change events against
+	 * @param cursorStart how the receiver should open its next cursor for this
+	 * connection; consuming an event advances this reference without replacing the
+	 * format connection, while replacing the connection replaces the reference too
 	 */
 	private record Drivers<R extends StateTreeNode>(
 		FormatDriver<R> formatDriver,
 		UpdateDriver updateDriver,
-		Optional<BsonTimestamp> loadTime
+		Optional<BsonTimestamp> loadTime,
+		AtomicReference<CursorStart> cursorStart
 	) {}
 
 	/**
@@ -235,7 +240,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				.getDatabase(driverSettings.database())
 				.getCollection(driverSettings.collection(), BsonDocument.class), queryClient, testProbes.findInterceptor(), testProbes.writeInterceptor(), testProbes.writeListener(), testProbes.commitInterceptor(), testProbes.sessionInterceptor());
 			FormatDriver<R> initialFormatDriver = new DisconnectedDriver<>(new Exception("Driver not yet initialized"));
-			this.drivers = new Drivers<>(initialFormatDriver, newUpdateDriver(initialFormatDriver), Optional.empty());
+			this.drivers = newDrivers(initialFormatDriver, Optional.empty(), new CursorStart.Now());
 			LOGGER.debug("Using database \"{}\" collection \"{}\"", driverSettings.database(), driverSettings.collection());
 
 			this.formatter = new Formatter(boskInfo, bsonSerializer);
@@ -743,7 +748,12 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		}
 
 		@Override
-		public void onConnectionSucceeded() throws
+		public CursorStart cursorStart() {
+			return currentDrivers().cursorStart().get();
+		}
+
+		@Override
+		public void onCursorStarted(CursorStart start) throws
 			UnrecognizedFormatException,
 			FailedMongoClientSessionException,
 			InterruptedException,
@@ -751,7 +761,11 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			InitialStateException,
 			InvalidCollectionContentsException
 		{
-			LOGGER.debug("onConnectionSucceeded");
+			LOGGER.debug("onCursorStarted({})", start);
+			if (!(start instanceof CursorStart.Now)) {
+				LOGGER.debug("Keeping existing format connection for resumed cursor");
+				return;
+			}
 			logConnectionDiagnostics();
 			if (initialStateTask.isDone()) {
 				LoadResult<R> loaded;
@@ -812,19 +826,37 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		public void onEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException, CollectionRewrittenException {
 			LOGGER.debug("onEvent({}:{})", event.getOperationType().getValue(), getDocumentKeyValue(event));
 			LOGGER.trace("Event details: {}", event);
+			switch (event.getOperationType()) {
+				case INSERT:
+				case UPDATE:
+				case REPLACE:
+				case DELETE:
+					break;
+				case RENAME:
+				case DROP:
+				case DROP_DATABASE:
+				case INVALIDATE:
+				case OTHER:
+					throw new UnprocessableEventException("Disruptive event received", event.getOperationType());
+			}
 			BsonTimestamp eventTime = event.getClusterTime();
 			if (eventTime == null) {
 				throw new UnprocessableEventException("Change event has no cluster time", event.getOperationType());
 			}
+			AtomicReference<CursorStart> cursorStart = currentDrivers().cursorStart();
 			Optional<BsonTimestamp> loadTime = currentDrivers().loadTime();
 			// Events at or before the load time are already reflected in the
 			// driver's state.
 			if (loadTime.isPresent() && eventTime.compareTo(loadTime.get()) <= 0) {
 				LOGGER.debug("Ignoring {} event at {}, at or before the state's boundary at {}",
 					event.getOperationType(), eventTime, loadTime.get());
-				return;
+			} else {
+				currentFormatDriver().onEvent(event);
 			}
-			currentFormatDriver().onEvent(event);
+			BsonDocument resumeToken = event.getResumeToken();
+			if (resumeToken != null) {
+				cursorStart.set(new CursorStart.AfterToken(resumeToken));
+			}
 		}
 
 		private Object getDocumentKeyValue(ChangeStreamDocument<BsonDocument> event) {
@@ -855,7 +887,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 		/**
 		 * Resolves a failure to load the initial state from the database, from either
-		 * {@link #onConnectionSucceeded} (the change stream cursor opened but reading the
+		 * {@link #onCursorStarted} (the change stream cursor opened but reading the
 		 * state failed) or {@link ChangeListener#onConnectionFailed} (the cursor could not open).
 		 * Both converge here so the {@link InitialDatabaseUnavailableMode mode} decision
 		 * lives in exactly one place.
@@ -966,6 +998,11 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		ReplaceOptions options = new ReplaceOptions().upsert(true);
 		UpdateResult result = queryCollection.replaceOne(filter, doc, options);
 		LOGGER.debug("| Manifest result: {}", result);
+	}
+
+	private Drivers<R> newDrivers(FormatDriver<R> formatDriver, Optional<BsonTimestamp> loadTime, CursorStart cursorStart) {
+		return new Drivers<>(formatDriver, newUpdateDriver(formatDriver), loadTime,
+			new AtomicReference<>(cursorStart));
 	}
 
 	private UpdateDriver newUpdateDriver(FormatDriver<R> driver) {
@@ -1297,7 +1334,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			}
 			oldDriver.close();
 			FormatDriver<R> disconnectedDriver = new DisconnectedDriver<>(reason);
-			drivers = new Drivers<>(disconnectedDriver, newUpdateDriver(disconnectedDriver), Optional.empty());
+			drivers = newDrivers(disconnectedDriver, Optional.empty(), new CursorStart.Now());
 		} finally {
 			driversLock.unlock();
 		}
@@ -1331,7 +1368,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 		try {
 			driversLock.lock();
 			currentFormatDriver().close();
-			drivers = new Drivers<>(newFormatDriver, newUpdateDriver(newFormatDriver), Optional.of(loadTime));
+			drivers = newDrivers(newFormatDriver, Optional.of(loadTime), new CursorStart.AtTime(loadTime));
 			LOGGER.debug("Signaling");
 			driversChanged.signalAll();
 		} finally {
