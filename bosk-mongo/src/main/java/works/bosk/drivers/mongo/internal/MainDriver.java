@@ -835,9 +835,9 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 			if (loadTime.isPresent() && eventTime.compareTo(loadTime.get()) <= 0) {
 				LOGGER.debug("Ignoring {} event at {}, at or before the state's boundary at {}",
 					event.getOperationType(), eventTime, loadTime.get());
-				return;
+			} else {
+				currentFormatDriver().onEvent(event);
 			}
-			currentFormatDriver().onEvent(event);
 		}
 
 		private Object getDocumentKeyValue(ChangeStreamDocument<BsonDocument> event) {
