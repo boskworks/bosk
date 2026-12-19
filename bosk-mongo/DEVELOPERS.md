@@ -159,6 +159,12 @@ However, there are three major differences between `refurbish` and this read-the
 3. `refurbish` updates and modernizes the internal metadata fields, while read-then-write does not.
 
 The implementation of `refurbish` uses a multi-document transaction to read, deserialize, re-serialize, and write the database contents atomically.
+The MongoDB client library retries the transaction on transient failures within its timeout budget, which scales with `timescaleMS`,
+and retries commit attempts whose result is unknown.
+A failed `refurbish` transaction is reported to the caller without disconnecting the current format connection.
+If the transaction committed, the change stream tells the receiver about the rewritten documents;
+if it did not commit, the existing format connection remains valid.
+The caller can retry `refurbish` later.
 
  **Format-specific document IDs**: Races with a concurrent `refurbish` can cause a write from one format to be interpreted under another format's semantics, corrupting the database. To prevent this, formats should only write to document IDs whose meaning is the same in all formats (like `!Manifest`).
 
