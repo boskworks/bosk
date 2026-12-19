@@ -96,6 +96,14 @@ what let the receiver gather the new value. Each sub-part is written with a
 single upserting replace, which produces an `INSERT` or a `REPLACE` carrying
 the full document.
 
+The server may report an update operation as a `REPLACE` when that
+representation is more concise, so a pre-delete marked `pdel:` can arrive as
+either an `UPDATE` or a `REPLACE`. The receiver identifies sub-parts by their
+`part:` role, not by operation type, so a `REPLACE` pre-delete does not enter
+the gather. Conversely, a replacement operation is currently reported as an
+`INSERT` or `REPLACE`; a `part:` event arriving as an `UPDATE` is rejected,
+because an update event has no full document for the receiver to gather.
+
 #### Markers
 
 Every state document carries the collection's `epoch`, and every write that

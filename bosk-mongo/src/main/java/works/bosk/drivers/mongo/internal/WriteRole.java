@@ -30,13 +30,16 @@ enum WriteRole {
 	/**
 	 * A state document written before the transaction's last write. Its full
 	 * document is one of the parts gathered to assemble the replaced state.
+	 * The server reports the replacement operation as an {@code INSERT} or
+	 * {@code REPLACE} carrying that full document.
 	 */
 	PART("part:"),
 
 	/**
-	 * A pre-delete: an update that removes a field so the later write of the
-	 * same document is visible in the change stream. It is never the last
-	 * write.
+	 * A pre-delete: a write with update modifiers that removes a field so the
+	 * later write of the same document is visible in the change stream. The
+	 * server may report it as an {@code UPDATE} or a {@code REPLACE}. It is
+	 * never the last write.
 	 */
 	PDEL("pdel:");
 

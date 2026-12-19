@@ -11,7 +11,6 @@ import com.mongodb.client.result.DeleteResult;
 import com.mongodb.client.result.UpdateResult;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.function.Supplier;
@@ -498,6 +497,15 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	 * Catches writer mistakes that would otherwise leave a transaction without
 	 * its last write, or make another write look like the last one. These throw
 	 * so the receiver reconnects and reloads instead of waiting forever.
+	 * <p>
+	 * A sub-part write is a replacement operation, which the server reports as an
+	 * {@code INSERT} or {@code REPLACE} carrying the full document. The receiver
+	 * needs that full document to assemble the replaced state, so a {@code part:}
+	 * {@code UPDATE}, which has no full document, is rejected. A pre-delete uses
+	 * update modifiers, which the server may report as either an {@code UPDATE}
+	 * or, when the replacement representation is more concise, a {@code REPLACE};
+	 * the receiver queues it until the transaction's last write in either form
+	 * and never includes it in the gather.
 	 */
 	private static void validateWriteRole(ChangeStreamDocument<BsonDocument> event, WriteRole role) throws UnprocessableEventException {
 		switch (event.getOperationType()) {
@@ -508,10 +516,10 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 						event.getOperationType());
 				}
 			}
-			case INSERT, REPLACE -> {
+			case INSERT -> {
 				if (role == WriteRole.PDEL) {
 					throw new UnprocessableEventException(
-						"A pre-delete must be an UPDATE",
+						"A pre-delete must be an UPDATE or REPLACE, not an INSERT",
 						event.getOperationType());
 				}
 			}
@@ -688,9 +696,15 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 
 	private List<BsonDocument> subpartDocuments(List<ChangeStreamDocument<BsonDocument>> priorEvents) {
 		return priorEvents.stream()
-			.filter(e -> OPERATIONS_TO_INCLUDE_IN_GATHER.contains(e.getOperationType()))
+			.filter(PandoFormatDriver::isPart)
 			.map(this::fullDocumentForSubPart)
 			.collect(toCollection(ArrayList::new));
+	}
+
+	private static boolean isPart(ChangeStreamDocument<BsonDocument> event) {
+		return WriteRole.of(writeIdOf(event))
+			.filter(WriteRole.PART::equals)
+			.isPresent();
 	}
 
 	private @NonNull BsonDocument fullDocumentForSubPart(ChangeStreamDocument<BsonDocument> event) {
@@ -1233,9 +1247,5 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	 */
 	static final int MAX_SUB_PARTS_PER_BULK_WRITE = 3_000;
 
-	// A created entry's document is written with replaceOne, which produces an
-	// INSERT when the document is absent and a REPLACE when it is an orphan left
-	// behind by a deletion. Both carry the full document we need to gather.
-	private static final EnumSet<OperationType> OPERATIONS_TO_INCLUDE_IN_GATHER = EnumSet.of(INSERT, REPLACE);
 	private static final Logger LOGGER = LoggerFactory.getLogger(PandoFormatDriver.class);
 }
