@@ -151,7 +151,7 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 		// a transaction that makes this state document write and the manifest write atomic.
 		BsonDocument document = initialDocument(initialState, DOCUMENT_ID);
 		fieldTracker.seed(DOCUMENT_ID, document);
-		BsonDocument update = new BsonDocument("$set", document);
+		BsonDocument update = rootUpdateDocument(document);
 		BsonDocument filter = documentFilter(rootRef);
 		UpdateOptions options = new UpdateOptions().upsert(true);
 		LOGGER.debug("** Initial upsert for {}", DOCUMENT_ID);
@@ -222,8 +222,8 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 			} break;
 			case DELETE: {
 				// The only state document is the root, so its deletion means the
-				// stored state is gone. Outside a refurbish, the driver never
-				// deletes it, so the deletion signals a rewrite: reload.
+				// stored state is gone. Only a format-changing refurbish deletes it,
+				// so the deletion signals a rewrite: reload.
 				throw new CollectionRewrittenException("Root document has been deleted", event.getOperationType());
 			}
 			default: {
@@ -336,7 +336,7 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 					LOGGER.debug("| Delete {}", ref);
 					downstream.submitDeletion(ref);
 				} else {
-					throw new UnprocessableEventException("Deletion of metadata field " + dottedName, operationType);
+					ignoreRemovedMetadataField(dottedName);
 				}
 			}
 		}

@@ -28,7 +28,8 @@ import static works.bosk.testing.BoskTestUtils.boskName;
 /**
  * A failed refurbish transaction must not disconnect the format connection or
  * retry the refurbish on its own. The caller receives the failure and can retry
- * the operation, which then re-establishes the format connection once.
+ * the operation; a successful same-format refurbish then updates the root in
+ * place without reconnecting.
  */
 @InjectFields
 @ReplayLogsOnFailure
@@ -93,6 +94,6 @@ class RefurbishFailureTest extends AbstractMongoDriverTest {
 		failWrite.set(false);
 		bosk.getDriver(MongoDriver.class).refurbish();
 		flushUntilSuccess(bosk, 20_000);
-		assertEquals(2, formatConnections.get(), "A successful refurbish must re-establish the format connection once");
+		assertEquals(1, formatConnections.get(), "A same-format refurbish must not re-establish the format connection");
 	}
 }

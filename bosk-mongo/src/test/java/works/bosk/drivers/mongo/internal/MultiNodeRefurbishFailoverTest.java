@@ -36,8 +36,8 @@ import static works.bosk.testing.BoskTestUtils.boskName;
 
 /**
  * A step-down during a refurbish transaction must let the MongoDB client retry
- * the transaction normally, and the receiver must establish one replacement
- * format connection when it processes the committed rewrite.
+ * the transaction normally, and the committed same-format refurbish must update
+ * the root in place without reconnecting.
  */
 @InjectFields
 @MultiNodeMongo
@@ -125,8 +125,8 @@ class MultiNodeRefurbishFailoverTest extends AbstractMultiNodeMongoDriverTest {
 			"The MongoDB client must retry the transaction after the step-down failure");
 
 		flushUntilSuccess(bosk, FINAL_FLUSH_BUDGET_MS);
-		assertEquals(2, formatConnections.get(),
-			"The committed refurbish must establish one replacement format connection");
+		assertEquals(1, formatConnections.get(),
+			"The committed same-format refurbish must not establish a replacement format connection");
 	}
 
 	private static final int EVENT_TIMEOUT_SECONDS = 30;

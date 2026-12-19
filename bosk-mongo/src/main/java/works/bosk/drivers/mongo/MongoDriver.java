@@ -52,8 +52,8 @@ public sealed interface MongoDriver
 	 *
 	 * <p>
 	 * Like the update methods, this returns once the database has been rewritten.
-	 * The change stream then tells this bosk about the rewritten documents,
-	 * as it does for any other update.
+	 * A refurbish that keeps the same database format updates the root document in place,
+	 * so connected drivers do not reconnect.
 	 * A failure is reported to the caller without disconnecting this driver
 	 * from the existing format, and the caller may retry the refurbish later.
 	 * If the refurbish changes the database format,

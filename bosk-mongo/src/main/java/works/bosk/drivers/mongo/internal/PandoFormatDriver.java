@@ -422,7 +422,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 		}
 		BsonDocument rootDocument = initialDocument(initialState, ROOT_DOCUMENT_ID);
 		fieldTracker.seed(ROOT_DOCUMENT_ID, rootDocument);
-		BsonDocument update = new BsonDocument("$set", rootDocument);
+		BsonDocument update = rootUpdateDocument(rootDocument);
 		BsonDocument filter = rootDocumentsFilter();
 		filter.put("_id", ROOT_DOCUMENT_ID);
 		UpdateOptions options = new UpdateOptions().upsert(true);
@@ -1153,7 +1153,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 					LOGGER.debug("| Delete {}", ref);
 					downstream.submitDeletion(ref);
 				} else {
-					throw new UnprocessableEventException("Deletion of metadata field " + dottedName, operationType);
+					ignoreRemovedMetadataField(dottedName);
 				}
 			}
 		}
