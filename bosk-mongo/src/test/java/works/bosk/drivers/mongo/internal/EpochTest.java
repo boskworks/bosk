@@ -199,9 +199,9 @@ class EpochTest extends AbstractMongoDriverTest {
 		MainDriver.setProbes(TestProbes.noop()
 			.withListenerFactory(listener -> new ForwardingChangeListener(listener) {
 				@Override
-				public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, TimeoutException, InitialStateException, FailedMongoClientSessionException, InvalidCollectionContentsException {
-					super.onConnectionSucceeded();
-					if (armed.get()) {
+				public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, InterruptedException, IOException, TimeoutException, InitialStateException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+					super.onCursorStarted(start);
+					if (armed.get() && start instanceof CursorStart.Now) {
 						reloaded.countDown();
 					}
 				}

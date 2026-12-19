@@ -9,9 +9,11 @@ import works.bosk.BoskDriver;
 /**
  * Used by {@link ChangeReceiver} to delegate handling of events to other components.
  * <p>
- * The listener is opinionated about the events it consumes. Returning normally
- * from {@link #onEvent} means the event was consumed; throwing means the
- * receiver cannot assume the event was consumed.
+ * The listener is opinionated about the events it consumes and how to resume
+ * its change stream. Returning normally from {@link #onEvent} means the event
+ * was consumed; throwing means the receiver cannot assume the event was
+ * consumed. The receiver handles cursor and connectivity failures so the
+ * listener only has to express these outcomes.
  * <p>
  * Meeting the ordering guarantees of {@link works.bosk.BoskDriver BoskDriver}
  * is simplified tremendously if all change events are processed by the same thread,
@@ -22,10 +24,26 @@ import works.bosk.BoskDriver;
 interface ChangeListener {
 
 	/**
-	 * Called when the change stream connection to MongoDB has been established.
-	 * Throws a rich variety of exceptions that the {@link ChangeReceiver} is prepared to handle.
+	 * Returns how the receiver should start its next change stream cursor.
+	 * <p>
+	 * The returned start is a snapshot for that attempt. The format connection
+	 * owns it; replacing the connection installs a new start for later attempts
+	 * without changing an earlier return value.
 	 */
-	void onConnectionSucceeded() throws
+	CursorStart cursorStart();
+
+	/**
+	 * Called after a change stream cursor has been started.
+	 * Throws a rich variety of exceptions that the {@link ChangeReceiver} is prepared to handle.
+	 * <p>
+	 * {@code start} is the value actually used to open this cursor. It can differ
+	 * from a later call to {@link #cursorStart()} if the format connection is
+	 * replaced while the cursor is being opened. A listener deciding whether to
+	 * establish a format or follow an existing connection should use this value.
+	 *
+	 * @param start how this cursor was started
+	 */
+	void onCursorStarted(CursorStart start) throws
 		FailedMongoClientSessionException,
 		InitialStateException,
 		InterruptedException,

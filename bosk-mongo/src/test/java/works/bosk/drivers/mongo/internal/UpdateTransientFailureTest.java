@@ -345,9 +345,11 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 		MainDriver.setProbes(TestProbes.noop()
 			.withListenerFactory(listener -> new ForwardingChangeListener(listener) {
 				@Override
-				public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
-					receiverConnections.incrementAndGet();
-					super.onConnectionSucceeded();
+				public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+					if (start instanceof CursorStart.Now) {
+						receiverConnections.incrementAndGet();
+					}
+					super.onCursorStarted(start);
 				}
 			})
 			.withFindInterceptor(findInterceptor)

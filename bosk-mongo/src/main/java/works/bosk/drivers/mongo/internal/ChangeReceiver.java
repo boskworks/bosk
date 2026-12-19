@@ -50,8 +50,8 @@ import static works.bosk.logging.MappedDiagnosticContext.setupMDC;
  * <p>
  * We're maintaining an in-memory replica of database state, and so
  * the loading of database state and the subsequent handling of events are inherently coupled.
- * To coordinate this, we call back into {@link ChangeListener#onConnectionSucceeded()} to indicate the
- * appropriate time to load the initial state before any event processing begins.
+ * To coordinate this, we call back into {@link ChangeListener#onCursorStarted(CursorStart)}
+ * to indicate the appropriate time to load the initial state before any event processing begins.
  * The code ends up looking a bit complicated, with {@link MainDriver} creating a {@link ChangeReceiver}
  * that calls back into {@link MainDriver} via {@link ChangeListener};
  * but it eliminates all race conditions
@@ -66,11 +66,12 @@ class ChangeReceiver implements Closeable {
 	private final Thread.Builder threadBuilder = Thread.ofPlatform().name("bosk-mongo-change-receiver");
 	private final ScheduledExecutorService ex = Executors.newScheduledThreadPool(1, threadBuilder::unstarted);
 	private final Exception creationPoint;
-	private final ChangeStreamIterable<BsonDocument> changeStreamIterable;
+	private final MongoCollection<BsonDocument> collection;
+	private final long changeStreamMaxAwaitTimeMS;
 	private volatile @Nullable Thread thread = null;
 	private volatile boolean isClosed = false;
 	/**
-	 * Held while {@link ChangeListener#onConnectionSucceeded()} runs, so that
+	 * Held while {@link ChangeListener#onCursorStarted(CursorStart)} runs, so that
 	 * {@link #close()} can wait for it to finish. See
 	 * {@link #awaitConnectionSetup()} for why that matters.
 	 */
@@ -82,7 +83,8 @@ class ChangeReceiver implements Closeable {
 		this.listener = listener;
 		this.settings = settings;
 		this.creationPoint = new Exception("Additional context: ChangeReceiver creation stack trace:");
-		this.changeStreamIterable = watch(collection, changeStreamMaxAwaitTimeMS);
+		this.collection = collection;
+		this.changeStreamMaxAwaitTimeMS = changeStreamMaxAwaitTimeMS;
 		if (settings.initialDatabaseUnavailableMode() == FAIL_FAST) {
 			// User requested fail-fast behaviour; try to open the cursor right away
 			// to ensure the database is set up for change streams.
@@ -115,7 +117,7 @@ class ChangeReceiver implements Closeable {
 	}
 
 	private void probeChangeStreamCursor() {
-		try (var _ = openCursor()) {
+		try (var _ = openCursor(new CursorStart.Now())) {
 			LOGGER.debug("Successfully opened MongoDB cursor");
 		} catch (MongoTimeoutException e) {
 			throw new InitialCursorTimeoutException("Timed out attempting to open MongoDB cursor; check database connectivity", e);
@@ -135,7 +137,7 @@ class ChangeReceiver implements Closeable {
 	}
 
 	/**
-	 * Gives an in-flight {@link ChangeListener#onConnectionSucceeded()} one
+	 * Gives an in-flight {@link ChangeListener#onCursorStarted(CursorStart)} one
 	 * {@link MongoDriverSettings#timescaleMS() timescale} to finish before the
 	 * caller proceeds with its interrupt.
 	 * <p>
@@ -163,11 +165,11 @@ class ChangeReceiver implements Closeable {
 	}
 
 	/**
-	 * Runs {@link ChangeListener#onConnectionSucceeded()} unless the receiver has
+	 * Runs {@link ChangeListener#onCursorStarted(CursorStart)} unless the receiver has
 	 * been closed. Holds {@link #connectionSetupLock} so {@link #close()} waits
 	 * for connection setup to finish before interrupting it.
 	 */
-	private void onConnectionSucceeded() throws
+	private void onCursorStarted(CursorStart start) throws
 		FailedMongoClientSessionException,
 		InitialStateException,
 		InterruptedException,
@@ -179,7 +181,7 @@ class ChangeReceiver implements Closeable {
 		connectionSetupLock.lock();
 		try {
 			if (!isClosed) {
-				listener.onConnectionSucceeded();
+				listener.onCursorStarted(start);
 			}
 		} finally {
 			connectionSetupLock.unlock();
@@ -223,11 +225,15 @@ class ChangeReceiver implements Closeable {
 					// emitted many times for a single user action (again, not recommended at the `debug` level),
 					// though this must be done cautiously, since even disabled log statements still have nonzero overhead.
 					//
-					LOGGER.debug("Opening cursor");
-					try (var cursor = openCursor()) {
+					// This start belongs to the connection current at this moment. A concurrent
+					// driver replacement installs a new connection and discards this one, so
+					// this start is still safe for this attempt; the next attempt will ask again.
+					CursorStart start = listener.cursorStart();
+					LOGGER.debug("Opening cursor with {}", start);
+					try (var cursor = openCursor(start)) {
 						try {
 							try {
-								onConnectionSucceeded();
+								onCursorStarted(start);
 
 								// Note that eventLoop does not throw RuntimeException; therefore,
 								// any RuntimeException must have occurred before this point.
@@ -240,11 +246,8 @@ class ChangeReceiver implements Closeable {
 								}
 							}
 						} catch (CursorMongoException e) {
-							MongoException mongoException = e.mongoException();
-							addContextToException(mongoException);
-							LOGGER.debug("Unexpected {} while processing events", mongoException.getClass().getSimpleName(), mongoException);
-							disconnect("Unable to process MongoDB change event", REMEDY_CONTINUE, new UnexpectedEventProcessingException(mongoException));
-							continue;
+							handleMongoException(e.mongoException());
+							return;
 						} catch (CollectionRewrittenException e) {
 							// Expected when the collection is rewritten: a refurbish, or a deleted root document.
 							disconnectExpected("Collection rewritten", REMEDY_CONTINUE, e);
@@ -286,7 +289,7 @@ class ChangeReceiver implements Closeable {
 							return;
 						}
 					} catch (RuntimeException e) {
-						handleConnectionFailure(e);
+						handleConnectionFailure(start, e);
 						return;
 					}
 					LOGGER.trace("Change event processing returned normally");
@@ -301,7 +304,7 @@ class ChangeReceiver implements Closeable {
 		}
 	}
 
-	private void handleConnectionFailure(RuntimeException e) {
+	private void handleConnectionFailure(CursorStart start, RuntimeException e) {
 		addContextToException(e);
 		if (isClosed) {
 			// close() interrupts the connection attempt, so this is shutdown, not a fault.
@@ -309,11 +312,54 @@ class ChangeReceiver implements Closeable {
 		} else {
 			LOGGER.warn("Unable to connect to MongoDB database; will wait and retry", e);
 		}
-		try {
-			listener.onConnectionFailed(e);
-		} catch (DownstreamInitialStateException e2) {
-			addContextToException(e2);
-			LOGGER.error("Unable to initialize; will wait and reconnect", e2);
+		if (canResumeFrom(start, e)) {
+			try {
+				listener.onConnectionFailed(e);
+			} catch (DownstreamInitialStateException e2) {
+				addContextToException(e2);
+				LOGGER.error("Unable to initialize; will wait and reconnect", e2);
+			}
+		} else {
+			disconnect("Unable to follow MongoDB change stream", REMEDY_RETURN, e);
+		}
+	}
+
+	/**
+	 * Handles a MongoException from an already-opened cursor. A transient failure
+	 * leaves the saved start intact so the next attempt resumes from it. Any other
+	 * failure means the receiver cannot follow the stream from the saved start, so
+	 * the format connection must be replaced.
+	 */
+	private void handleMongoException(MongoException e) {
+		if (MongoFailures.isTransient(e)) {
+			addContextToException(e);
+			LOGGER.warn("Lost connection to MongoDB change stream; will resume from saved position", e);
+		} else {
+			disconnect("Unable to follow MongoDB change stream", REMEDY_RETURN, e);
+		}
+	}
+
+	/**
+	 * Whether a failure {@code e} while opening a cursor from {@code start}
+	 * leaves {@code start} worth retrying.
+	 * <p>
+	 * {@link CursorStart.Now} has no saved position that could be unusable, so
+	 * any failure leaves it worth retrying. For a saved time or token, a transient
+	 * {@link MongoException} may clear, a non-transient {@link MongoException}
+	 * means the saved time or token is unusable, and other failures do not show
+	 * that the saved position is unusable.
+	 */
+	private boolean canResumeFrom(CursorStart start, RuntimeException e) {
+		if (start instanceof CursorStart.Now) {
+			// No saved position is involved.
+			return true;
+		} else if (e instanceof MongoException m) {
+			// A transient Mongo failure may clear; a non-transient one means the saved
+			// time or token is unusable.
+			return MongoFailures.isTransient(m);
+		} else {
+			// Only a non-transient Mongo failure means the saved position is unusable.
+			return true;
 		}
 	}
 
@@ -363,8 +409,13 @@ class ChangeReceiver implements Closeable {
 		return collection.watch().maxAwaitTime(changeStreamMaxAwaitTimeMS, MILLISECONDS);
 	}
 
-	private MongoChangeStreamCursor<ChangeStreamDocument<BsonDocument>> openCursor() {
-		var result = changeStreamIterable.cursor();
+	private MongoChangeStreamCursor<ChangeStreamDocument<BsonDocument>> openCursor(CursorStart start) {
+		ChangeStreamIterable<BsonDocument> iterable = switch (start) {
+			case CursorStart.Now _ -> watch(collection, changeStreamMaxAwaitTimeMS);
+			case CursorStart.AtTime t -> watch(collection, changeStreamMaxAwaitTimeMS).startAtOperationTime(t.loadTime());
+			case CursorStart.AfterToken t -> watch(collection, changeStreamMaxAwaitTimeMS).resumeAfter(t.resumeToken());
+		};
+		var result = iterable.cursor();
 		LOGGER.debug("Cursor is open");
 		return result;
 	}

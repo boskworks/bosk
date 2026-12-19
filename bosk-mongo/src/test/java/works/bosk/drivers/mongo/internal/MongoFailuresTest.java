@@ -103,6 +103,24 @@ class MongoFailuresTest {
 	}
 
 	@Test
+	void interruptedDueToReplStateChange_isTransient() {
+		MongoCommandException e = new MongoCommandException(commandResponse(11602, "InterruptedDueToReplStateChange"), SERVER);
+		assertTrue(MongoFailures.isTransient(e));
+	}
+
+	@Test
+	void changeStreamHistoryLost_isNotTransient() {
+		MongoCommandException e = new MongoCommandException(commandResponse(MongoFailures.CHANGE_STREAM_HISTORY_LOST, "ChangeStreamHistoryLost"), SERVER);
+		assertFalse(MongoFailures.isTransient(e));
+	}
+
+	@Test
+	void changeStreamFatalError_isNotTransient() {
+		MongoCommandException e = new MongoCommandException(commandResponse(280, "ChangeStreamFatalError"), SERVER);
+		assertFalse(MongoFailures.isTransient(e));
+	}
+
+	@Test
 	void notPrimaryException_isTransient() {
 		MongoNotPrimaryException e = new MongoNotPrimaryException(commandResponse(10107, "not primary"), SERVER);
 		assertTrue(MongoFailures.isTransient(e));

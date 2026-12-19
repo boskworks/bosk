@@ -36,9 +36,11 @@ class ErrorRecordingChangeListener extends ForwardingChangeListener {
 	}
 
 	@Override
-	public void onConnectionSucceeded() throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
-		errorRecorder.connectionSuccessCount++;
-		super.onConnectionSucceeded();
+	public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+		if (start instanceof CursorStart.Now) {
+			errorRecorder.connectionSuccessCount++;
+		}
+		super.onCursorStarted(start);
 	}
 
 	@Override
