@@ -172,15 +172,15 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		}
 		assertEquals(expected, latecomerActual);
 	}
-	@InjectedTest
-	@DisruptsMongoProxy
-	void hookInterrupted_whenReceiverDisconnects(@Injected SingleNodeMongoService.FailureMode failureMode) throws InvalidTypeException, InterruptedException, IOException {
+	@Test
+	void hookInterrupted_whenReceiverDisconnects() throws InvalidTypeException, InterruptedException, IOException {
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
 		// This test is about the disconnect, so force one with a non-transient
-		// failure rather than relying on a transient failure to disconnect.
+		// failure after a write was dispatched. A failure before the write is
+		// dispatched no longer disconnects the driver.
 		AtomicBoolean failNextWrite = new AtomicBoolean();
-		MainDriver.modifyProbes(p -> p.withWriteInterceptor(filter -> {
+		MainDriver.modifyProbes(p -> p.withWriteListener(filter -> {
 			if (failNextWrite.compareAndSet(true, false)) {
 				throw new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
 			}
@@ -218,12 +218,7 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		boolean started = hookStarted.await(30, SECONDS);
 		assertTrue(started, "The hook must start running");
 
-		LOGGER.debug("Cut connection and submit an update that fails, disconnecting the driver");
-		mongoService.disruptConnection(failureMode);
-		tearDownActions.add(() -> mongoService.restoreConnection(failureMode));
-
-		// The submit runs on a worker thread because, once it triggers the disconnect,
-		// it blocks waiting for the receiver to reconnect.
+		LOGGER.debug("Submit an update whose response fails after the write, disconnecting the driver");
 		failNextWrite.set(true);
 		AtomicReference<Throwable> submitFailure = new AtomicReference<>();
 		Thread submitter = new Thread(() -> {
@@ -238,16 +233,11 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		boolean interrupted = hookInterrupted.await(30, SECONDS);
 		assertTrue(interrupted, "The running hook must receive the interrupt when the receiver disconnects");
 
-		LOGGER.debug("Reestablish connection");
-		mongoService.restoreConnection(failureMode);
-
 		flushUntilSuccess(bosk, 30_000);
 		submitter.join(30_000);
 		assertFalse(submitter.isAlive(), "The submit that triggered the disconnect must complete after recovery");
-		Throwable failure = submitFailure.get();
-		if (failure != null) {
-			throw new AssertionError("Submit during outage failed unexpectedly", failure);
-		}
+		assertInstanceOf(MongoCommandException.class, submitFailure.get(),
+			"The failure after the dispatched write must be reported");
 
 		TestEntity expected = initialRoot(bosk)
 			.withListing(Listing.of(refs.catalog(), entity123, entity124));
@@ -451,13 +441,12 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		// after the ChangeReceiver has already recovered, the stale failure must not tear down
 		// the healthy driver that was just published.
 		//
-		// We use the writeInterceptor to hold the operation's write in flight, force a
-		// disconnect and recovery, and only then fail the write. The disconnect is forced by
-		// arming the listener to reject the next change event (a benign write to a scratch
-		// document), rather than by corrupting the database. With the buggy code, the failure
-		// triggers setDisconnectedDriver, which disconnects the just-recovered driver and forces
-		// yet another disconnect/reconnect cycle. With the fix, the failure is recognized as
-		// stale, the recovered driver survives, and the operation succeeds by retrying right away.
+		// We use the writeInterceptor to hold the operation's write in flight and force a
+		// disconnect and recovery; the writeListener then fails the response after the write
+		// was dispatched. The disconnect is forced by arming the listener to reject the next
+		// change event (a benign write to a scratch document), rather than by corrupting the
+		// database. The failure after the write asks to disconnect the driver; that request
+		// names the superseded driver, so it must not clobber the one that just recovered.
 		//
 		//   Application thread            ChangeReceiver thread
 		//   ------------------            ---------------------
@@ -469,15 +458,15 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 		//                                  onCursorStarted
 		//                                    publishFormatDriver (recovered)
 		//                                    countDown(reconnected)
-		//          throw MongoException
-		//     -> setDisconnectedDriver
-		//          (must not clobber the recovered driver)
-		//     -> waitAndRetry
-		//          recovered driver is healthy: no wait, retry immediately
+		//     -> writeListener throws MongoException
+		//     -> onFailure
+		//          setDisconnectedDriver
+		//            (must not clobber the recovered driver)
 
 		suppressLogging(WARN, ChangeReceiver.class, MainDriver.class);
 
 		AtomicBoolean armed = new AtomicBoolean(false);
+		AtomicBoolean failAfterWrite = new AtomicBoolean(false);
 		AtomicInteger connectCount = new AtomicInteger();
 		AtomicInteger reconnects = new AtomicInteger();
 		CountDownLatch reconnected = new CountDownLatch(1);
@@ -515,11 +504,16 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 					try {
 						LOGGER.debug("Waiting for the receiver to recover");
 						reconnected.await();
-						LOGGER.debug("Receiver has recovered; failing the write");
+						LOGGER.debug("Receiver has recovered; failing the write response");
+						failAfterWrite.set(true);
 					} catch (InterruptedException e) {
 						Thread.currentThread().interrupt();
 						throw new AssertionError("Interrupted", e);
 					}
+				}
+			})
+			.withWriteListener(filter -> {
+				if (failAfterWrite.compareAndSet(true, false)) {
 					throw new MongoException("Forced write failure after recovery");
 				}
 			}));
@@ -533,15 +527,17 @@ public class ReconnectTest extends AbstractMongoDriverTest {
 				BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
 			Refs refs = bosk.buildReferences(Refs.class);
 
-			// Fail the operation only after the receiver has recovered from the disconnect
-			// that the interceptor forces. The stale failure must not cause another reconnect.
+			// Fail the write response only after the receiver has recovered from the
+			// disconnect that the interceptor forces. The stale disconnect request must not
+			// tear down the driver that just recovered.
 			armed.set(true);
-			assertTimeoutPreemptively(
+			assertThrows(MongoException.class, () -> assertTimeoutPreemptively(
 				Duration.ofMillis(20 * SHORT_TIMESCALE),
 				() -> bosk.driver().submitReplacement(refs.listingEntry(entity124), LISTING_ENTRY),
-				"submitReplacement should succeed by retrying after the recovery"
-			);
+				"submitReplacement should finish promptly after the recovery"
+			));
 
+			bosk.driver().submitReplacement(refs.listingEntry(entity124), LISTING_ENTRY);
 			assertEquals(1, reconnects.get(),
 				"The stale disconnect must not have forced another reconnect cycle");
 		} finally {

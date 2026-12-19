@@ -277,7 +277,7 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void nonTransientFailureOnRetry_disconnects() throws InvalidTypeException, IOException, InterruptedException {
+	void nonTransientFailureOnRetry_doesNotDisconnect() throws InvalidTypeException, IOException, InterruptedException {
 		AtomicBoolean failNextWrite = new AtomicBoolean();
 		AtomicBoolean failManifestRead = new AtomicBoolean();
 		Bosk<TestEntity> bosk = newBosk(
@@ -304,12 +304,12 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 			() -> bosk.driver().submitConditionalReplacement(targetString, "ignored",
 				precondition, Identifier.from("wrong")));
 		flushUntilSuccess(bosk, FLUSH_BUDGET_MS);
-		assertTrue(receiverConnections.get() > connectionsBefore,
-			"A non-transient failure on the retry must disconnect and reload the receiver");
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"A non-transient failure before any write must not disconnect and reload the receiver");
 	}
 
 	@Test
-	void nonTransientFailure_disconnectsAndRetries() throws InvalidTypeException, IOException, InterruptedException {
+	void nonTransientFailureBeforeWrite_doesNotDisconnect() throws InvalidTypeException, IOException, InterruptedException {
 		AtomicBoolean failNextWrite = new AtomicBoolean();
 		Bosk<TestEntity> bosk = newBosk(filter -> {
 			if (failNextWrite.compareAndSet(true, false)) {
@@ -322,15 +322,16 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 		int connectionsBefore = receiverConnections.get();
 
 		failNextWrite.set(true);
-		bosk.driver().submitReplacement(entry,
-			TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("afterReload"));
-		bosk.driver().flush();
+		TestEntity newValue = TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("afterRequestError");
+		assertThrows(MongoCommandException.class, () -> bosk.driver().submitReplacement(entry, newValue));
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"A non-transient failure before any write must not disconnect and reload the receiver");
 
+		bosk.driver().submitReplacement(entry, newValue);
+		bosk.driver().flush();
 		try (var _ = bosk.readSession()) {
-			assertEquals("afterReload", entry.value().string());
+			assertEquals("afterRequestError", entry.value().string());
 		}
-		assertTrue(receiverConnections.get() > connectionsBefore,
-			"A non-transient failure must disconnect and reload the receiver");
 	}
 
 	private Bosk<TestEntity> newBosk(WriteInterceptor writeInterceptor) {
