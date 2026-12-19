@@ -239,6 +239,12 @@ class ChangeReceiver implements Closeable {
 									return;
 								}
 							}
+						} catch (CursorMongoException e) {
+							MongoException mongoException = e.mongoException();
+							addContextToException(mongoException);
+							LOGGER.debug("Unexpected {} while processing events", mongoException.getClass().getSimpleName(), mongoException);
+							disconnect("Unable to process MongoDB change event", REMEDY_CONTINUE, new UnexpectedEventProcessingException(mongoException));
+							continue;
 						} catch (CollectionRewrittenException e) {
 							// Expected when the collection is rewritten: a refurbish, or a deleted root document.
 							disconnectExpected("Collection rewritten", REMEDY_CONTINUE, e);
@@ -366,7 +372,7 @@ class ChangeReceiver implements Closeable {
 	/**
 	 * Should not throw RuntimeException, or else {@link #connectionLoop()} is likely to overreact.
 	 */
-	private void eventLoop(MongoChangeStreamCursor<ChangeStreamDocument<BsonDocument>> cursor) throws UnprocessableEventException, UnexpectedEventProcessingException, CollectionRewrittenException {
+	private void eventLoop(MongoChangeStreamCursor<ChangeStreamDocument<BsonDocument>> cursor) throws UnprocessableEventException, UnexpectedEventProcessingException, CollectionRewrittenException, CursorMongoException {
 		if (isClosed) {
 			LOGGER.debug("Receiver is closed");
 			return;
@@ -393,6 +399,8 @@ class ChangeReceiver implements Closeable {
 		} catch (DisconnectedException e) {
 			LOGGER.trace("connectionLoop can handle this exception; rethrow it", e);
 			throw e;
+		} catch (MongoException e) {
+			throw new CursorMongoException(e);
 		} catch (RuntimeException e) {
 			addContextToException(e);
 			LOGGER.debug("Unexpected {} while processing events", e.getClass().getSimpleName(), e);
@@ -418,6 +426,28 @@ class ChangeReceiver implements Closeable {
 			}
 		} finally {
 			MDC.remove(MdcKeys.EVENT);
+		}
+	}
+
+	/**
+	 * Carries a {@link MongoException} from {@link #eventLoop} to {@link #connectionLoop},
+	 * so the latter can distinguish a cursor failure from a {@link MongoException}
+	 * thrown during connection setup. The two paths respond differently: a transient
+	 * cursor failure reopens from the saved start, while a setup failure disconnects
+	 * as an unexpected connection exception. This is private control flow rather than
+	 * part of the module's exception vocabulary; it is checked so the compiler ensures
+	 * {@link #connectionLoop} handles it.
+	 */
+	private static final class CursorMongoException extends Exception {
+		private final MongoException mongoException;
+
+		private CursorMongoException(MongoException mongoException) {
+			super(mongoException);
+			this.mongoException = mongoException;
+		}
+
+		MongoException mongoException() {
+			return mongoException;
 		}
 	}
 
