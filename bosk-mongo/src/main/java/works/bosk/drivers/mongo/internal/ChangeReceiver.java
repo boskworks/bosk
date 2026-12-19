@@ -325,17 +325,20 @@ class ChangeReceiver implements Closeable {
 	}
 
 	/**
-	 * Handles a MongoException from an already-opened cursor. A transient failure
-	 * leaves the saved start intact so the next attempt resumes from it. Any other
-	 * failure means the receiver cannot follow the stream from the saved start, so
-	 * the format connection must be replaced.
+	 * Handles a MongoException from an already-opened cursor. A failure that
+	 * leaves the saved position usable keeps the start intact so the next
+	 * attempt resumes from it. A non-resumable change-stream error means the
+	 * format connection must be replaced.
 	 */
 	private void handleMongoException(MongoException e) {
-		if (MongoFailures.isTransient(e)) {
+		if (MongoFailures.isNonResumableChangeStreamError(e)) {
+			disconnect("Unable to follow MongoDB change stream", REMEDY_RETURN, e);
+		} else if (MongoFailures.isTransient(e)) {
 			addContextToException(e);
 			LOGGER.warn("Lost connection to MongoDB change stream; will resume from saved position", e);
 		} else {
-			disconnect("Unable to follow MongoDB change stream", REMEDY_RETURN, e);
+			addContextToException(e);
+			LOGGER.warn("Unable to read from MongoDB change stream; will resume from saved position", e);
 		}
 	}
 
@@ -343,22 +346,19 @@ class ChangeReceiver implements Closeable {
 	 * Whether a failure {@code e} while opening a cursor from {@code start}
 	 * leaves {@code start} worth retrying.
 	 * <p>
-	 * {@link CursorStart.Now} has no saved position that could be unusable, so
-	 * any failure leaves it worth retrying. For a saved time or token, a transient
-	 * {@link MongoException} may clear, a non-transient {@link MongoException}
-	 * means the saved time or token is unusable, and other failures do not show
-	 * that the saved position is unusable.
+	 * {@link CursorStart.Now} has no saved position, so any failure leaves it
+	 * worth retrying. For a saved time or token, only a non-resumable
+	 * change-stream error makes the saved position unusable; a transient failure
+	 * may clear, and any other failure leaves the saved position worth retrying.
 	 */
 	private boolean canResumeFrom(CursorStart start, RuntimeException e) {
 		if (start instanceof CursorStart.Now) {
 			// No saved position is involved.
 			return true;
 		} else if (e instanceof MongoException m) {
-			// A transient Mongo failure may clear; a non-transient one means the saved
-			// time or token is unusable.
-			return MongoFailures.isTransient(m);
+			return !MongoFailures.isNonResumableChangeStreamError(m);
 		} else {
-			// Only a non-transient Mongo failure means the saved position is unusable.
+			// A non-Mongo failure leaves the saved position worth retrying.
 			return true;
 		}
 	}

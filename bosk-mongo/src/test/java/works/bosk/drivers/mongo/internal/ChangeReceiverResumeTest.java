@@ -1,8 +1,16 @@
 package works.bosk.drivers.mongo.internal;
 
+import com.mongodb.MongoCommandException;
+import com.mongodb.MongoException;
 import com.mongodb.MongoTimeoutException;
+import com.mongodb.ServerAddress;
+import com.mongodb.client.ChangeStreamIterable;
+import com.mongodb.client.MongoChangeStreamCursor;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -216,6 +224,200 @@ public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
 			assertEquals(List.of(), disconnects, "Starting from Now after resuming must not disconnect");
 		} finally {
 			receiver.close();
+		}
+	}
+
+	@Test
+	void nonTransientRequestErrorKeepsSavedPosition() throws InterruptedException {
+		suppressLogging(WARN, ChangeReceiver.class);
+		assertOpenFailureHandling(
+			new MongoCommandException(MongoDriverFixture.commandResponse(13, "not authorized"), new ServerAddress()),
+			false,
+			"A failure that leaves the saved position usable must not disconnect");
+	}
+
+	@Test
+	void changeStreamHistoryLostReplacesFormatConnection() throws InterruptedException {
+		suppressLogging(WARN, ChangeReceiver.class);
+		assertOpenFailureHandling(
+			new MongoCommandException(MongoDriverFixture.commandResponse(MongoFailures.CHANGE_STREAM_HISTORY_LOST, "ChangeStreamHistoryLost"), new ServerAddress()),
+			true,
+			"A lost resume point must disconnect and reload");
+	}
+
+	@Test
+	void cursorReadRequestErrorKeepsSavedPosition() throws InterruptedException {
+		suppressLogging(WARN, ChangeReceiver.class);
+		assertReadFailureHandling(
+			new MongoCommandException(MongoDriverFixture.commandResponse(13, "not authorized"), new ServerAddress()),
+			false,
+			"A cursor read failure that leaves the saved position usable must not disconnect");
+	}
+
+	@Test
+	void cursorReadHistoryLostReplacesFormatConnection() throws InterruptedException {
+		suppressLogging(WARN, ChangeReceiver.class);
+		assertReadFailureHandling(
+			new MongoCommandException(MongoDriverFixture.commandResponse(MongoFailures.CHANGE_STREAM_HISTORY_LOST, "ChangeStreamHistoryLost"), new ServerAddress()),
+			true,
+			"A lost resume point while reading must disconnect and reload");
+	}
+
+	private void assertOpenFailureHandling(MongoException failure, boolean expectDisconnect, String message) throws InterruptedException {
+		MongoCollection<BsonDocument> realCollection = collection();
+		@SuppressWarnings("unchecked")
+		MongoCollection<BsonDocument> failingCollection = (MongoCollection<BsonDocument>) Proxy.newProxyInstance(
+			MongoCollection.class.getClassLoader(),
+			new Class<?>[] { MongoCollection.class },
+			(proxy, method, args) -> {
+				if ("watch".equals(method.getName())) {
+					throw failure;
+				}
+				return method.invoke(realCollection, args);
+			});
+		CountDownLatch outcome = new CountDownLatch(1);
+		AtomicInteger disconnects = new AtomicInteger();
+		AtomicInteger connectionFailures = new AtomicInteger();
+		ChangeListener listener = new ChangeListener() {
+			@Override
+			public CursorStart cursorStart() {
+				return new CursorStart.AfterToken(new BsonDocument("_id", new BsonString("saved")));
+			}
+
+			@Override
+			public void onCursorStarted(CursorStart start) {
+			}
+
+			@Override
+			public void onEvent(ChangeStreamDocument<BsonDocument> event) {
+			}
+
+			@Override
+			public void onConnectionFailed(Exception cause) {
+				connectionFailures.incrementAndGet();
+				outcome.countDown();
+			}
+
+			@Override
+			public void onDisconnect(Throwable e) {
+				disconnects.incrementAndGet();
+				outcome.countDown();
+			}
+		};
+		ChangeReceiver receiver = new ChangeReceiver(
+			boskName(), Identifier.from("open-failure-test"), listener, driverSettings, 100, failingCollection);
+		try {
+			assertTrue(outcome.await(10, SECONDS), "The open failure must be handled");
+			if (expectDisconnect) {
+				assertEquals(1, disconnects.get(), message);
+				assertEquals(0, connectionFailures.get(), message);
+			} else {
+				assertEquals(0, disconnects.get(), message);
+				assertTrue(connectionFailures.get() >= 1, message);
+			}
+		} finally {
+			receiver.close();
+		}
+	}
+
+	private void assertReadFailureHandling(MongoException failure, boolean expectDisconnect, String message) throws InterruptedException {
+		CountDownLatch disconnected = new CountDownLatch(1);
+		CountDownLatch secondCursorOpened = new CountDownLatch(1);
+		AtomicInteger disconnects = new AtomicInteger();
+		ChangeListener listener = new ChangeListener() {
+			@Override
+			public CursorStart cursorStart() {
+				return new CursorStart.Now();
+			}
+
+			@Override
+			public void onCursorStarted(CursorStart start) {
+			}
+
+			@Override
+			public void onEvent(ChangeStreamDocument<BsonDocument> event) {
+			}
+
+			@Override
+			public void onConnectionFailed(Exception cause) {
+			}
+
+			@Override
+			public void onDisconnect(Throwable e) {
+				disconnects.incrementAndGet();
+				disconnected.countDown();
+			}
+		};
+		ChangeReceiver receiver = new ChangeReceiver(
+			boskName(),
+			Identifier.from("read-failure-test"),
+			listener,
+			driverSettings,
+			100,
+			collectionWithFailingNext(failure, secondCursorOpened));
+		try {
+			if (expectDisconnect) {
+				assertTrue(disconnected.await(10, SECONDS), "The non-resumable read failure must disconnect the receiver");
+				assertEquals(1, disconnects.get(), message);
+			} else {
+				assertTrue(secondCursorOpened.await(10, SECONDS),
+					"The receiver must open another cursor after a resumable read failure");
+				assertEquals(0, disconnects.get(), message);
+			}
+		} finally {
+			receiver.close();
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private MongoCollection<BsonDocument> collectionWithFailingNext(
+		MongoException failure,
+		CountDownLatch secondCursorOpened
+	) {
+		MongoCollection<BsonDocument> realCollection = collection();
+		AtomicInteger cursorsOpened = new AtomicInteger();
+		return (MongoCollection<BsonDocument>) Proxy.newProxyInstance(
+			MongoCollection.class.getClassLoader(),
+			new Class<?>[] { MongoCollection.class },
+			(proxy, method, args) -> {
+				if ("watch".equals(method.getName())) {
+					ChangeStreamIterable<BsonDocument> realIterable = (ChangeStreamIterable<BsonDocument>) invokeMethod(realCollection, method, args);
+					return Proxy.newProxyInstance(
+						ChangeStreamIterable.class.getClassLoader(),
+						new Class<?>[] { ChangeStreamIterable.class },
+						(iterableProxy, iterableMethod, iterableArgs) -> {
+							if ("maxAwaitTime".equals(iterableMethod.getName())) {
+								invokeMethod(realIterable, iterableMethod, iterableArgs);
+								return iterableProxy;
+							} else if ("cursor".equals(iterableMethod.getName())) {
+								MongoChangeStreamCursor<ChangeStreamDocument<BsonDocument>> realCursor =
+									(MongoChangeStreamCursor<ChangeStreamDocument<BsonDocument>>) invokeMethod(realIterable, iterableMethod, iterableArgs);
+								if (cursorsOpened.incrementAndGet() == 2) {
+									secondCursorOpened.countDown();
+								}
+								return Proxy.newProxyInstance(
+									MongoChangeStreamCursor.class.getClassLoader(),
+									new Class<?>[] { MongoChangeStreamCursor.class },
+									(cursorProxy, cursorMethod, cursorArgs) -> {
+										if ("next".equals(cursorMethod.getName())) {
+											throw failure;
+										}
+										return invokeMethod(realCursor, cursorMethod, cursorArgs);
+									});
+							} else {
+								return invokeMethod(realIterable, iterableMethod, iterableArgs);
+							}
+						});
+				}
+				return invokeMethod(realCollection, method, args);
+			});
+	}
+
+	private static Object invokeMethod(Object target, Method method, Object[] args) throws Throwable {
+		try {
+			return method.invoke(target, args);
+		} catch (InvocationTargetException e) {
+			throw e.getCause();
 		}
 	}
 

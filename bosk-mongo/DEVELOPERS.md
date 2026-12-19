@@ -579,11 +579,13 @@ or whether it invalidates the driver's understanding of the format connection.
 
 - A connectivity failure affects only the cursor.
   The format connection remains established, and the next cursor resumes from the saved start.
-- A non-transient MongoDB failure while opening or reading from a saved `AtTime` or `AfterToken`
-  means the saved position is unusable.
+- A non-resumable change-stream error, such as an invalid resume token or lost change-stream history,
+  means the saved position for an `AtTime` or `AfterToken` cursor is unusable.
   The receiver does not retry that position; it replaces the format connection and starts again from `Now`.
 - A transient MongoDB failure, such as a step-down, timeout, or socket error, can clear
   and leaves the saved position worth retrying.
+  So does a non-position failure such as an authorization error: it says nothing about the saved position,
+  and retrying the same start resumes without reloading once the condition clears.
   The receiver waits and tries the same start again.
 - Evidence that the format itself is invalid, such as an unprocessable event, a rewritten collection,
   or an update or flush observing a format change, replaces the format connection regardless of connectivity.
