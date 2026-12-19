@@ -215,8 +215,12 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 					try (
 						var _ = context.withOnly(diagnosticAttributes)
 					) {
-						replaceUpdatedFields(updateDescription.getUpdatedFields());
-						deleteRemovedFields(updateDescription.getRemovedFields(), event.getOperationType());
+						int stateUpdates = replaceUpdatedFields(updateDescription.getUpdatedFields());
+						int stateDeletions = deleteRemovedFields(updateDescription.getRemovedFields(), event.getOperationType());
+						if (stateUpdates + stateDeletions > 1) {
+							LOGGER.warn("Unexpected update changes {} state fields on {}; expected at most one",
+								stateUpdates + stateDeletions, updateDocId.getValue());
+						}
 					}
 				}
 			} break;
@@ -291,14 +295,18 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 	/**
 	 * Call <code>downstream.{@link BoskDriver#submitReplacement submitReplacement}</code>
 	 * for each updated field.
+	 *
+	 * @return the number of fields under {@code state} encountered
 	 */
-	private void replaceUpdatedFields(@Nullable BsonDocument updatedFields) {
+	private int replaceUpdatedFields(@Nullable BsonDocument updatedFields) {
+		int stateFields = 0;
 		if (updatedFields == null) {
 			LOGGER.trace("| (No updated fields; nothing to replace)");
 		} else {
 			for (Map.Entry<String, BsonValue> entry : updatedFields.entrySet()) {
 				String dottedName = entry.getKey();
 				if (dottedName.startsWith(DocumentFields.state.name())) {
+					stateFields++;
 					Reference<Object> ref;
 					try {
 						ref = referenceTo(dottedName, rootRef);
@@ -314,18 +322,23 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 				}
 			}
 		}
+		return stateFields;
 	}
 
 	/**
 	 * Call <code>downstream.{@link BoskDriver#submitDeletion submitDeletion}</code>
 	 * for each removed field.
+	 *
+	 * @return the number of fields under {@code state} encountered
 	 */
-	private void deleteRemovedFields(@Nullable List<String> removedFields, OperationType operationType) throws UnprocessableEventException {
+	private int deleteRemovedFields(@Nullable List<String> removedFields, OperationType operationType) throws UnprocessableEventException {
+		int stateFields = 0;
 		if (removedFields == null) {
 			LOGGER.trace("| (No removed fields; nothing to delete)");
 		} else {
 			for (String dottedName : removedFields) {
 				if (dottedName.startsWith(DocumentFields.state.name())) {
+					stateFields++;
 					Reference<Object> ref;
 					try {
 						ref = referenceTo(dottedName, rootRef);
@@ -340,6 +353,7 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 				}
 			}
 		}
+		return stateFields;
 	}
 
 	@Override

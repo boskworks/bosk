@@ -154,13 +154,11 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 
 		// Make the bosk whose refurbish operation we want to test
 		installErrorRecorder();
-		AtomicInteger rootReplacements = new AtomicInteger();
+		AtomicInteger replacements = new AtomicInteger();
 		DriverFactory<TestEntity> counting = (_, downstream) -> new ForwardingDriver(downstream) {
 			@Override
 			public <T> void submitReplacement(Reference<T> target, T newValue) {
-				if (target.path().isEmpty()) {
-					rootReplacements.incrementAndGet();
-				}
+				replacements.incrementAndGet();
 				super.submitReplacement(target, newValue);
 			}
 		};
@@ -174,7 +172,7 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 
 		// Get the new bosk reconnected
 		bosk.driver().flush();
-		rootReplacements.set(0);
+		replacements.set(0);
 
 		// Verify that the fields are indeed there
 		BsonDocument filterDoc = rootDocumentsFilter();
@@ -194,8 +192,8 @@ public class RefurbishTest extends AbstractMongoDriverTest {
 			assertNull(doc.get(bogusField));
 			assertNull(doc.get(lockIdField));
 		}
-		assertEquals(0, rootReplacements.get(),
-			"An unchanged refurbish must not submit a root replacement");
+		assertEquals(0, replacements.get(),
+			"An unchanged refurbish must not submit any replacement downstream");
 
 		assertNoDisconnections("after test");
 	}
