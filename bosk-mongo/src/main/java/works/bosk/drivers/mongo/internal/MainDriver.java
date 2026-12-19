@@ -446,9 +446,9 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * that contains the throws and the method that catches them, which unwraps
 	 * back to the checked {@link IOException} that our callers expect.
 	 */
-	private void refurbishTransaction(FormatDriver<R> driverInUse, String description) throws IOException {
+	private void refurbishTransaction() throws IOException {
 		try {
-			runInClientLibraryTransaction(
+			runRefurbishTransaction(
 				() -> {
 					LOGGER.debug("Refurbishing to {}", driverSettings.preferredDatabaseFormat());
 					testProbes.beforeRefurbishLoad().run();
@@ -501,9 +501,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 				// timescaleMS.
 				TransactionOptions.builder()
 					.timeout(reinitializationTimeout.toMillis(), MILLISECONDS)
-					.build(),
-				driverInUse,
-				e -> refurbishFailure(e, driverInUse, description));
+					.build());
 		} catch (TunneledCheckedException e) {
 			// The body only tunnels IOExceptions, so this cast is safe.
 			throw (IOException) e.getCause();
@@ -673,20 +671,17 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	 * once the transaction is durable,
 	 * the change stream tells this bosk about the rewritten documents,
 	 * as it would for any other update.
+	 * <p>
+	 * A failure is reported to the caller without disconnecting the current
+	 * format connection. Either the transaction committed, and the receiver
+	 * learns about the rewrite from the change stream, or it did not, leaving
+	 * the current format connection valid.
 	 */
 	@Override
 	public void refurbish() throws IOException {
 		try (var _ = beginDriverOperation("refurbish")) {
-			// Capture the driver now so a failure doesn't tear down a replacement.
-			FormatDriver<R> driverInUse = currentDrivers().formatDriver();
-			var operation = RetryableOperation.of(() -> refurbishTransaction(driverInUse, "refurbish"));
 			try {
-				operation.run();
-			} catch (DisconnectedException e) {
-				LOGGER.debug("Driver is disconnected; will wait and retry operation ({})", e.getMessage());
-				waitAndRetry(operation, "refurbish");
-			} catch (IOException e) {
-				disconnectAndRetry(driverInUse, e, operation, "refurbish");
+				refurbishTransaction();
 			} finally {
 				LOGGER.debug("Finished operation refurbish");
 			}
@@ -1161,26 +1156,18 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	}
 
 	/**
-	 * Runs {@code body} in a transaction owned by MongoDB's client library.
-	 * Session-creation failures disconnect the driver; a transaction failure is
-	 * translated by {@code failure}.
+	 * Runs {@code body} in a transaction owned by MongoDB's client library,
+	 * which retries the transaction on transient errors within its timeout budget.
+	 * Failures are reported to the caller without disconnecting the driver.
 	 */
-	private <T> T runInClientLibraryTransaction(TransactionBody<T> body, TransactionOptions options, FormatDriver<R> driverInUse, Function<MongoException, RuntimeException> failure) {
+	private <T> T runRefurbishTransaction(TransactionBody<T> body, TransactionOptions options) throws IOException {
 		try (var session = queryCollection.newSession()) {
 			return queryCollection.withTransaction(options, body);
 		} catch (FailedMongoClientSessionException e) {
-			setDisconnectedDriver(e, driverInUse);
-			throw new DisconnectedException(e);
+			throw new IOException("Unable to start a MongoDB session for refurbish", e);
 		} catch (MongoException e) {
-			throw failure.apply(e);
+			throw new IOException("Refurbish transaction failed", e);
 		}
-	}
-
-	private RuntimeException refurbishFailure(MongoException e, FormatDriver<R> driverInUse, String description) {
-		LOGGER.debug("MongoException is not recoverable; disconnecting", e);
-		logTimeoutDiagnostics(description, e);
-		setDisconnectedDriver(e, driverInUse);
-		return new DisconnectedException(e);
 	}
 
 	private <X extends Exception, Y extends Exception> void waitAndRetry(RetryableOperation<X, Y> operation, String description, Object... args) throws X, Y {
