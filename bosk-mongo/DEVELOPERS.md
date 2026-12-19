@@ -53,10 +53,13 @@ so that no change events are missed.
 
 To manage this complexity,
 a `MongoDriver` is actually composed of several objects with different responsibilities.
-The happy-path database interactions are implemented by a `FormatDriver` object,
+The format-specific database interactions are implemented by a `FormatDriver` object,
 which rests on a kind of framework shell object called `MainDriver` that deals with
-initialization, error handling, logging, change stream management, database transactions, and coordination between threads.
-When anything goes awry, `MainDriver` can discard and replace the `FormatDriver` object,
+initialization, error handling, logging, database transactions, and coordination between threads.
+Change stream connectivity and cursor maintenance are handled by a `ChangeReceiver` object,
+which works with `MainDriver` through the `ChangeListener` interface.
+`MainDriver` discards and replaces the current `FormatDriver` when the driver learns that
+the database format or contents no longer match what the driver understands,
 which allows `FormatDriver` to be largely ignorant of fault tolerance concerns:
 `FormatDriver` can simply throw exceptions when errors occur, and let `MainDriver` handle the recovery operations.
 
@@ -64,7 +67,8 @@ which allows `FormatDriver` to be largely ignorant of fault tolerance concerns:
 
 Operationally, a bosk-mongo application should be no harder to run than a JPA application.
 If the database goes away and comes back, the application recovers without an operator, a restart, or a special startup sequence:
-the client reconnects, the receiver resumes or reloads, and the state tree is rebuilt.
+the client reconnects, the receiver resumes the change stream or reloads the state and rebuilds the state tree,
+and normal operation resumes.
 That is a resilience property worth the effort.
 Conversely, there is a limit we accept:
 while the database is misbehaving, an individual write may fail,
@@ -75,8 +79,12 @@ Accepting that limit keeps the driver predictable and the implementation small.
 We can state this as a set of properties that a running `MongoDriver` is expected to maintain:
 
 - **Detection**: the driver notices when its understanding of the database is no longer valid,
-  whether that arrives as a disruptive change stream event, a cursor error, or a failed database operation.
-- **Recovery**: the driver reloads the state, re-detects the format, re-establishes the change stream,
+  whether that arrives as a disruptive change stream event, an update or flush observing a format change,
+  or a failed database operation.
+- **Recovery**: after a connectivity failure, the driver resumes the change stream from its saved position
+  without reloading state or replacing its format connection.
+  When its understanding of the database is no longer valid, it reloads the state, re-detects the format,
+  re-establishes the format connection and change stream,
   and resumes both change propagation and update submission, without operator or developer intervention.
 - **Convergence without a flush ritual**: an application that never calls `BoskDriver.flush()` still converges;
   updates made elsewhere eventually appear, and repairs to a damaged database eventually take effect.
@@ -110,8 +118,8 @@ and from MongoDB changes back to bosk updates passed to the downstream driver.
 A `FormatDriver` describes each update as an `UpdateOperation`; it does not execute the operation itself.
 `MainDriver` manages the lifecycle of its `FormatDriver` object,
 and has exactly one at any given moment.
-Whenever an unexpected condition is encountered, `MainDriver` can respond by discarding the `FormatDriver`
-and creating a new one.
+When the database format or the correspondence between the database and the in-memory state is no longer valid,
+`MainDriver` can respond by discarding the `FormatDriver` and creating a new one.
 
 Update execution is handled by `UpdateDriver`, which `MainDriver` creates and replaces together with the
 `FormatDriver`. `UpdateDriver` asks its `FormatDriver` for an `UpdateOperation`, runs it in the right kind of
@@ -122,9 +130,12 @@ lifecycle. Neither `MainDriver` nor `FormatDriver` needs to know how to commit a
 
 The management of the change stream, by which `MongoDriver` learns of changes to the database,
 is governed by `ChangeReceiver`, which houses the background thread responsible for
-opening the cursor, waiting for events, forwarding them to the `FormatDriver` via the `ChangeListener` interface,
-and handling cursor-related exceptions.
-The `MainDriver` instantiates the `ChangeReceiver` and coordinates with it to ensure all change events and error conditions are handled appropriately.
+opening cursors, waiting for events, forwarding them to a `ChangeListener`,
+and handling cursor and connectivity failures.
+The `MainDriver` provides the `ChangeListener` implementation that coordinates the change stream
+with the current format connection, deciding what each event means and how the stream should resume.
+The concepts of format connection lifetime, cursor maintenance, and resumption are described in more detail
+under [Format connections and cursors](#format-connections-and-cursors).
 
 ### The `MongoDriver` interface
 
@@ -281,18 +292,17 @@ can be treated as happening after the update, so locking the ancestor chain woul
 The third feature that distinguishes a `FormatDriver` from a `MongoDriver`
 is that `FormatDriver` is expected to respond to change stream events.
 
-The `onEvent` method is called by the `ChangeReceiver` (described below)
-for each event received.
+The `onEvent` method is called by `MainDriver.Listener` for each event it accepts.
 The `FormatDriver` is expected to perform the appropriate operations in order to communicate the change to the downstream driver;
-or else it can throw `UnprocessableEventException`, which causes the `ChangeReceiver` to reset
-and reinitialize from scratch with a new `FormatDriver`.
+or else it can throw `UnprocessableEventException`, which causes the driver to reload the state
+and replace the current `FormatDriver`.
 
 If instead the collection has been rewritten, `onEvent` throws
 `CollectionRewrittenException`: a manifest that describes a different format,
 a deleted root state document, or a same-format refurbish.
 This is expected rather than exceptional;
 it happens in particular when another bosk performs a `refurbish`.
-The `ChangeReceiver` reloads the state and continues without treating it as a problem.
+The driver replaces the format connection and reloads the state without treating it as a problem.
 
 The `FormatDriver` keeps a `FlushBarrier` that records the frontier of the last
 event whose changes have been submitted downstream.
@@ -405,13 +415,14 @@ Here is a summary of the responsibilities of `MainDriver`, `UpdateDriver`, and `
 
 `MainDriver`:
 - Determines when the database collection should be initialized
-- Detects the format, instantiates the `FormatDriver` and its `UpdateDriver`, and connects the format driver to the `ChangeReceiver`
+- Detects the format, instantiates the `FormatDriver` and its `UpdateDriver`, and publishes them with the load time and cursor start as the current format connection
 - Ignores events on unrelated MongoDB databases and collections
 - Implements `initialRoot` in terms of `loadAllState`
 - Implements `refurbish` in terms of `loadAllState` and `writeAllState`
 - Writes the manifest document when initializing the collection
 - Runs enclosing polyfill initialization as separate retryable updates before submitting an update
-- Orchestrates disconnect/reconnect and retries, replaying an update attempt only if no write was dispatched during it
+- Replaces the current format connection when its understanding of the database format or contents is no longer valid
+- Coordinates retries and reinitialization, replaying an update attempt only if no write was dispatched during it
 - Debounces reinitialization requests
 
 `UpdateDriver`:
@@ -446,67 +457,150 @@ When your implementation is complete, you should be able to answer "yes" to the 
 - [ ] Do you have enough `LOGGER.debug` statements that a developer can tell which code ran?
 - [ ] Does `loadAllState` throw `UninitializedCollectionException` when it detects that the collection has not yet been initialized?
 
-### `ChangeReceiver` and `ChangeListener`
+### Format connections and cursors
 
-If change stream events are the lifeblood of `MongoDriver`, then `ChangeReceiver` is its heart.
-`ChangeReceiver` houses the background thread that manages the `MongoChangeStreamCursor` objects,
-running a continual loop that initializes the cursor, waits for events, feeds them to a `ChangeListener`
-and eventually closes the cursor if there's an error, at which point the loop starts over with a new cursor.
+A format connection represents the driver's understanding of the database.
+It includes the database format and epoch, the snapshot from which the in-memory state was loaded,
+the `FormatDriver` that interprets documents and events, the `UpdateDriver` that executes its updates,
+and the position from which the change stream can resume.
+It remains current until the driver observes that this understanding is no longer valid:
+a change to the database format, a rewritten collection, an event the format cannot interpret,
+lost change stream history, or an update or flush discovering that the format has changed.
+Losing connectivity, or losing a cursor because of a step-down, timeout, or server restart,
+does not invalidate the format connection or the in-memory state.
+The driver opens another cursor and resumes from the saved position.
 
-The `MainDriver` provides an implementation of the `ChangeListener` interface.
-Ordinary update events are logged and forwarded to the `FormatDriver`;
-other events are handled by `MainDriver` itself:
+A cursor is just the transport for observing changes.
+`ChangeReceiver` opens it, reads events from it, and closes it.
+Cursor maintenance is orthogonal to the lifetime of the format connection:
+a format connection can outlive many cursors, and the in-memory state tree remains available throughout.
 
-- `onConnectionSucceeded` detects the database format and instantiates the appropriate `FormatDriver` subclass;
-- `onConnectionFailed` ensures the `MainDriver`'s internal state is consistent when the database is unreachable; and
-- `onDisconnect` shuts down the `FormatDriver` when the database connection is lost.
+#### Cursor start and resumption
 
-The cursor is open before the state is loaded, so the events it delivers include some
-that the load already reflects. Each load records the time of the snapshot it read from,
-and `onEvent` ignores events at or before that time. Replaying them would be at best
-wasted work, and at worst harmful: a pre-load event describes a state the load has
-already replaced. Applying it would move the in-memory state backwards from the snapshot,
-even though the barrier still reports the snapshot as submitted.
+The start of a cursor is represented by `CursorStart`:
 
-This is why the load is a snapshot read rather than a transaction. A transaction is
-consistent too, but its operation time advances past the snapshot boundary, so it gives
-nothing to compare events against. A snapshot read reports the time of the snapshot
-itself, and that time is what `onEvent` filters on.
+- `Now` starts a cursor with no saved position.
+  This is the state when there is no established format connection,
+  so opening such a cursor is also the signal for the listener to load or initialize a format.
+- `AtTime(loadTime)` starts a cursor from the cluster time of a loaded snapshot,
+  before any change stream event has been consumed for that format connection.
+- `AfterToken(resumeToken)` starts a cursor after an event that the listener has consumed.
 
-In summary, these are the division of responsibilities among the components:
-1. All format-specific logic is in `FormatDriver`
-2. For format-independent logic:
-- All change stream cursor lifecycle logic is in `ChangeReceiver`
-- Everything that affects driver method implementation logic is in `MainDriver`
-	- The foreground thread logic, implementing the driver methods, is in `MainDriver` itself
-	- The background thread logic, implementing the _effects_ of change stream occurrences on driver methods, is in `MainDriver.Listener`, which implements `ChangeListener`
+When a format is loaded, the connection's start becomes `AtTime(loadTime)`.
+The cursor is open before the state is loaded, so the events it delivers include some that the load already reflects.
+`MainDriver.Listener` ignores events at or before `loadTime`;
+replaying them would be at best wasted work, and at worst harmful,
+because it would move the in-memory state backwards from the snapshot.
+Those events are still consumed, though, and the saved start advances to `AfterToken`.
+After any event is consumed, the connection's start is `AfterToken` for that event,
+so a later cursor resumes after it.
+An event that the listener rejects does not advance the start.
 
-#### The cursor lifecycle
+This is why the load is a snapshot read rather than a transaction.
+A transaction is consistent too, but its operation time advances past the snapshot boundary,
+so it gives nothing to compare events against.
+A snapshot read reports the time of the snapshot itself, and that time is what `onEvent` filters on.
 
-The lifetime of a `MongoDriver` is subdivided into a sequence of (ideally just one) connect-process-disconnect cycles.
-The whole cycle is initiated by a single background thread,
-and so these operations have almost no possibility for race conditions.
+The resumption requirement belongs to the current format connection rather than to `ChangeReceiver`.
+`MainDriver` stores it with the connection, so replacing the connection replaces its start requirement too.
+This makes the lifetime of the saved position match the lifetime of the state it describes.
+Consequently, `ChangeReceiver` does not need to be told when a format driver is discarded,
+and a delayed event from an old connection cannot overwrite the start of a newer one.
 
-This design naturally responds to an error by disconnecting and reconnecting,
-yet it does so in a way that shares logic with the normal initialization and shutdown operations.
-This design reduces risk by transforming an unusual and risky occurrence (error handling and recovery)
-into commonplace operations that happen every time an application runs (initialization and shutdown)
-and are therefore well tested and well understood.
+#### `ChangeReceiver`
 
-Between connection cycles, `MainDriver` enters a _disconnected_ state that sends no writes to the database.
-This happens any time the driver detects that its understanding of the database contents may be faulty,
-since the driver can no longer be trusted to modify the database.
-Once the driver reestablishes a connection and reinitializes the appropriate `FormatDriver`,
-it can resume normal operation.
-A pleasant consequence of this design is that
-the driver gracefully reinitializes if some other server performs a `refurbish` operation:
-if the refurbish changes the format, then the driver will receive some change event it can't process,
-causing it to reinitialize, which naturally re-reads the manifest and re-detects the format.
-For a same-format refurbish, the state document is deleted and rewritten,
-so both formats reload and pick up the new state.
+`ChangeReceiver` is the resilient stream substrate.
+It owns the background thread, cursor opening and closing, reading events, reconnect timing,
+and the classification of MongoDB cursor failures.
+It knows about cursor mechanics, but not about format semantics, state loading, or what an event means to Bosk.
+It gives the listener a stable environment in which it does not have to manage transient MongoDB failures or resume tokens.
+
+Before opening a cursor, `ChangeReceiver` asks `ChangeListener.cursorStart()` how to start it.
+The returned value is a snapshot for that attempt;
+a concurrent replacement of the format connection installs a new start for later attempts
+without changing a value already returned.
+After opening the cursor, the receiver calls `ChangeListener.onCursorStarted(start)`
+with the value it actually used, so the listener can decide what this cursor means to the current format connection.
+
+The receiver also coordinates with `MainDriver.close()` around connection setup.
+It holds a lock while `onCursorStarted` runs so that close waits for an in-flight setup to finish before interrupting the receiver,
+avoiding interruption of a MongoDB command partway through a transaction.
+
+#### `ChangeListener` and `MainDriver.Listener`
+
+`ChangeListener` is the opinionated consumer at the boundary between stream mechanics and driver behavior.
+`MainDriver.Listener` implements it for the current format connection.
+The listener decides:
+
+- which event kinds it is prepared to see, rejecting disruptive operation types and events without a cluster time;
+- whether an event is to be applied, ignored, or rejected;
+- whether a started cursor requires establishing a format or is continuing an existing one;
+- where the format connection should resume the change stream.
+
+When a cursor starts from `Now`, the listener loads or initializes the state and establishes the format connection.
+When a cursor starts from `AtTime` or `AfterToken`, the listener leaves the existing format connection in place.
+For each accepted event, the listener ignores it if it is at or before the loaded snapshot,
+or forwards it to the current `FormatDriver`.
+Returning normally from `onEvent` means the event has been consumed, including events deliberately ignored;
+only then does the listener record its resume token as `AfterToken`.
+Throwing means the event has not been consumed and the saved position does not advance.
+The listener owns this position, so `ChangeReceiver` never needs to understand format state or resume tokens.
+
+#### `MainDriver`
+
+`MainDriver` is the coordinator and error-handling shell.
+It owns the current format connection and replaces it atomically when necessary.
+It also owns initialization, state publication, format detection, updates, flushes, and the startup failure modes.
+
+Replacing the format connection is the one operation that invalidates a saved cursor position.
+The replacement can start with evidence detected by the receiver,
+or with an update or flush thread discovering that the format connection is stale.
+Both paths converge on the same operation: close the old format connection,
+install a disconnected one with a fresh `Now` start, and wake the receiver to establish a new connection.
+`MainDriver` also protects the current connection from stale failures:
+a failure from an old connection cannot tear down a newer one that has already recovered.
+
+The disconnected driver represents the absence of an established format connection,
+not a temporary loss of connectivity.
+While a format connection is established, the in-memory state remains available,
+and updates or flushes may fail retryably during an outage
+without replacing the `FormatDriver` or rebuilding the state tree.
+
+#### Failure handling
+
+Recovery decisions depend on whether a failure is about connectivity
+or whether it invalidates the driver's understanding of the format connection.
+
+- A connectivity failure affects only the cursor.
+  The format connection remains established, and the next cursor resumes from the saved start.
+- A non-transient MongoDB failure while opening or reading from a saved `AtTime` or `AfterToken`
+  means the saved position is unusable.
+  The receiver does not retry that position; it replaces the format connection and starts again from `Now`.
+- A transient MongoDB failure, such as a step-down, timeout, or socket error, can clear
+  and leaves the saved position worth retrying.
+  The receiver waits and tries the same start again.
+- Evidence that the format itself is invalid, such as an unprocessable event, a rewritten collection,
+  or an update or flush observing a format change, replaces the format connection regardless of connectivity.
+- Before a format connection is established, failures follow the `FAIL_FAST` or `DISCONNECT` initialization mode.
+
+`ChangeReceiver` classifies cursor failures and passes their consequences through `ChangeListener`.
+`MainDriver` handles the consequences that affect the format connection.
+`FormatDriver` is unaware of all of this: it validates and interprets events for its format
+and throws when it cannot, leaving cursor lifecycle, connectivity recovery, and resumption tokens to the components above it.
+
+#### Concurrency and ownership
+
+Cursor reads and event delivery happen on the `ChangeReceiver` thread.
+Only `MainDriver.Listener` advances the saved position, and it does so only after an event has been consumed.
+Driver replacement can happen from an update or flush thread;
+it replaces the whole format connection, including its resumption requirement,
+rather than mutating a shared position.
+A `CursorStart` sampled by the receiver remains safe for the cursor attempt in progress
+because the old connection is discarded rather than changed underneath it.
 
 `MainDriver` and `ChangeReceiver` have a lifetime that coincides with that of the `Bosk`.
-`FormatDriver` and `FlushBarrier` have a lifetime that coincides with that of the cursor.
+`FormatDriver`, `UpdateDriver`, and `FlushBarrier` have the lifetime of the format connection,
+which can span many cursor replacement cycles.
 
 ### Miscellaneous development notes
 
