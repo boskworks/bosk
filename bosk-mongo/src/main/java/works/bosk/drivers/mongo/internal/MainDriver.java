@@ -620,18 +620,18 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	/**
 	 * Whether a failed flush attempt must rebuild the driver rather than retry
 	 * against the same one. A failed database read doesn't mean the receiver's
-	 * stream is broken, so it retries; a timeout, database content that no
-	 * longer matches this driver, or an oplog that no longer contains the
-	 * flush's starting point cannot be fixed by retrying against the same
-	 * barrier. A database failure that a retry could clear up is left to the
-	 * retry.
+	 * stream is broken, so it retries; that includes a request error such as an
+	 * authorization failure, which reloading cannot fix either. A timeout,
+	 * database content that no longer matches this driver, or an oplog that no
+	 * longer contains the flush's starting point cannot be fixed by retrying
+	 * against the same barrier.
 	 */
 	static boolean flushNeedsReload(Exception e) {
 		return switch (e) {
 			case FlushTimeoutException _,
 				DatabaseContentException _,
 				OplogHistoryLostException _ -> true;
-			case MongoException m -> !MongoFailures.isTransient(m);
+			case MongoException _ -> false;
 			case FlushFailureException _ -> false;
 			default -> true;
 		};
@@ -1106,14 +1106,20 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 							} else {
 								throw e;
 							}
-						} else if (e instanceof MongoException m && MongoFailures.isTransient(m)) {
-							if (retrying) {
-								LOGGER.debug("Transient database failure before a write was dispatched; will retry update without disconnecting", m);
-								waitForReconnect(description, args);
+						} else if (e instanceof MongoException m) {
+							if (MongoFailures.isTransient(m)) {
+								if (retrying) {
+									LOGGER.debug("Transient database failure before a write was dispatched; will retry update without disconnecting", m);
+									waitForReconnect(description, args);
+								} else {
+									// The retry failed too. The driver is still connected, so tell the
+									// caller to try again later instead of reporting a disconnect.
+									throw new RetryableUpdateException("Database failure outlasted the update retry", Duration.ofMillis(timescaleMS), m);
+								}
 							} else {
-								// The retry failed too. The driver is still connected, so tell the
-								// caller to try again later instead of reporting a disconnect.
-								throw new RetryableUpdateException("Database failure outlasted the update retry", Duration.ofMillis(timescaleMS), m);
+								// UpdateDriver disconnects for failures after a write was dispatched.
+								LOGGER.debug("Rethrowing MongoException", m);
+								throw m;
 							}
 						} else {
 							LOGGER.debug("Unexpected exception; disconnecting", e);

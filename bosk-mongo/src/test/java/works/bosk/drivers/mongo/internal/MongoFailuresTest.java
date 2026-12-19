@@ -121,6 +121,36 @@ class MongoFailuresTest {
 	}
 
 	@Test
+	void invalidResumeToken_isNonResumable() {
+		MongoCommandException e = new MongoCommandException(commandResponse(260, "InvalidResumeToken"), SERVER);
+		assertTrue(MongoFailures.isNonResumableChangeStreamError(e));
+	}
+
+	@Test
+	void changeStreamFatalError_isNonResumable() {
+		MongoCommandException e = new MongoCommandException(commandResponse(280, "ChangeStreamFatalError"), SERVER);
+		assertTrue(MongoFailures.isNonResumableChangeStreamError(e));
+	}
+
+	@Test
+	void changeStreamHistoryLost_isNonResumable() {
+		MongoCommandException e = new MongoCommandException(commandResponse(MongoFailures.CHANGE_STREAM_HISTORY_LOST, "ChangeStreamHistoryLost"), SERVER);
+		assertTrue(MongoFailures.isNonResumableChangeStreamError(e));
+	}
+
+	@Test
+	void authorizationError_isResumable() {
+		MongoCommandException e = new MongoCommandException(commandResponse(13, "not authorized"), SERVER);
+		assertFalse(MongoFailures.isNonResumableChangeStreamError(e));
+	}
+
+	@Test
+	void transientFailure_isResumable() {
+		MongoNotPrimaryException e = new MongoNotPrimaryException(commandResponse(10107, "not primary"), SERVER);
+		assertFalse(MongoFailures.isNonResumableChangeStreamError(e));
+	}
+
+	@Test
 	void notPrimaryException_isTransient() {
 		MongoNotPrimaryException e = new MongoNotPrimaryException(commandResponse(10107, "not primary"), SERVER);
 		assertTrue(MongoFailures.isTransient(e));

@@ -123,9 +123,11 @@ When the database format or the correspondence between the database and the in-m
 
 Update execution is handled by `UpdateDriver`, which `MainDriver` creates and replaces together with the
 `FormatDriver`. `UpdateDriver` asks its `FormatDriver` for an `UpdateOperation`, runs it in the right kind of
-session, and translates database failures into the driver's exception types, except transient failures, which
-it rethrows for `MainDriver` to retry. The split lets the format driver
-decide whether an operation touches one document or several, while one place owns the session and transaction
+session, and classifies database failures: failures before a write is dispatched are rethrown without
+disconnecting, leaving transient failures for `MainDriver` to retry; after a write is dispatched, transient
+failures become `RetryableUpdateException`, while other failures disconnect and are rethrown.
+The split lets the format driver decide whether an operation touches one document or several,
+while one place owns the session and transaction
 lifecycle. Neither `MainDriver` nor `FormatDriver` needs to know how to commit a transaction for an update.
 
 The management of the change stream, by which `MongoDriver` learns of changes to the database,
@@ -259,9 +261,11 @@ preconditions remain transactional. A graft-point container's stub set remains t
 and ordering; operations that may add or remove a stub stay transactional.
 
 `UpdateDriver` opens the session, runs the atomic attempt, runs an optional fallback transaction, applies
-transaction outcomes, and classifies failures: transient failures are rethrown for `MainDriver` to retry, and
-the rest become the driver's exception types. Operations must not create, commit, or abort sessions or
-transactions themselves; they receive the live `SessionCollection`, which is bound to the current session.
+transaction outcomes, and classifies failures: before a write is dispatched, failures are rethrown without
+disconnecting, leaving transient failures for `MainDriver` to retry; after a write is dispatched, transient
+failures become `RetryableUpdateException` and other failures disconnect and are rethrown.
+Operations must not create, commit, or abort sessions or transactions themselves;
+they receive the live `SessionCollection`, which is bound to the current session.
 
 #### State document fields
 
@@ -364,7 +368,9 @@ A flush that fails, for example because the primary stepped down, is tried once
 more. A database failure does not disconnect the driver: MongoDB has already
 retried the failed read once, and the receiver manages its own connection, so
 the flush simply runs again, waiting for a new format driver if the receiver is
-reloading. A timeout is different: it means the receiver did not reach the
+reloading. That includes a request error such as an authorization failure:
+reloading cannot fix it, and it says nothing about the format connection.
+A timeout is different: it means the receiver did not reach the
 frontier the flush asked for within the budget, and reloading is the dependable
 recovery. So is a flush that finds the database content no longer matches this
 driver, because then the receiver must reload before the state can be trusted.
@@ -380,7 +386,11 @@ more transient update failures reach the caller.
 
 Bosk retries an update attempt itself only when the previous attempt definitely
 did not apply: the driver was disconnected, no write was dispatched to the
-MongoDB client during the attempt, or a format change made the write miss. A failure after a write may have been dispatched is
+MongoDB client during the attempt, or a format change made the write miss.
+A failure before any write was dispatched cannot have changed the collection,
+so a transient failure is retried by `MainDriver` and any other failure is
+rethrown to the caller without disconnecting.
+A failure after a write may have been dispatched is
 not replayed with a new retryable-write identity, because that could apply the
 update twice if another update re-establishes a conditional precondition. A
 transient failure in that case reaches the caller as `RetryableUpdateException`,
@@ -436,7 +446,9 @@ Here is a summary of the responsibilities of `MainDriver`, `UpdateDriver`, and `
 - Owns update sessions and transactions: retryable writes for atomic operations, `withTransaction` for transactional ones and for an atomic operation's optional fallback
 - Applies `COMMIT`/`ABORT` outcomes
 - Tracks whether a write was dispatched in the session, so that a failure before dispatch can be retried safely while a failure after dispatch is never replayed
-- Rethrows transient failures before dispatch for `MainDriver` to retry, reports transient failures after dispatch as `RetryableUpdateException`, and translates other failures into `DisconnectedException` or rethrows them
+- Classifies session-creation failures by their cause
+- Before a write is dispatched, rethrows failures without disconnecting, leaving transient failures for `MainDriver` to retry
+- After a write is dispatched, reports transient failures as `RetryableUpdateException` and disconnects for other failures
 - Does not handle reconnection, retries, polyfills, or state loading
 
 `FormatDriver`:
@@ -579,12 +591,19 @@ or whether it invalidates the driver's understanding of the format connection.
 
 - A connectivity failure affects only the cursor.
   The format connection remains established, and the next cursor resumes from the saved start.
-- A non-transient MongoDB failure while opening or reading from a saved `AtTime` or `AfterToken`
-  means the saved position is unusable.
+- A non-resumable change-stream error, such as an invalid resume token or lost change-stream history,
+  means the saved position for an `AtTime` or `AfterToken` cursor is unusable.
   The receiver does not retry that position; it replaces the format connection and starts again from `Now`.
 - A transient MongoDB failure, such as a step-down, timeout, or socket error, can clear
   and leaves the saved position worth retrying.
+  So does a non-position failure such as an authorization error: it says nothing about the saved position,
+  and retrying the same start resumes without reloading once the condition clears.
   The receiver waits and tries the same start again.
+- A MongoDB request error in a flush read, or in an update before any write is dispatched,
+  says nothing about the format connection: a transient failure is retried, and any other request error
+  goes to the caller without disconnecting.
+  A non-transient failure after an update write was dispatched disconnects conservatively,
+  because the write's outcome may be unknown.
 - Evidence that the format itself is invalid, such as an unprocessable event, a rewritten collection,
   or an update or flush observing a format change, replaces the format connection regardless of connectivity.
 - Before a format connection is established, failures follow the `FAIL_FAST` or `DISCONNECT` initialization mode.

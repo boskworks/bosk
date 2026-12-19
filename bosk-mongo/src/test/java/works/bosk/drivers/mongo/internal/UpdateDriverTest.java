@@ -2,9 +2,12 @@ package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoInterruptedException;
+import com.mongodb.MongoTimeoutException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import org.bson.BsonDocument;
 import org.bson.BsonString;
 import org.junit.jupiter.api.AfterAll;
@@ -110,6 +113,32 @@ class UpdateDriverTest {
 	}
 
 	@Test
+	void startSessionInterrupt_doesNotDisconnect() {
+		MongoInterruptedException interrupt = new MongoInterruptedException(
+			"Interrupted",
+			new InterruptedException());
+		UpdateDriver flakyDriver = driverWithStartSessionFailure(interrupt);
+		try {
+			assertThrows(MongoInterruptedException.class,
+				() -> flakyDriver.execute((AtomicUpdateOperation) collection -> {
+					throw new AssertionError("The operation must not run without a session");
+				}));
+			assertFalse(Thread.currentThread().isInterrupted(), "The driver must clear the interrupt flag");
+		} finally {
+			Thread.interrupted();
+		}
+	}
+
+	@Test
+	void startSessionTransientFailure_doesNotDisconnect() {
+		UpdateDriver flakyDriver = driverWithStartSessionFailure(new MongoTimeoutException("Session unavailable"));
+		assertThrows(MongoTimeoutException.class,
+			() -> flakyDriver.execute((AtomicUpdateOperation) collection -> {
+				throw new AssertionError("The operation must not run without a session");
+			}));
+	}
+
+	@Test
 	void atomicOperationChangingNothing_checksFormat() {
 		assertThrows(DisconnectedException.class,
 			() -> driver.execute((AtomicUpdateOperation) collection -> NOTHING_CHANGED));
@@ -171,6 +200,30 @@ class UpdateDriverTest {
 			TestEntity.class, "catalog", AbstractMongoDriverTest.entity123.toString());
 
 		assertThrows(DisconnectedException.class, () -> driver.submitDeletion(catalogEntry));
+	}
+
+	private UpdateDriver driverWithStartSessionFailure(RuntimeException failure) {
+		MongoClient failingClient = (MongoClient) Proxy.newProxyInstance(
+			MongoClient.class.getClassLoader(),
+			new Class<?>[] { MongoClient.class },
+			(proxy, method, args) -> {
+				if ("startSession".equals(method.getName())) {
+					if (failure instanceof MongoInterruptedException) {
+						Thread.currentThread().interrupt();
+					}
+					throw failure;
+				}
+				try {
+					return method.invoke(client, args);
+				} catch (InvocationTargetException e) {
+					throw e.getCause();
+				}
+			});
+		return new UpdateDriver(
+			new DisconnectedDriver<TestEntity>(new Exception("test")),
+			SessionCollection.of(raw, failingClient),
+			1_000,
+			reason -> { throw new AssertionError("Unexpected disconnect", reason); });
 	}
 
 	private boolean documentExists(String id) {

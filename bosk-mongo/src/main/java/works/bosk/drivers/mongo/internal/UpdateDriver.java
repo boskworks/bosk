@@ -31,12 +31,12 @@ import static works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Out
  * This is an internal driver that only handles updates. It owns the session and
  * transaction lifecycle, runs an atomic operation as a retryable write with at
  * most one transactional fallback, and classifies database failures. A failure
- * before any write was dispatched to the MongoDB client can be retried safely:
- * transient failures are re-thrown for {@link MainDriver} to retry, and other
- * failures become a {@link DisconnectedException}. Once a write was dispatched,
- * a transient failure becomes a {@link RetryableUpdateException} without a
- * retry, and other failures disconnect and are re-thrown, because the write may
- * have applied.
+ * before any write was dispatched to the MongoDB client cannot have changed the
+ * collection: transient failures are re-thrown for {@link MainDriver} to retry,
+ * and other failures are re-thrown without disconnecting. Once a write was
+ * dispatched, a transient failure becomes a {@link RetryableUpdateException}
+ * without a retry, and other failures disconnect and are re-thrown, because
+ * the write may have applied.
  * It does not own reconnection, retries, polyfill initialization, or state
  * loading; those remain {@link MainDriver}'s job.
  * <p>
@@ -152,7 +152,7 @@ final class UpdateDriver implements BoskDriver {
 				}
 			}
 		} catch (FailedMongoClientSessionException e) {
-			throw disconnect(e);
+			throw sessionFailure(e);
 		}
 	}
 
@@ -165,7 +165,7 @@ final class UpdateDriver implements BoskDriver {
 		try (var _ = collection.newSession()) {
 			runTransactionalInCurrentSession(operation);
 		} catch (FailedMongoClientSessionException e) {
-			throw disconnect(e);
+			throw sessionFailure(e);
 		}
 	}
 
@@ -211,9 +211,10 @@ final class UpdateDriver implements BoskDriver {
 	/**
 	 * Chooses the exception an update should throw for a database failure.
 	 * <p>
-	 * A failure before any write was dispatched to the MongoDB client can be
-	 * retried safely: a transient failure is rethrown for {@link MainDriver} to
-	 * retry against the same driver, and any other failure disconnects.
+	 * A failure before any write was dispatched to the MongoDB client cannot
+	 * have changed the collection, so it is rethrown without disconnecting: a
+	 * transient failure is retried by {@link MainDriver} against the same driver,
+	 * and any other failure goes to the caller as it is.
 	 * <p>
 	 * Once a write was dispatched, its outcome may be unknown, so it must not
 	 * be replayed against a new retryable-write identity. A transient failure
@@ -232,10 +233,27 @@ final class UpdateDriver implements BoskDriver {
 				onFailure.accept(e);
 				return e;
 			}
-		} else if (MongoFailures.isTransient(e)) {
-			return e;
 		} else {
-			LOGGER.debug("MongoException is not transient; disconnecting", e);
+			LOGGER.debug("Database failure before a write was dispatched; leaving the driver connected", e);
+			return e;
+		}
+	}
+
+	/**
+	 * Chooses the exception an update should throw when a MongoDB session could
+	 * not be created. Starting a session does not write to the collection, so a
+	 * failure is classified by its cause: an interrupt or transient database
+	 * failure leaves the driver connected, as does a request error, while a
+	 * failure of the client itself still disconnects.
+	 */
+	private RuntimeException sessionFailure(FailedMongoClientSessionException e) {
+		Throwable cause = e.getCause();
+		if (cause instanceof MongoInterruptedException interrupt) {
+			return interruptFailure(interrupt);
+		} else if (cause instanceof MongoException mongoException) {
+			return databaseFailure(mongoException);
+		} else {
+			LOGGER.debug("Unable to start a MongoDB session; disconnecting", e);
 			return disconnect(e);
 		}
 	}

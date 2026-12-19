@@ -79,6 +79,36 @@ final class MongoFailures {
 	static final int WRITE_CONFLICT_CODE = 112;
 
 	/**
+	 * Whether MongoDB rejected the change stream's saved position, so the stream
+	 * cannot continue from it.
+	 * <p>
+	 * These are the failures whose error code means the saved resume token or
+	 * operation time is unusable: {@code InvalidResumeToken} (260),
+	 * {@code ChangeStreamFatalError} (280), and {@code ChangeStreamHistoryLost}
+	 * (286). Most other failures leave the saved position usable: a timeout or
+	 * step-down can clear, and an authorization error says nothing about the
+	 * position itself.
+	 */
+	static boolean isNonResumableChangeStreamError(MongoException e) {
+		return switch (e.getCode()) {
+			case INVALID_RESUME_TOKEN, CHANGE_STREAM_FATAL_ERROR, CHANGE_STREAM_HISTORY_LOST -> true;
+			default -> false;
+		};
+	}
+
+	/**
+	 * MongoDB's error code for a malformed or unrecognized resume token.
+	 */
+	static final int INVALID_RESUME_TOKEN = 260;
+
+	/**
+	 * MongoDB's error code for a fatal change-stream error that MongoDB
+	 * classifies as non-resumable, including a resume point that is no longer
+	 * available.
+	 */
+	static final int CHANGE_STREAM_FATAL_ERROR = 280;
+
+	/**
 	 * MongoDB's error code for a change stream whose resume point has aged out
 	 * of the oplog.
 	 */
