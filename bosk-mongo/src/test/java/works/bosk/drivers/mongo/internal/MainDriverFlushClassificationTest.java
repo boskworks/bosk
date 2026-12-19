@@ -119,8 +119,8 @@ class MainDriverFlushClassificationTest {
 	}
 
 	@Test
-	void nonTransientMongoExceptionNeedsReload() {
-		assertTrue(MainDriver.flushNeedsReload(
+	void nonTransientMongoExceptionDoesNotNeedReload() {
+		assertFalse(MainDriver.flushNeedsReload(
 			new MongoCommandException(MongoDriverFixture.commandResponse(13, "not authorized"), new ServerAddress())));
 	}
 

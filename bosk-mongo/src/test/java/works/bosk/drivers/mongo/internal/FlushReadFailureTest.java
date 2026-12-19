@@ -1,6 +1,8 @@
 package works.bosk.drivers.mongo.internal;
 
+import com.mongodb.MongoCommandException;
 import com.mongodb.MongoTimeoutException;
+import com.mongodb.ServerAddress;
 import java.io.IOException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -12,6 +14,7 @@ import works.bosk.Bosk;
 import works.bosk.BoskConfig;
 import works.bosk.drivers.mongo.MongoDriverSettings;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
+import works.bosk.exceptions.FlushFailureException;
 import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
@@ -19,6 +22,7 @@ import works.bosk.logback.ReplayLogsOnFailure;
 import works.bosk.testing.drivers.state.TestEntity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
 import static works.bosk.testing.BoskTestUtils.boskName;
@@ -89,4 +93,49 @@ class FlushReadFailureTest extends AbstractMongoDriverTest {
 		assertEquals(connectionsBefore, receiverConnections.get(),
 			"A flush read failure must not disconnect and reload the receiver");
 	}
+
+	@Test
+	void nonTransientFlushReadFailureDoesNotDisconnectTheReceiver() throws InvalidTypeException, IOException, InterruptedException {
+		AtomicBoolean failManifestRead = new AtomicBoolean();
+		MainDriver.setProbes(TestProbes.noop()
+			.withListenerFactory(listener -> new ForwardingChangeListener(listener) {
+				@Override
+				public void onCursorStarted(CursorStart start) throws UnrecognizedFormatException, InterruptedException, IOException, InitialStateException, TimeoutException, FailedMongoClientSessionException, InvalidCollectionContentsException {
+					if (start instanceof CursorStart.Now) {
+						receiverConnections.incrementAndGet();
+					}
+					super.onCursorStarted(start);
+				}
+			})
+			.withFindInterceptor((filter, options, cursor) -> {
+				if (filter instanceof BsonDocument document
+					&& MainDriver.MANIFEST_ID.equals(document.get("_id"))
+					&& failManifestRead.get()) {
+					throw new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
+				}
+				return cursor;
+			}));
+		Bosk<TestEntity> bosk;
+		try {
+			bosk = new Bosk<>(
+				boskName(),
+				TestEntity.class,
+				AbstractMongoDriverTest::initialState,
+				BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
+		} finally {
+			MainDriver.resetProbes();
+		}
+		flushUntilSuccess(bosk, 20_000);
+		int connectionsBefore = receiverConnections.get();
+		assertTrue(connectionsBefore >= 1, "Expected the receiver to connect during initialization");
+
+		failManifestRead.set(true);
+		assertThrows(FlushFailureException.class, bosk.driver()::flush);
+		assertEquals(connectionsBefore, receiverConnections.get(),
+			"A non-transient flush read failure must not disconnect and reload the receiver");
+
+		failManifestRead.set(false);
+		bosk.driver().flush();
+	}
+
 }

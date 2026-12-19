@@ -620,18 +620,18 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 	/**
 	 * Whether a failed flush attempt must rebuild the driver rather than retry
 	 * against the same one. A failed database read doesn't mean the receiver's
-	 * stream is broken, so it retries; a timeout, database content that no
-	 * longer matches this driver, or an oplog that no longer contains the
-	 * flush's starting point cannot be fixed by retrying against the same
-	 * barrier. A database failure that a retry could clear up is left to the
-	 * retry.
+	 * stream is broken, so it retries; that includes a request error such as an
+	 * authorization failure, which reloading cannot fix either. A timeout,
+	 * database content that no longer matches this driver, or an oplog that no
+	 * longer contains the flush's starting point cannot be fixed by retrying
+	 * against the same barrier.
 	 */
 	static boolean flushNeedsReload(Exception e) {
 		return switch (e) {
 			case FlushTimeoutException _,
 				DatabaseContentException _,
 				OplogHistoryLostException _ -> true;
-			case MongoException m -> !MongoFailures.isTransient(m);
+			case MongoException _ -> false;
 			case FlushFailureException _ -> false;
 			default -> true;
 		};

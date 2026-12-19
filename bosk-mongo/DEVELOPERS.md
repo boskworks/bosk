@@ -364,7 +364,9 @@ A flush that fails, for example because the primary stepped down, is tried once
 more. A database failure does not disconnect the driver: MongoDB has already
 retried the failed read once, and the receiver manages its own connection, so
 the flush simply runs again, waiting for a new format driver if the receiver is
-reloading. A timeout is different: it means the receiver did not reach the
+reloading. That includes a request error such as an authorization failure:
+reloading cannot fix it, and it says nothing about the format connection.
+A timeout is different: it means the receiver did not reach the
 frontier the flush asked for within the budget, and reloading is the dependable
 recovery. So is a flush that finds the database content no longer matches this
 driver, because then the receiver must reload before the state can be trusted.
