@@ -81,7 +81,7 @@ class UpdateDriverTest {
 	@AfterEach
 	void assertNoOpenTransactions(TestInfo testInfo) throws InterruptedException {
 		try {
-			mongoService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo));
+			mongoService.assertNoOpenTransactions(MongoTestSupport.clientApplicationName(testInfo));
 		} finally {
 			client.close();
 		}

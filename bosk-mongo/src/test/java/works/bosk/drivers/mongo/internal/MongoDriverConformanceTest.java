@@ -109,7 +109,7 @@ class MongoDriverConformanceTest extends PolyfillDriverConformanceTest {
 		tearDownActions.forEach(Runnable::run);
 		// Check before dropping the collection: an open transaction would make
 		// the drop wait for the server to reap it.
-		mongoService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo));
+		mongoService.assertNoOpenTransactions(MongoTestSupport.clientApplicationName(testInfo));
 		mongoService.client()
 			.getDatabase(driverSettings.database())
 			.getCollection(driverSettings.collection())

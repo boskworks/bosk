@@ -42,12 +42,12 @@ class OpenTransactionWatcherTest {
 	@Test
 	void noOpenTransaction_passes(TestInfo testInfo) throws InterruptedException {
 		assertDoesNotThrow(() ->
-			mongoService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo)));
+			mongoService.assertNoOpenTransactions(MongoTestSupport.clientApplicationName(testInfo)));
 	}
 
 	@Test
 	void transactionLeftOpen_isReported(TestInfo testInfo) throws InterruptedException {
-		String appName = SingleNodeMongoService.clientApplicationName(testInfo);
+		String appName = MongoTestSupport.clientApplicationName(testInfo);
 		try (MongoClient client = MongoClients.create(mongoService.clientSettings(testInfo))) {
 			MongoCollection<Document> collection = client.getDatabase(DATABASE).getCollection(COLLECTION);
 			// Create the collection outside the transaction so that aborting the

@@ -54,7 +54,7 @@ abstract class AbstractMongoDriverTest extends MongoDriverFixture {
 	 * Fails if a client of this test left a transaction open on the server.
 	 */
 	protected static void assertNoOpenTransactions(TestInfo testInfo) throws InterruptedException {
-		mongoService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo));
+		mongoService.assertNoOpenTransactions(MongoTestSupport.clientApplicationName(testInfo));
 	}
 
 	public static TestEntity initialState(Bosk<TestEntity> testEntityBosk) throws InvalidTypeException {

@@ -78,7 +78,7 @@ class MultiNodeMongoService implements MongoTestService {
 	@Override
 	public MongoClientSettings clientSettings(TestInfo testInfo) {
 		return MongoClientSettings.builder(baseSettings())
-			.applicationName(SingleNodeMongoService.clientApplicationName(testInfo))
+			.applicationName(MongoTestSupport.clientApplicationName(testInfo))
 			.build();
 	}
 
@@ -91,7 +91,7 @@ class MultiNodeMongoService implements MongoTestService {
 	public void assertNoOpenTransactions(String applicationName) throws InterruptedException {
 		for (int member = 0; member < MEMBER_COUNT; member++) {
 			try (MongoClient client = MongoClients.create(memberSettings(member))) {
-				SingleNodeMongoService.assertNoOpenTransactions(client, applicationName);
+				MongoTestSupport.assertNoOpenTransactions(client, applicationName);
 			}
 		}
 	}
@@ -366,7 +366,7 @@ class MultiNodeMongoService implements MongoTestService {
 	private static final int[] MEMBER_PORTS = freePorts(MEMBER_COUNT);
 	private static final List<ServerAddress> MEMBER_ADDRESSES = addresses();
 	private static final DockerImageName MONGO_IMAGE =
-		SingleNodeMongoService.newImageFromDockerfile("mongo", "src/test/resources/multi-node-mongo.dockerfile");
+		MongoTestSupport.newImageFromDockerfile("mongo", "src/test/resources/multi-node-mongo.dockerfile");
 
 	static {
 		startContainer();

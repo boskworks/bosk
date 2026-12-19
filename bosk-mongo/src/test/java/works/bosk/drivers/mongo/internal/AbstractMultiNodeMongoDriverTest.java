@@ -33,7 +33,7 @@ abstract class AbstractMultiNodeMongoDriverTest extends MongoDriverFixture {
 	@AfterEach
 	void runTearDown(TestInfo testInfo) throws InterruptedException {
 		tearDown(testInfo);
-		multiNodeService.assertNoOpenTransactions(SingleNodeMongoService.clientApplicationName(testInfo));
+		multiNodeService.assertNoOpenTransactions(MongoTestSupport.clientApplicationName(testInfo));
 	}
 
 	@Override
