@@ -1,8 +1,11 @@
 package works.bosk.drivers.mongo.internal;
 
+import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import works.bosk.Bosk;
 import works.bosk.BoskConfig;
+import works.bosk.Catalog;
 import works.bosk.DriverFactory;
 import works.bosk.Identifier;
 import works.bosk.Reference;
@@ -140,6 +144,25 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 		}
 	}
 
+	@Test
+	void replacementWithSubPartsConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws Exception {
+		MongoDriverSettings refurbished = refurbishedSettings();
+		runUpdateConcurrentWithFormatChange(testInfo, refurbished, (victim, refs) -> {
+			Catalog<TestEntity> newCatalog = Catalog.of(
+				TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("must not be lost"),
+				TestEntity.empty(entity124, refs.childCatalog(entity124)));
+			victim.driver().submitReplacement(refs.catalog(), newCatalog);
+		});
+
+		Bosk<TestEntity> verifier = newBosk(testInfo, refurbished, "verifier");
+		Refs verifierRefs = verifier.buildReferences(Refs.class);
+		verifier.driver().flush();
+		try (var _ = verifier.readSession()) {
+			assertEquals("must not be lost", stringOf(verifierRefs, entity123).value(),
+				"A sub-part replacement concurrent with a format change must be applied, not lost");
+		}
+	}
+
 	private Reference<String> stringOf(Refs refs, Identifier entity) throws InvalidTypeException {
 		return refs.catalog().then(entity).then(String.class, "string");
 	}
@@ -161,14 +184,16 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 	) throws Exception {
 		BlockingGate eventGate = new BlockingGate("the victim bosk's change events");
 		CountDownLatch writeAttempted = new CountDownLatch(1);
+		CountDownLatch waitingForReconnect = new CountDownLatch(1);
 		AtomicBoolean interceptWrites = new AtomicBoolean(false);
 
-		Bosk<TestEntity> victim = newVictimBosk(testInfo, eventGate, writeAttempted, interceptWrites);
+		Bosk<TestEntity> victim = newVictimBosk(testInfo, eventGate, writeAttempted, waitingForReconnect, interceptWrites);
 		Refs victimRefs = victim.buildReferences(Refs.class);
 		AtomicReference<Throwable> updateFailure = new AtomicReference<>();
 
 		try {
 			newBosk(testInfo, refurbishedSettings, "refurbisher").getDriver(MongoDriver.class).refurbish();
+			Map<String, BsonDocument> before = snapshot();
 
 			// Submit from another thread: the update is expected to block while the
 			// driver reconnects, which cannot happen until we release the gate below.
@@ -183,6 +208,10 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 			updater.start();
 
 			assertTrue(writeAttempted.await(30, SECONDS), "The update should reach the database");
+			assertTrue(waitingForReconnect.await(30, SECONDS),
+				"The stale update should finish its attempt and wait for the driver to reconnect");
+			assertEquals(before, snapshot(),
+				"A stale-format update must not modify any document in the collection");
 			eventGate.release();
 			updater.join(60_000);
 			assertFalse(updater.isAlive(), "The update should finish once the driver has reconnected");
@@ -191,6 +220,23 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 		}
 
 		assertNull(updateFailure.get(), "The update should not fail: the driver reconnects and retries it");
+	}
+
+	private Map<String, BsonDocument> snapshot() {
+		Map<String, BsonDocument> result = new TreeMap<>();
+		try (var cursor = collection().find().cursor()) {
+			while (cursor.hasNext()) {
+				BsonDocument document = cursor.next();
+				result.put(document.getString("_id").getValue(), document);
+			}
+		}
+		return result;
+	}
+
+	private MongoCollection<BsonDocument> collection() {
+		return mongoService.client()
+			.getDatabase(driverSettings.database())
+			.getCollection(driverSettings.collection(), BsonDocument.class);
 	}
 
 	@FunctionalInterface
@@ -202,6 +248,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 		TestInfo testInfo,
 		BlockingGate eventGate,
 		CountDownLatch writeAttempted,
+		CountDownLatch waitingForReconnect,
 		AtomicBoolean interceptWrites
 	) {
 		MainDriver.setProbes(TestProbes.noop()
@@ -213,6 +260,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 						super.onEvent(event);
 					}
 				})
+			.withPrePublicationWaitAction(waitingForReconnect::countDown)
 			.withWriteInterceptor(filter -> {
 				if (interceptWrites.get()) {
 					writeAttempted.countDown();
