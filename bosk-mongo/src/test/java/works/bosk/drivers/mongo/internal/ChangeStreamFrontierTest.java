@@ -9,6 +9,7 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -30,9 +31,9 @@ import static com.mongodb.client.model.Filters.exists;
 import static com.mongodb.client.model.Filters.gt;
 import static com.mongodb.client.model.Sorts.ascending;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static works.bosk.drivers.mongo.internal.AbstractFormatDriver.lastWriteFilter;
 import static works.bosk.drivers.mongo.internal.BsonFormatter.DocumentFields;
@@ -85,17 +86,12 @@ class ChangeStreamFrontierTest extends AbstractMongoDriverTest {
 				session.commitTransaction();
 			}
 
-			long deadline = System.nanoTime() + SECONDS.toNanos(30);
-			while (events.size() < transactionDocuments && System.nanoTime() < deadline) {
-				ChangeStreamDocument<BsonDocument> event = cursor.tryNext();
-				if (event != null) {
-					events.add(event);
+			assertTimeoutPreemptively(EVENT_TIMEOUT, () -> {
+				for (int i = 0; i < transactionDocuments; i++) {
+					events.add(cursor.next());
 				}
-			}
+			}, "Every document in the transaction must produce an event");
 		}
-
-		assertEquals(transactionDocuments, events.size(),
-			"Every document in the transaction must produce an event");
 
 		// The replica set is shared by every test, so its oplog contains other
 		// transactions; without the namespace filter, getLast() could be
@@ -134,25 +130,17 @@ class ChangeStreamFrontierTest extends AbstractMongoDriverTest {
 		database.createCollection(driverSettings.collection());
 		collection.insertOne(stateWrite("w1"));
 
-		List<ChangeStreamDocument<BsonDocument>> events = new ArrayList<>();
 		try (MongoChangeStreamCursor<ChangeStreamDocument<BsonDocument>> cursor =
 				collection.watch(List.of(match(lastWriteFilter())))
 					.maxAwaitTime(200, MILLISECONDS)
 					.cursor()) {
 			collection.insertOne(stateWrite("w2"));
 
-			long deadline = System.nanoTime() + SECONDS.toNanos(30);
-			while (events.isEmpty() && System.nanoTime() < deadline) {
-				ChangeStreamDocument<BsonDocument> event = cursor.tryNext();
-				if (event != null) {
-					events.add(event);
-				}
-			}
+			assertTimeoutPreemptively(EVENT_TIMEOUT, () ->
+				assertEquals(stateWrite("w2"), cursor.next().getFullDocument(),
+					"The cursor must not replay writes made before it opened"),
+				"The cursor must report the later write");
 		}
-
-		assertEquals(List.of(stateWrite("w2")),
-			events.stream().map(ChangeStreamDocument::getFullDocument).toList(),
-			"The cursor must not replay writes made before it opened");
 	}
 
 	private static BsonDocument stateWrite(String suffix) {
@@ -171,6 +159,8 @@ class ChangeStreamFrontierTest extends AbstractMongoDriverTest {
 			.runCommand(new BsonDocument("hello", new BsonInt32(1)), BsonDocument.class);
 		return hello.getDocument("$clusterTime").getTimestamp("clusterTime");
 	}
+
+	private static final Duration EVENT_TIMEOUT = Duration.ofSeconds(30);
 
 	private static int countAt(MongoDatabase database, String collectionName, BsonTimestamp time) {
 		BsonDocument command = new BsonDocument("find", new BsonString(collectionName))

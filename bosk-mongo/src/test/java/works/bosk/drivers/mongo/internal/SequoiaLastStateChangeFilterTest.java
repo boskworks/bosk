@@ -1,7 +1,6 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.client.MongoCollection;
-import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
@@ -20,8 +19,7 @@ import works.bosk.testing.drivers.state.TestEntity;
 
 import static com.mongodb.client.model.Aggregates.match;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static java.util.concurrent.TimeUnit.SECONDS;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
 import static works.bosk.testing.BoskTestUtils.boskName;
 
@@ -66,12 +64,9 @@ class SequoiaLastStateChangeFilterTest extends AbstractMongoDriverTest {
 				new BsonDocument("$set", new BsonDocument("state.string", new BsonString("filter test"))
 					.append(BsonFormatter.DocumentFields.writeId.name(), WriteRole.LAST.newWriteId())));
 
-			ChangeStreamDocument<BsonDocument> event = null;
-			long deadline = System.nanoTime() + SECONDS.toNanos(10);
-			while (event == null && System.nanoTime() < deadline) {
-				event = cursor.tryNext();
-			}
-			assertNotNull(event, "The probe filter must match a Sequoia state write");
+			var event = cursor.next();
+			assertEquals(SequoiaFormatDriver.DOCUMENT_ID, event.getDocumentKey().get("_id"),
+				"The probe filter must match a Sequoia state write");
 		}
 	}
 }
