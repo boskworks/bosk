@@ -468,7 +468,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		// These reads catch a collection this driver can no longer follow: another
 		// format has a different epoch, and a root deleted without replacement is
 		// missing, so fail and reload instead of waiting for writes we never see.
-		// A same-format refurbish keeps the epoch; the receiver's reload catches it.
+		// A same-format refurbish keeps the epoch and the root, so its root write
+		// is a normal state event that the flush can wait for.
 		collection.requireNoTransaction();
 
 		// We don't bother applying the deadline to requireExpectedEpoch.
@@ -485,9 +486,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * A collection rewritten into another format has a different epoch, and so
 	 * does a reinitialized collection, so a flush fails and reloads rather than
 	 * waiting for writes that belong to the new collection.
-	 * A same-format refurbish keeps the epoch, but it deletes the root, which
-	 * makes the receiver reload; its writes are state writes, so a flush waits
-	 * for them in any case.
+	 * A same-format refurbish keeps the epoch and updates the root in place,
+	 * so a flush waits for its root write as it would for any other state write.
 	 * The root check covers a root deleted without replacing the collection.
 	 * <p>
 	 * This runs before the flush's deadline starts, and is deliberately not
@@ -831,6 +831,57 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		fieldValues.put(DocumentFields.state.name(), initialState);
 
 		return fieldValues;
+	}
+
+	/**
+	 * Builds the update that writes {@code rootDocument}, preserving an existing
+	 * root document in place.
+	 * <p>
+	 * If there is no root document, the returned update upserts
+	 * {@code rootDocument}. Otherwise, the filter identifies the document, so
+	 * the update sets every field except {@code _id} and unsets top-level fields
+	 * the new document no longer has.
+	 */
+	protected BsonDocument rootUpdateDocument(BsonDocument rootDocument) {
+		BsonDocument existingRootDocument = collection
+			.find(rootDocumentsFilter())
+			.limit(1)
+			.first();
+		BsonDocument update;
+		if (existingRootDocument == null) {
+			update = new BsonDocument("$set", rootDocument);
+		} else {
+			BsonDocument set = rootDocument.clone();
+			// MongoDB rejects a $set of _id on an existing document, even when the
+			// value is unchanged; the filter identifies the document.
+			set.remove(DocumentFields._id.name());
+			update = new BsonDocument("$set", set);
+			BsonDocument unset = new BsonDocument();
+			for (String field : existingRootDocument.keySet()) {
+				if (!rootDocument.containsKey(field)) {
+					unset.put(field, BsonNull.VALUE);
+				}
+			}
+			if (!unset.isEmpty()) {
+				update.put("$unset", unset);
+			}
+		}
+		return update;
+	}
+
+	/**
+	 * Called when a change event removed a top-level field other than {@link DocumentFields#state state},
+	 * <p>
+	 * State tree data lives under the {@code state} field, so removing any other
+	 * top-level field requires no downstream update. The {@code epoch} field is
+	 * the exception, but {@link #validateEventEpoch} rejects an update that
+	 * removes it before this method is called. Other metadata fields are either
+	 * transient markers, such as {@code lockId}, refreshed bookkeeping, such as
+	 * {@code writeId} and {@code diagnostics}, or fields retained by an older
+	 * representation that a refurbish removes.
+	 */
+	protected void ignoreRemovedMetadataField(String dottedName) {
+		LOGGER.debug("Ignoring removal of metadata field {}", dottedName);
 	}
 
 	protected boolean isManifestID(BsonValue documentId) {

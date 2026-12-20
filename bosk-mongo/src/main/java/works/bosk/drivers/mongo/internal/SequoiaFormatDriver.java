@@ -151,7 +151,7 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 		// a transaction that makes this state document write and the manifest write atomic.
 		BsonDocument document = initialDocument(initialState, DOCUMENT_ID);
 		fieldTracker.seed(DOCUMENT_ID, document);
-		BsonDocument update = new BsonDocument("$set", document);
+		BsonDocument update = rootUpdateDocument(document);
 		BsonDocument filter = documentFilter(rootRef);
 		UpdateOptions options = new UpdateOptions().upsert(true);
 		LOGGER.debug("** Initial upsert for {}", DOCUMENT_ID);
@@ -215,15 +215,19 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 					try (
 						var _ = context.withOnly(diagnosticAttributes)
 					) {
-						replaceUpdatedFields(updateDescription.getUpdatedFields());
-						deleteRemovedFields(updateDescription.getRemovedFields(), event.getOperationType());
+						int stateUpdates = replaceUpdatedFields(updateDescription.getUpdatedFields());
+						int stateDeletions = deleteRemovedFields(updateDescription.getRemovedFields(), event.getOperationType());
+						if (stateUpdates + stateDeletions > 1) {
+							LOGGER.warn("Unexpected update changes {} state fields on {}; expected at most one",
+								stateUpdates + stateDeletions, updateDocId.getValue());
+						}
 					}
 				}
 			} break;
 			case DELETE: {
 				// The only state document is the root, so its deletion means the
-				// stored state is gone. Outside a refurbish, the driver never
-				// deletes it, so the deletion signals a rewrite: reload.
+				// stored state is gone. Only a format-changing refurbish deletes it,
+				// so the deletion signals a rewrite: reload.
 				throw new CollectionRewrittenException("Root document has been deleted", event.getOperationType());
 			}
 			default: {
@@ -291,14 +295,18 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 	/**
 	 * Call <code>downstream.{@link BoskDriver#submitReplacement submitReplacement}</code>
 	 * for each updated field.
+	 *
+	 * @return the number of fields under {@code state} encountered
 	 */
-	private void replaceUpdatedFields(@Nullable BsonDocument updatedFields) {
+	private int replaceUpdatedFields(@Nullable BsonDocument updatedFields) {
+		int stateFields = 0;
 		if (updatedFields == null) {
 			LOGGER.trace("| (No updated fields; nothing to replace)");
 		} else {
 			for (Map.Entry<String, BsonValue> entry : updatedFields.entrySet()) {
 				String dottedName = entry.getKey();
 				if (dottedName.startsWith(DocumentFields.state.name())) {
+					stateFields++;
 					Reference<Object> ref;
 					try {
 						ref = referenceTo(dottedName, rootRef);
@@ -314,18 +322,23 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 				}
 			}
 		}
+		return stateFields;
 	}
 
 	/**
 	 * Call <code>downstream.{@link BoskDriver#submitDeletion submitDeletion}</code>
 	 * for each removed field.
+	 *
+	 * @return the number of fields under {@code state} encountered
 	 */
-	private void deleteRemovedFields(@Nullable List<String> removedFields, OperationType operationType) throws UnprocessableEventException {
+	private int deleteRemovedFields(@Nullable List<String> removedFields, OperationType operationType) throws UnprocessableEventException {
+		int stateFields = 0;
 		if (removedFields == null) {
 			LOGGER.trace("| (No removed fields; nothing to delete)");
 		} else {
 			for (String dottedName : removedFields) {
 				if (dottedName.startsWith(DocumentFields.state.name())) {
+					stateFields++;
 					Reference<Object> ref;
 					try {
 						ref = referenceTo(dottedName, rootRef);
@@ -336,10 +349,11 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 					LOGGER.debug("| Delete {}", ref);
 					downstream.submitDeletion(ref);
 				} else {
-					throw new UnprocessableEventException("Deletion of metadata field " + dottedName, operationType);
+					ignoreRemovedMetadataField(dottedName);
 				}
 			}
 		}
+		return stateFields;
 	}
 
 	@Override

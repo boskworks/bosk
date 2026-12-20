@@ -80,6 +80,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	private final BsonSurgeon bsonSurgeon;
 	private final Demultiplexer demultiplexer = new Demultiplexer();
 	private final List<Reference<? extends EnumerableByIdentifier<?>>> graftPoints;
+	private final BoskInfo<R> boskInfo;
 
 	private static final BsonString ROOT_DOCUMENT_ID = new BsonString("|");
 
@@ -104,6 +105,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			epoch
 		);
 		this.description = getClass().getSimpleName() + ": " + driverSettings;
+		this.boskInfo = boskInfo;
 		this.settings = driverSettings;
 		this.format = format;
 		this.graftPoints = format.graftPoints().stream()
@@ -422,7 +424,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 		}
 		BsonDocument rootDocument = initialDocument(initialState, ROOT_DOCUMENT_ID);
 		fieldTracker.seed(ROOT_DOCUMENT_ID, rootDocument);
-		BsonDocument update = new BsonDocument("$set", rootDocument);
+		BsonDocument update = rootUpdateDocument(rootDocument);
 		BsonDocument filter = rootDocumentsFilter();
 		filter.put("_id", ROOT_DOCUMENT_ID);
 		UpdateOptions options = new UpdateOptions().upsert(true);
@@ -678,7 +680,15 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 				Reference<?> topmostRef = documentIdToRef(documentIdOf(topmostEvent).getValue(), topmostEvent);
 				UpdateDescription updateDescription = topmostEvent.getUpdateDescription();
 				if (updateDescription != null) {
-					replaceUpdatedFields(topmostRef, updateDescription.getUpdatedFields(), subpartDocuments(priorEvents), topmostEvent.getOperationType());
+					BsonDocument updatedFields = updateDescription.getUpdatedFields();
+					if (updatesState(updatedFields)) {
+						replaceUpdatedFields(topmostRef, updatedFields, subpartDocuments(priorEvents), topmostEvent.getOperationType());
+					} else {
+						// The root update changed only metadata. Any state change in this
+						// transaction is in the part documents written earlier, as in a
+						// same-format refurbish whose root stub state is unchanged.
+						submitChangedSubparts(priorEvents);
+					}
 					deleteRemovedFields(topmostRef, updateDescription.getRemovedFields(), topmostEvent.getOperationType());
 				}
 			} break;
@@ -705,6 +715,52 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 		return WriteRole.of(writeIdOf(event))
 			.filter(WriteRole.PART::equals)
 			.isPresent();
+	}
+
+	private static boolean updatesState(@Nullable BsonDocument updatedFields) {
+		return updatedFields != null
+			&& updatedFields.keySet().stream().anyMatch(name -> name.startsWith(DocumentFields.state.name()));
+	}
+
+	/**
+	 * Submits replacements for prior sub-part writes whose content changed.
+	 * <p>
+	 * Because there is no topmost state field to gather into, each changed part
+	 * is submitted separately, so this can produce multiple downstream updates
+	 * from one change event. Unchanged part rewrites are skipped so they do not
+	 * fire hooks.
+	 * <p>
+	 * This occurs when a same-format refurbish rewrites part documents while
+	 * changing only root metadata, typically to materialize polyfilled fields
+	 * for readers whose data structure treats them as optional fields. Normal
+	 * Pando updates carry their state change in the topmost document, so they
+	 * never reach this path.
+	 */
+	private void submitChangedSubparts(List<ChangeStreamDocument<BsonDocument>> priorEvents) throws UnprocessableEventException {
+		for (ChangeStreamDocument<BsonDocument> event : priorEvents) {
+			if (isPart(event)) {
+				Reference<?> ref = documentIdToRef(documentIdOf(event).getValue(), event);
+				BsonDocument state = fullDocumentForSubPart(event).getDocument(DocumentFields.state.name(), null);
+				if (state == null) {
+					throw new UnprocessableEventException("Missing state field", event.getOperationType());
+				}
+				submitReplacementIfChanged(ref, state);
+			}
+		}
+	}
+
+	private <T> void submitReplacementIfChanged(Reference<T> ref, BsonDocument state) {
+		T newValue = formatter.document2object(state, ref);
+		boolean changed;
+		try (var _ = boskInfo.bosk().readSession()) {
+			changed = !newValue.equals(ref.valueIfExists());
+		}
+		if (changed) {
+			LOGGER.debug("Replacing changed sub-part downstream {}", ref);
+			downstream.submitReplacement(ref, newValue);
+		} else {
+			LOGGER.debug("Ignoring unchanged sub-part {}", ref);
+		}
 	}
 
 	private @NonNull BsonDocument fullDocumentForSubPart(ChangeStreamDocument<BsonDocument> event) {
@@ -1153,7 +1209,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 					LOGGER.debug("| Delete {}", ref);
 					downstream.submitDeletion(ref);
 				} else {
-					throw new UnprocessableEventException("Deletion of metadata field " + dottedName, operationType);
+					ignoreRemovedMetadataField(dottedName);
 				}
 			}
 		}

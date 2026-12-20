@@ -161,6 +161,14 @@ However, there are three major differences between `refurbish` and this read-the
 3. `refurbish` updates and modernizes the internal metadata fields, while read-then-write does not.
 
 The implementation of `refurbish` uses a multi-document transaction to read, deserialize, re-serialize, and write the database contents atomically.
+
+A refurbish that changes the format deletes the old root,
+so connected drivers reload into the new format.
+A refurbish that keeps the same database format updates the root document in place.
+It removes top-level fields the current code no longer recognizes, including `lockId`;
+the receiver ignores those metadata removals.
+Connected drivers therefore process the resulting writes without reconnecting.
+
 The MongoDB client library retries the transaction on transient failures within its timeout budget, which scales with `timescaleMS`,
 and retries commit attempts whose result is unknown.
 A failed `refurbish` transaction is reported to the caller without disconnecting the current format connection.
@@ -309,9 +317,9 @@ and replace the current `FormatDriver`.
 
 If instead the collection has been rewritten, `onEvent` throws
 `CollectionRewrittenException`: a manifest that describes a different format,
-a deleted root state document, or a same-format refurbish.
+or a deleted root state document.
 This is expected rather than exceptional;
-it happens in particular when another bosk performs a `refurbish`.
+it happens in particular when another bosk refurbishes the collection into a different format.
 The driver replaces the format connection and reloads the state without treating it as a problem.
 
 The `FormatDriver` keeps a `FlushBarrier` that records the frontier of the last
@@ -337,9 +345,9 @@ The epoch reads are deliberately outside it: they are a fixed pair, and each is
 bounded by the client's operation timeout.
 Those reads make a flush fail and reload when it can no longer follow the
 collection: another format has a different epoch, and a root deleted without
-replacement is missing. A same-format refurbish keeps the epoch and rewrites the
-root in one transaction, so the receiver's reload on that deletion is what
-catches it, and the flush retries against the new state.
+replacement is missing. A same-format refurbish keeps the epoch and updates the
+root in place, so its root write is a state write that the flush waits for
+normally.
 The write a Pando flush waits for is a `last:` write; in Sequoia it is the
 root document write.
 An acknowledged write is already in the oplog when `flush()` begins, because
@@ -416,14 +424,14 @@ configured read preference: a secondary there costs flush latency, because the
 receiver falls behind, but not correctness.
 
 Pando treats a deletion of the root state document as disruptive: `onEvent`
-throws, and the receiver reconnects and reloads. Outside a refurbish, Bosk never
-deletes the root document, and a `DELETE` cannot carry a `writeId`, so a root
-deletion means the collection has been rewritten by something else. A refurbish
-deletes and rewrites the root in one transaction, so the reload sees the new
-state. A transaction with no `last:` write—only deletes, or only `part:` or
-`pdel:` writes—stays queued, and its changes never reach the assembled state.
-A state write with no `writeId`, or an unrecognized one, is rejected, and the
-driver reloads.
+throws, and the receiver reconnects and reloads. Bosk deletes the root only when
+refurbishing into another format, and a `DELETE` cannot carry a `writeId`, so a
+root deletion means the collection has been rewritten by something else. A
+format-changing refurbish deletes and rewrites the root in one transaction, so the
+reload sees the new state. A transaction with no `last:` write—only deletes, or
+only `part:` or `pdel:` writes—stays queued, and its changes never reach the
+assembled state. A state write with no `writeId`, or an unrecognized one, is
+rejected, and the driver reloads.
 
 #### Division of responsibilities
 
