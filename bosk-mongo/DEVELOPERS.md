@@ -688,6 +688,11 @@ The coordinating primitive is `BlockingGate` (in `lib-testing`): the background 
 calls `signal()` when it reaches the blocking point and blocks on `awaitRelease(...)`,
 and the test waits for the signal, does whatever it needs to do while the operation is
 paused, and then calls `release()`.
+Tests use gates, latches, and listener callbacks rather than sleeping or polling; timeouts
+on those waits are only hang guards. Tests should use `SHORT_TIMESCALE` when they exercise
+a situation in which the time interval expires, and `LONG_TIMESCALE` when they expect
+operations to proceed without timing out, though a few tests need a specific intermediate
+value for their timing.
 
 These probes cover the interleavings we care about without wrapping the `MongoClient`.
 Fault injection is a separate concern. For errors that arise in our own code (such as
