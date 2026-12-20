@@ -33,7 +33,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.slf4j.event.Level.WARN;
-import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
 import static works.bosk.testing.BoskTestUtils.boskName;
 
 /**
@@ -108,7 +107,7 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 		RetryableUpdateException e = assertThrows(RetryableUpdateException.class,
 			() -> bosk.driver().submitReplacement(entry,
 				TestEntity.empty(entity123, refs.childCatalog(entity123)).withString("first")));
-		assertEquals(Duration.ofMillis(SHORT_TIMESCALE), e.retryAfter());
+		assertEquals(Duration.ofMillis(driverSettings.timescaleMS()), e.retryAfter());
 		assertEquals(connectionsBefore, receiverConnections.get(),
 			"A transient update failure must not disconnect and reload the receiver");
 
@@ -155,6 +154,8 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 
 	@Test
 	void nonTransientFailureAfterWrite_isNotRetried() throws InvalidTypeException, IOException, InterruptedException {
+		// This test waits for the receiver to reconnect after the failure.
+		useShortTimescale();
 		AtomicBoolean failAfterWrite = new AtomicBoolean();
 		AtomicInteger writes = new AtomicInteger();
 		Bosk<TestEntity> bosk = newBosk(

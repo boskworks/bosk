@@ -64,6 +64,9 @@ public class ManifestTest extends AbstractMongoDriverTest {
 
 	@Test
 	void manifestVersionBump_disconnects(TestInfo testInfo) throws IOException, InterruptedException {
+		// After a manifest version bump, the receiver cannot reload, so flush
+		// waits out the reinitialization timeout before failing.
+		useShortTimescale();
 		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 
 		Bosk<TestEntity> bosk = new Bosk<>(
