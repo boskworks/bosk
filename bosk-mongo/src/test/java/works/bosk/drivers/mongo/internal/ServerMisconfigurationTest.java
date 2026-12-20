@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.slf4j.event.Level.WARN;
 import static works.bosk.drivers.mongo.MongoDriverSettings.InitialDatabaseUnavailableMode.FAIL_FAST;
 import static works.bosk.drivers.mongo.internal.SingleNodeMongoService.newPlainMongoContainer;
+import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
 
 /**
  * Separated out from other tests because this involves booting a custom
@@ -79,7 +80,7 @@ public class ServerMisconfigurationTest {
 						clientSettings,
 						MongoDriverSettings.builder()
 							.database("bosk_" + getClass().getSimpleName())
-							.timescaleMS(100)
+							.timescaleMS(SHORT_TIMESCALE)
 							.initialDatabaseUnavailableMode(FAIL_FAST)
 							.build(),
 						new BsonSerializer()

@@ -6,7 +6,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import org.bson.BsonDocument;
 import org.bson.BsonInt32;
@@ -27,6 +26,8 @@ import works.bosk.exceptions.RetryableFlushException;
 import works.bosk.junit.Injected;
 import works.bosk.logback.BoskLogFilter;
 import works.bosk.testing.drivers.state.TestEntity;
+
+import static works.bosk.drivers.mongo.internal.TestParameters.SHORT_TIMESCALE;
 
 /**
  * One Bosk's connection to the test MongoDB: the settings that determine how it
@@ -79,17 +80,6 @@ abstract class MongoDriverFixture {
 	void clearTearDown(TestInfo testInfo) {
 		logTest("/=== Start", testInfo);
 		tearDownActions = new ArrayDeque<>();
-//		tearDownActions.addLast(() ->  {
-//			try {
-//				LOGGER.debug("Sleeping after teardown");
-//				Thread.sleep(10_000);
-//			} catch (InterruptedException e) {
-//				LOGGER.debug("Interrupted", e);
-//				Thread.interrupted();
-//			} finally {
-//				LOGGER.debug("Done sleeping");
-//			}
-//		});
 	}
 
 	/**
@@ -126,6 +116,18 @@ abstract class MongoDriverFixture {
 		);
 	}
 
+	/**
+	 * Uses {@link TestParameters#SHORT_TIMESCALE} for this test.
+	 * Call this from a test method before creating any {@link Bosk}, so a test
+	 * that waits for a timeout only in one method can keep the standard
+	 * timescale for the other methods in its class.
+	 */
+	protected void useShortTimescale() {
+		driverSettings = driverSettings.toBuilder()
+			.timescaleMS(SHORT_TIMESCALE)
+			.build();
+	}
+
 	protected void suppressLogging(Level level, Class<?>... loggers) {
 		logController.suppressLogging(level, loggers);
 	}
@@ -150,15 +152,11 @@ abstract class MongoDriverFixture {
 				bosk.driver().flush();
 				return;
 			} catch (RetryableFlushException e) {
-				long remainingNanos = deadlineNanos - System.nanoTime();
-				if (remainingNanos <= 0) {
-					throw new AssertionError("Flush did not succeed within " + budgetMs + "ms", e);
-				}
-				long retryAfterNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(1, e.retryAfter().toMillis()));
-				TimeUnit.NANOSECONDS.sleep(Math.min(retryAfterNanos, remainingNanos));
 				if (System.nanoTime() - deadlineNanos >= 0) {
 					throw new AssertionError("Flush did not succeed within " + budgetMs + "ms", e);
 				}
+				// Retry immediately; this helper does not model an application's
+				// backoff delay.
 			} catch (IOException e) {
 				throw new AssertionError("Flush failed", e);
 			}

@@ -5,7 +5,6 @@ import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.client.model.changestream.OperationType;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -14,7 +13,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.bson.BsonDocument;
@@ -39,6 +37,7 @@ import works.bosk.junit.InjectorMethod;
 import works.bosk.logback.ReplayLogsOnFailure;
 import works.bosk.testing.drivers.state.TestEntity;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -296,12 +295,19 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 			session.commitTransaction();
 		}
 
-		assertEventually(
-			() -> disconnections.stream().anyMatch(t -> String.valueOf(t).contains(messagePart)),
+		CountDownLatch reloaded = new CountDownLatch(1);
+		// Registering after the commit is safe: registerHook runs the hook on
+		// the current state before returning, so it sees a reload that already
+		// happened.
+		bosk.hookRegistrar().registerHook("reloaded", bosk.rootReference(), ref -> {
+			if (expectedString.equals(ref.value().string())) {
+				reloaded.countDown();
+			}
+		});
+		assertTrue(reloaded.await(30, SECONDS),
+			"The reconnect must reload the operator's edit; saw " + rootString(bosk));
+		assertTrue(disconnections.stream().anyMatch(t -> String.valueOf(t).contains(messagePart)),
 			"A malformed writeId role must disconnect the receiver: " + disconnections);
-		assertEventually(
-			() -> expectedString.equals(rootString(bosk)),
-			"The reconnect must reload the operator's edit");
 	}
 
 	@FunctionalInterface
@@ -371,17 +377,6 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 		} catch (InvalidTypeException e) {
 			throw new AssertionError(e);
 		}
-	}
-
-	private static void assertEventually(BooleanSupplier condition, String description) throws InterruptedException {
-		long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-		while (System.nanoTime() < deadline) {
-			if (condition.getAsBoolean()) {
-				return;
-			}
-			Thread.sleep(10);
-		}
-		assertTrue(condition.getAsBoolean(), description);
 	}
 
 	private static @Nullable WriteRole roleOf(ChangeStreamDocument<BsonDocument> event) {

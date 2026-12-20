@@ -2,11 +2,10 @@ package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.client.MongoCollection;
 import java.io.IOException;
-import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.bson.BsonDocument;
 import org.bson.BsonString;
@@ -43,6 +42,7 @@ import works.bosk.junit.InjectorMethod;
 import works.bosk.logback.BoskLogFilter;
 import works.bosk.testing.drivers.state.TestEntity;
 
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -148,51 +148,43 @@ class RecoveryTest {
 		@Injected FlushOrWait flushOrWait;
 
 		/**
-		 * Asserts that {@code actual} eventually equals {@code expected}.
-		 * In FLUSH mode, the driver is flushed and {@code actual} is evaluated once.
-		 * In WAIT mode, it is evaluated repeatedly with exponential backoff
-		 * until it matches or the {@link #WAIT_BUDGET} elapses,
-		 * so the test asserts that the driver eventually recovers on its own
-		 * rather than sleeping for a fixed time and hoping.
-		 * <p>
-		 * {@code actual} is evaluated with a read session open on the current thread.
+		 * Asserts that the bosk root equals {@code expected}.
+		 * In FLUSH mode, the driver is flushed and the state is checked once.
+		 * In WAIT mode, the test waits for a state update hook to observe the
+		 * expected root, so the driver must recover on its own without flushing.
 		 */
-		<T> void assertEventuallyEquals(Bosk<?> bosk, T expected, Supplier<T> actual) throws IOException, InterruptedException {
+		void assertEventuallyEquals(Bosk<TestEntity> bosk, TestEntity expected) throws IOException, InterruptedException {
 			if (flushOrWait == FlushOrWait.FLUSH) {
 				bosk.driver().flush();
-				assertEquals(expected, readUnderSession(bosk, actual));
+				try (var _ = bosk.readSession()) {
+					assertEquals(expected, bosk.rootReference().value());
+				}
 			} else {
-				assertEventuallyRecovers(bosk, expected, actual);
+				assertEventuallyRecovers(bosk, expected);
 			}
 		}
 
 		/**
-		 * Asserts that {@code actual} eventually equals {@code expected} without
+		 * Asserts that the bosk root eventually equals {@code expected} without
 		 * flushing, in both {@link FlushOrWait} modes.
 		 * <p>
 		 * Use this for changes a flush does not promise to observe, such as a
 		 * write made directly to the database that the receiver rejects and
 		 * reloads.
 		 */
-		<T> void assertEventuallyRecovers(Bosk<?> bosk, T expected, Supplier<T> actual) throws IOException, InterruptedException {
-			long deadline = System.nanoTime() + WAIT_BUDGET.toNanos();
-			long intervalNanos = WAIT_INITIAL_POLL.toNanos();
-			T value = readUnderSession(bosk, actual);
-			while (!expected.equals(value)) {
-				long remainingNanos = deadline - System.nanoTime();
-				if (remainingNanos <= 0) {
-					break;
+		void assertEventuallyRecovers(Bosk<TestEntity> bosk, TestEntity expected) throws InterruptedException {
+			CountDownLatch matched = new CountDownLatch(1);
+			// registerHook runs the hook on the current state before returning,
+			// so a recovery that already happened still counts down the latch.
+			bosk.hookRegistrar().registerHook("awaitExpectedRoot", bosk.rootReference(), ref -> {
+				if (expected.equals(ref.value())) {
+					matched.countDown();
 				}
-				Thread.sleep(Duration.ofNanos(Math.min(intervalNanos, remainingNanos)));
-				intervalNanos = Math.min(intervalNanos * 2, WAIT_MAX_POLL.toNanos());
-				value = readUnderSession(bosk, actual);
-			}
-			assertEquals(expected, value);
-		}
-
-		private static <T> T readUnderSession(Bosk<?> bosk, Supplier<T> actual) {
+			});
+			assertTrue(matched.await(WAIT_BUDGET_MS, MILLISECONDS),
+				"The bosk root must eventually become " + expected);
 			try (var _ = bosk.readSession()) {
-				return actual.get();
+				assertEquals(expected, bosk.rootReference().value());
 			}
 		}
 
@@ -223,12 +215,12 @@ class RecoveryTest {
 			TestEntity afterState = recoveryAction.apply(beforeState);
 
 			LOGGER.debug("Ensure the driver recovers");
-			assertEventuallyEquals(bosk, afterState, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, afterState);
 
 			LOGGER.debug("Ensure the driver accepts updates again");
 			TestEntity updated = afterState.withString("after recovery");
 			bosk.driver().submitReplacement(bosk.rootReference(), updated);
-			assertEventuallyEquals(bosk, updated, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, updated);
 		}
 	}
 
@@ -279,14 +271,14 @@ class RecoveryTest {
 			mongoService.restoreConnection(CLOSE);
 
 			LOGGER.debug("Wait and check that the state updates");
-			assertEventuallyEquals(bosk, initialState, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, initialState);
 
 			LOGGER.debug("Make a change to the bosk and verify that it gets through");
 			driver.submitReplacement(refs.listingEntry(entity123), LISTING_ENTRY);
 			TestEntity expected = initialState
 				.withListing(Listing.of(refs.catalog(), entity123));
 
-			assertEventuallyEquals(bosk, expected, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, expected);
 		}
 
 		@Test
@@ -397,7 +389,7 @@ class RecoveryTest {
 				TestEntity.class,
 				AbstractMongoDriverTest::initialState,
 				BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
-			assertEventuallyEquals(bosk, before, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, before);
 
 			LOGGER.debug("Delete the root state document");
 			MongoCollection<BsonDocument> collection = mongoService.client()
@@ -408,7 +400,7 @@ class RecoveryTest {
 			LOGGER.debug("Rebuild the collection so the driver can reload");
 			collection.deleteMany(new BsonDocument());
 			TestEntity after = initializeDatabase("after root deletion");
-			assertEventuallyEquals(bosk, after, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, after);
 
 			assertTrue(errorRecorder.disconnections.stream()
 					.anyMatch(e -> e instanceof CollectionRewrittenException
@@ -455,7 +447,8 @@ class RecoveryTest {
 		 * An operator editing the state directly does not update any metadata.
 		 * The change is still an ordinary change event at a later cluster time,
 		 * so the driver applies it without needing a version bump. A direct
-		 * database write is outside the flush guarantee, so poll for it.
+		 * database write is outside the flush guarantee, so wait for the state
+		 * update hook to observe it.
 		 */
 		@Test
 		void operatorEditWithoutMetadataChange_isApplied() throws InterruptedException, IOException {
@@ -465,7 +458,7 @@ class RecoveryTest {
 				TestEntity.class,
 				AbstractMongoDriverTest::initialState,
 				BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
-			assertEventuallyEquals(bosk, before, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, before);
 
 			LOGGER.debug("Edit state.string directly, leaving epoch, lockId, and writeId alone");
 			mongoService.client()
@@ -474,8 +467,7 @@ class RecoveryTest {
 				.updateOne(rootDocumentsFilter(),
 					new BsonDocument("$set", new BsonDocument("state.string", new BsonString("edited by operator"))));
 
-			assertEventuallyRecovers(bosk, before.withString("edited by operator"),
-				() -> bosk.rootReference().value());
+			assertEventuallyRecovers(bosk, before.withString("edited by operator"));
 		}
 	}
 
@@ -499,8 +491,8 @@ class RecoveryTest {
 		 * A hand-written transaction whose update has no {@code writeId} is not a
 		 * valid state write. That is an external database update, so a flush does
 		 * not promise to observe it: the receiver eventually rejects the write and
-		 * reloads, which is how the edit becomes visible. Poll in both
-		 * {@link FlushOrWait} modes, which exercises the role validation.
+		 * reloads, which is how the edit becomes visible. Wait for the update hook
+		 * in both {@link FlushOrWait} modes, which exercises the role validation.
 		 */
 		@Test
 		void transactionalEditWithoutWriteId_reconnectsAndReloads() throws Exception {
@@ -510,7 +502,7 @@ class RecoveryTest {
 				TestEntity.class,
 				AbstractMongoDriverTest::initialState,
 				BoskConfig.<TestEntity>builder().driverFactory(driverFactory).build());
-			assertEventuallyEquals(bosk, before, () -> bosk.rootReference().value());
+			assertEventuallyEquals(bosk, before);
 
 			LOGGER.debug("Edit state.string in a hand-written transaction with no writeId");
 			try (var session = mongoService.client().startSession()) {
@@ -523,8 +515,7 @@ class RecoveryTest {
 				session.commitTransaction();
 			}
 
-			assertEventuallyRecovers(bosk, before.withString("edited in a transaction"),
-				() -> bosk.rootReference().value());
+			assertEventuallyRecovers(bosk, before.withString("edited in a transaction"));
 		}
 
 	}
@@ -544,13 +535,10 @@ class RecoveryTest {
 	}
 
 	/**
-	 * How long a test that polls gives the driver to converge on its own.
-	 * This is comfortably longer than a reconnection-and-reload cycle, and it
-	 * returns as soon as the state converges.
+	 * A guard against hanging if the driver never converges; normally the
+	 * hook signals well before this elapses.
 	 */
-	private static final Duration WAIT_BUDGET = Duration.ofMillis(20L * SHORT_TIMESCALE);
-	private static final Duration WAIT_INITIAL_POLL = Duration.ofMillis(10);
-	private static final Duration WAIT_MAX_POLL = Duration.ofMillis(100);
+	private static final long WAIT_BUDGET_MS = 20L * SHORT_TIMESCALE;
 
 	private static final AtomicInteger boskCounter = new AtomicInteger(0);
 

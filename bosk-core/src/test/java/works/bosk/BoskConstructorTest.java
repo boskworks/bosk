@@ -2,6 +2,8 @@ package works.bosk;
 
 import java.io.IOException;
 import java.lang.reflect.Type;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static works.bosk.TypeValidationTest.SimpleTypes.MyEnum.LEFT;
 import static works.bosk.testing.BoskTestUtils.boskName;
 
@@ -103,6 +106,72 @@ public class BoskConstructorTest {
 	}
 
 	@Test
+	void driverInitialRootThrowsRuntimeException_completesBoskFutureExceptionally() {
+		AtomicReference<BoskInfo<SimpleTypes>> boskInfo = new AtomicReference<>();
+		RuntimeException failure = new RuntimeException("Whoopsie");
+		DriverFactory<SimpleTypes> factory = (info, downstream) -> {
+			boskInfo.set(info);
+			return new NoOpDriver() {
+				@Override
+				@SuppressWarnings("unchecked")
+				public <RR extends StateTreeNode> RR initialState() {
+					throw failure;
+				}
+			};
+		};
+
+		assertThrows(RuntimeException.class, () -> new Bosk<>(
+			boskName(),
+			SimpleTypes.class,
+			_ -> newEntity(),
+			BoskConfig.<SimpleTypes>builder().driverFactory(factory).build()));
+
+		assertFutureCompletedExceptionally(boskInfo.get(), failure);
+	}
+
+	@Test
+	void driverFactoryThrows_completesBoskFutureExceptionally() {
+		AtomicReference<BoskInfo<SimpleTypes>> boskInfo = new AtomicReference<>();
+		RuntimeException failure = new RuntimeException("Whoopsie");
+		DriverFactory<SimpleTypes> factory = (info, downstream) -> {
+			boskInfo.set(info);
+			throw failure;
+		};
+
+		assertThrows(RuntimeException.class, () -> new Bosk<>(
+			boskName(),
+			SimpleTypes.class,
+			_ -> newEntity(),
+			BoskConfig.<SimpleTypes>builder().driverFactory(factory).build()));
+
+		assertFutureCompletedExceptionally(boskInfo.get(), failure);
+	}
+
+	@Test
+	void registrarFactoryThrows_completesBoskFutureExceptionally() {
+		AtomicReference<BoskInfo<SimpleTypes>> boskInfo = new AtomicReference<>();
+		RuntimeException failure = new RuntimeException("Whoopsie");
+		DriverFactory<SimpleTypes> factory = (info, downstream) -> {
+			boskInfo.set(info);
+			return downstream;
+		};
+		BoskConfig<SimpleTypes> config = BoskConfig.<SimpleTypes>builder()
+			.driverFactory(factory)
+			.registrarFactory((info, downstream) -> {
+				throw failure;
+			})
+			.build();
+
+		assertThrows(RuntimeException.class, () -> new Bosk<>(
+			boskName(),
+			SimpleTypes.class,
+			_ -> newEntity(),
+			config));
+
+		assertFutureCompletedExceptionally(boskInfo.get(), failure);
+	}
+
+	@Test
 	void mismatchedRootType_throws() {
 		assertThrows(ClassCastException.class, ()->
 			new Bosk<Entity>(
@@ -151,6 +220,13 @@ public class BoskConstructorTest {
 				.driverFactory(initialStateDriver(initialStateFunction))
 				.build()
 		));
+	}
+
+	private static void assertFutureCompletedExceptionally(BoskInfo<SimpleTypes> boskInfo, Throwable failure) {
+		CompletableFuture<Bosk<SimpleTypes>> future = boskInfo.boskFuture();
+		assertTrue(future.isCompletedExceptionally(), "Failed construction must complete the bosk future exceptionally");
+		ExecutionException e = assertThrows(ExecutionException.class, future::get);
+		assertSame(failure, e.getCause());
 	}
 
 	/**

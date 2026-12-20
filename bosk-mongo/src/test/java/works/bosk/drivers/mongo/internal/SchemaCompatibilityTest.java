@@ -197,6 +197,9 @@ public class SchemaCompatibilityTest extends AbstractMongoDriverTest {
 
 	@Test
 	void databaseMissingField_fallsBackToDefaultState(TestInfo testInfo) throws InvalidTypeException, IOException, InterruptedException {
+		// This test waits for the disconnected receiver to reconnect, which
+		// happens on the timescale interval.
+		useShortTimescale();
 		suppressLogging(WARN, ChangeReceiver.class);
 
 		LOGGER.debug("Set up database with entity that has no string field");

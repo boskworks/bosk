@@ -93,14 +93,16 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		// to do such things as create References, so it needs the rest of the
 		// initialization to have completed already.
 		//
-		this.ingressDriver = new IngressDriver(requireNonNull(boskConfig.driverFactory().build(boskInfo, this.localDriver)));
-		this.hookRegistrar = new IngressRegistrar(requireNonNull(boskConfig.registrarFactory().build(boskInfo, this::localRegisterHook)));
-
 		try {
+			this.ingressDriver = new IngressDriver(requireNonNull(boskConfig.driverFactory().build(boskInfo, this.localDriver)));
+			this.hookRegistrar = new IngressRegistrar(requireNonNull(boskConfig.registrarFactory().build(boskInfo, this::localRegisterHook)));
 			this.currentState = ingressDriver.initialState();
 		} catch (InvalidTypeException | IOException | InterruptedException e) {
 			initializationFuture.completeExceptionally(e);
 			throw new IllegalArgumentException("Error computing initial state: " + e.getMessage(), e);
+		} catch (Throwable e) {
+			initializationFuture.completeExceptionally(e);
+			throw e;
 		}
 	}
 

@@ -64,10 +64,7 @@ class MultiNodeUpdateFailoverTest extends AbstractMultiNodeMongoDriverTest {
 
 	@InjectorMethod
 	static Stream<ParameterSet> parameterSets() {
-		return TestParameters.multiNodeDriverSettings()
-			// A transaction's timeout comes from the driver's timescale, so leave
-			// enough budget for the election to finish before the client gives up.
-			.map(p -> p.applyDriverSettings(s -> s.timescaleMS(10_000)));
+		return TestParameters.multiNodeDriverSettings();
 	}
 
 	@Override

@@ -30,7 +30,7 @@ import works.bosk.testing.drivers.state.TestEntity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static works.bosk.drivers.mongo.internal.TestParameters.MULTI_NODE_TIMESCALE;
+import static works.bosk.drivers.mongo.internal.TestParameters.LONG_TIMESCALE;
 import static works.bosk.testing.BoskTestUtils.boskName;
 
 /**
@@ -58,7 +58,7 @@ class MultiNodeFormatCheckTest extends AbstractMultiNodeMongoDriverTest {
 				// A graft point gives the test a reference inside a catalog entry
 				// whose parent does not exist, so the update matches nothing.
 				.preferredDatabaseFormat(PandoFormat.withGraftPoints("/catalog"))
-				.timescaleMS(MULTI_NODE_TIMESCALE)
+				.timescaleMS(LONG_TIMESCALE)
 				.database("MultiNodeFormatCheckTest")));
 	}
 

@@ -63,8 +63,7 @@ class MultiNodeRefurbishFailoverTest extends AbstractMultiNodeMongoDriverTest {
 
 	@InjectorMethod
 	static Stream<ParameterSet> parameterSets() {
-		return TestParameters.multiNodeDriverSettings()
-			.map(p -> p.applyDriverSettings(s -> s.timescaleMS(10_000)));
+		return TestParameters.multiNodeDriverSettings();
 	}
 
 	@Override

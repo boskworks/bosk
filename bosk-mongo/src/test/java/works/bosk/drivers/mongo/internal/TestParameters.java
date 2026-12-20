@@ -12,7 +12,9 @@ public class TestParameters {
 	private static final AtomicInteger dbCounter = new AtomicInteger(0);
 
 	/**
-	 * For tests that are expecting timeouts. A short value makes the tests run faster.
+	 * For tests that exercise a situation in which the timescale interval expires,
+	 * such as waiting for a timeout or observing idle polling. A short value makes
+	 * those tests run faster.
 	 * <p>
 	 * Too short, and the tests might end up exhibiting fallback behaviour as though
 	 * there's a database outage. At initialization, it may proceed with the fallback
@@ -27,14 +29,6 @@ public class TestParameters {
 	 * For tests that are not expecting timeouts. A nice long value makes spurious test failures unlikely.
 	 */
 	public static final int LONG_TIMESCALE = 150_000;
-
-	/**
-	 * For tests against the multi-node replica set. Elections and delayed
-	 * replication need more time than the single-node tests budget for, but the
-	 * global test timeout is one minute, so this leaves room for a stepdown and
-	 * a retry while still failing a broken test rather than hanging.
-	 */
-	public static final int MULTI_NODE_TIMESCALE = 2000;
 
 	@Value
 	public static class ParameterSet {
@@ -83,8 +77,10 @@ public class TestParameters {
 	/**
 	 * The standard driver-format matrix used by the MongoDriver behavior test
 	 * classes: {@linkplain MongoDriverSettings.DatabaseFormat#SEQUOIA SEQUOIA}
-	 * and the two representative Pando formats, at normal event timing. The
-	 * short timescale makes timeout tests run fast.
+	 * and the two representative Pando formats, at normal event timing. Tests
+	 * that exercise a situation in which the timescale interval expires
+	 * override this with {@link #SHORT_TIMESCALE}; the others use
+	 * {@link #LONG_TIMESCALE}.
 	 */
 	static Stream<ParameterSet> standardDriverSettings() {
 		return driverSettings(
@@ -95,14 +91,16 @@ public class TestParameters {
 			),
 			Stream.of(EventTiming.NORMAL)
 		).map(b -> b.applyDriverSettings(s -> s
-			.timescaleMS(SHORT_TIMESCALE) // Note that some tests can take as long as 25x this
+			.timescaleMS(LONG_TIMESCALE)
 		));
 	}
 
 	/**
 	 * A representative format matrix for the multi-node tests. Those tests
 	 * exercise the driver's connection handling rather than the state layout,
-	 * so Sequoia plus one Pando format is enough.
+	 * so Sequoia plus one Pando format is enough. They expect operations to
+	 * survive real elections and use synchronization rather than waiting for a
+	 * timeout, so they use {@link #LONG_TIMESCALE}.
 	 */
 	static Stream<ParameterSet> multiNodeDriverSettings() {
 		return driverSettings(
@@ -112,7 +110,7 @@ public class TestParameters {
 			),
 			Stream.of(EventTiming.NORMAL)
 		).map(b -> b.applyDriverSettings(s -> s
-			.timescaleMS(MULTI_NODE_TIMESCALE)
+			.timescaleMS(LONG_TIMESCALE)
 		));
 	}
 

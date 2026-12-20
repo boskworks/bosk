@@ -251,8 +251,14 @@ Wrangler interfaces (e.g. `OneMemberWrangler`, `MemberWrangler`, `Gatherer`) mus
   - Use `BoskLogFilter` for expected logs that a bosk emits from its own threads.
   - Use `@SuppressLogs` for expected logs emitted by the thread running the test.
 - "Meta-tests" verify that a test is working correctly, like `bosk-testing/src/test/java/works/bosk/testing/drivers/ConformanceMetaTest.java`
-- Tests should be deterministic, and they should not rely on timing except in rare cases where there is no alternative, or where timeout behaviour is specifically being tested
-  - Where components have timeout settings, tests should adjust those settings to be very short or very long as appropriate to make spurious failures vanishingly rare
+- Tests should be deterministic, and they should not rely on timing.
+  - Use proper synchronization, such as latches, gates, listeners, or observable state changes, to wait for expected behavior.
+    Timeouts on waits are hang guards, not the coordination mechanism.
+  - Do not use sleeps, polling loops, or backoff delays to wait for an operation to finish or for a race window to pass.
+    To assert that something did not happen, use an observable fence, such as a later event or operation, and assert the absence of the unexpected behavior before that fence.
+  - Real-time waits are appropriate only when timeout behavior itself is under test, such as a socket read timeout.
+  - Where components have timeout settings, use only very short or very long settings appropriate to the test: a short setting when the test exercises a situation in which the time interval expires, and a long setting when it expects operations to proceed without timing out.
+  - Test probes may observe or pause operations and coordinate real behavior, but they should not replace the real component behavior the test is meant to verify; for a database driver, tests should exercise a real database.
 - Prefer building the entire expected data structure and using `assertEquals` over checking individual fields one-by-one. Tests with per-field assertions get stale when the object acquires new fields.
 - Assertion message strings should state what was expected (e.g. `"Set must have the new item"`), not describe the error (e.g. `"Set does not contain the new item"`).
 
