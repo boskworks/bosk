@@ -110,17 +110,17 @@ final class DisconnectedDriver<R extends StateTreeNode> implements FormatDriver<
 	}
 
 	/**
-	 * Chooses how the receiver should react to this disconnection.
+	 * Chooses how operations react to this disconnection.
 	 * <p>
-	 * A stale view of a healthy database is worth reconnecting to immediately:
 	 * {@link FormatChangedDuringUpdateException} means an update lost a race with
-	 * a {@link MainDriver#refurbish() refurbish} to another format. It cannot be
-	 * triggered by the reconnect itself: the reconnect reloads the database and
-	 * builds a driver for whatever format it finds, so it never performs the
-	 * update that raises this exception.
+	 * a {@link MainDriver#refurbish() refurbish} to another format, leaving this
+	 * driver with a stale view of a healthy database. Its reconnect cannot cause
+	 * the same condition to recur, because a reconnect loads the current format
+	 * instead of replaying the update, so this case throws
+	 * {@link ImmediateReconnectException}.
 	 * <p>
-	 * Every other reason might be a database-health problem, so the receiver waits
-	 * for its next poll before reconnecting.
+	 * Every other reason might be a database-health problem, so it throws an
+	 * ordinary {@link DisconnectedException}.
 	 */
 	private DisconnectedException disconnected() {
 		return switch (reason) {
