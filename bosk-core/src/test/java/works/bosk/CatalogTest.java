@@ -184,19 +184,28 @@ class CatalogTest {
 		for (int i = 0; i < contents.length && i <= 8; i++) {
 			List<BasicEntity> entities = asList(contents).subList(i / 2, i);
 			assertTrue(catalog.containsAll(entities));
-			assertTrue(catalog.containsAllIDs(entities.stream().map(Entity::id)));
+			assertTrue(catalog.containsAll(entities.stream()));
+			assertTrue(catalog.containsAll(entities));
+			List<Identifier> ids = entities.stream().map(Entity::id).toList();
+			assertTrue(catalog.containsAllIDs(ids.stream()));
+			assertTrue(catalog.containsAllIDs(ids));
 		}
 
 		if (contents.length >= 1) {
 			assertFalse(catalog.containsAll(asList(contents[0], wrongEntity)));
 			assertFalse(catalog.containsAll(asList(wrongEntity, contents[0])));
 			assertFalse(catalog.containsAll(asList(contents[0], wrongEntity, contents[0])));
+			assertFalse(catalog.containsAll(Stream.of(wrongEntity)));
 
 			Identifier rightID = contents[0].id();
 			Identifier wrongID = wrongEntity.id();
 			assertFalse(catalog.containsAllIDs(Stream.of(rightID, wrongID)));
 			assertFalse(catalog.containsAllIDs(Stream.of(wrongID, rightID)));
 			assertFalse(catalog.containsAllIDs(Stream.of(rightID, wrongID, rightID)));
+			assertFalse(catalog.containsAllIDs(List.of(rightID, wrongID)));
+			assertFalse(catalog.containsAllIDs(List.of(wrongID, rightID)));
+			assertFalse(catalog.containsAllIDs(List.of(rightID, wrongID, rightID)));
+			assertFalse(catalog.containsAllIDs(List.of(wrongID)));
 		}
 	}
 

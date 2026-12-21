@@ -6,6 +6,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -165,6 +166,26 @@ public class HooksTest extends AbstractBoskTest {
 		submitter.join(10_000);
 		assertFalse(submitter.isAlive(), "submitReplacement must return after the hook is interrupted");
 		assertTrue(hookTerminated.get(), "The hook must terminate before submitReplacement returns");
+	}
+
+	@Test
+	void alreadyInterruptedSubmittingThreadDiscardsHookWork() throws InterruptedException {
+		Reference<String> stringRef = refs.childString(child2);
+		List<String> seen = new CopyOnWriteArrayList<>();
+		bosk.hookRegistrar().registerHook("string", stringRef, ref -> seen.add(ref.valueIfExists()));
+		seen.clear();
+
+		Thread interruptedSubmitter = new Thread(() -> {
+			Thread.currentThread().interrupt();
+			bosk.driver().submitReplacement(stringRef, "discarded");
+		});
+		interruptedSubmitter.start();
+		interruptedSubmitter.join(10_000);
+		assertFalse(interruptedSubmitter.isAlive(), "The interrupted submitter should finish");
+		assertEquals(List.of(), seen, "Work from an already-interrupted submitter should be discarded");
+
+		bosk.driver().submitReplacement(stringRef, "kept");
+		assertEquals(List.of("kept"), seen, "Later updates should still run their hooks");
 	}
 
 	@Test

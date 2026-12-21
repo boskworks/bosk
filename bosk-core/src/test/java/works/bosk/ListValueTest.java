@@ -43,6 +43,23 @@ class ListValueTest {
 		assertEquals(asList(contents), ListValue.of(contents));
 	}
 
+	@Test
+	void fromCollection_matchesList() {
+		List<List<String>> cases = List.of(List.of(), List.of("a"), Arrays.asList("a", null, "b"));
+		for (List<String> contents : cases) {
+			assertEquals(contents, ListValue.from(contents));
+		}
+	}
+
+	@Test
+	void toListValue_collectsInOrder() {
+		List<String> items = List.of("a", "b", "a", "c");
+		assertEquals(ListValue.from(items), items.stream().collect(ListValue.toListValue()));
+		assertEquals(ListValue.from(items), items.parallelStream().collect(ListValue.toListValue()),
+			"Parallel collection must preserve encounter order");
+		assertEquals(ListValue.empty(), Stream.<String>empty().collect(ListValue.toListValue()));
+	}
+
 	@ParameterizedTest
 	@MethodSource("provideArrayArguments")
 	void testHashCode(String[] contents) {

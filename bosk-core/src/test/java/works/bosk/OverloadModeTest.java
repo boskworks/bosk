@@ -441,6 +441,46 @@ public class OverloadModeTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void interruptDiscardsQueuedAndCompactedWorkAndResetsMode() throws InterruptedException, InvalidTypeException {
+		Bosk<TestRoot> interruptBosk = new Bosk<>(
+			"overload-interrupt-cleanup-test",
+			TestRoot.class,
+			AbstractBoskTest::initialState,
+			BoskConfig.<TestRoot>builder().hookOverloadThreshold(2).build());
+		Refs interruptRefs = interruptBosk.rootReference().buildReferences(Refs.class);
+		Reference<String> stringRef = interruptRefs.childString(Identifier.from("child1"));
+
+		BlockingHook hook = new BlockingHook();
+		interruptBosk.hookRegistrar().registerHook("string", stringRef, hook);
+		hook.seen.clear();
+		hook.blockNext();
+
+		AtomicBoolean submitterInterrupted = new AtomicBoolean();
+		Thread submitter = new Thread(() -> {
+			interruptBosk.driver().submitReplacement(stringRef, "v1");
+			submitterInterrupted.set(Thread.currentThread().isInterrupted());
+		});
+		submitter.start();
+		hook.awaitStarted();
+
+		interruptBosk.driver().submitReplacement(stringRef, "v2");
+		interruptBosk.driver().submitReplacement(stringRef, "v3");
+		assertEquals(OVERLOAD, interruptBosk.hookMode(), "The queued notifications should reach the threshold");
+		interruptBosk.driver().submitReplacement(stringRef, "v4");
+
+		submitter.interrupt();
+		submitter.join(10_000);
+		assertFalse(submitter.isAlive(), "The interrupted submitter should finish");
+		assertTrue(submitterInterrupted.get(), "The interrupted submitter should keep its interrupt status");
+		assertEquals(STANDARD, interruptBosk.hookMode(), "Discarding hook work should reset the mode");
+		assertEquals(List.of("v1"), hook.seen, "Discarding should clear queued and compacted hook work");
+
+		interruptBosk.driver().submitReplacement(stringRef, "v5");
+		assertEquals(List.of("v1", "v5"), hook.seen, "After discarding work, later updates should run normally");
+		assertEquals(STANDARD, interruptBosk.hookMode(), "The driver should remain in standard mode");
+	}
+
+	@Test
 	void interruptDiscardsUnrunHookWork() throws InterruptedException {
 		Identifier childID = Identifier.from("interruptedChild");
 		Reference<TestChild> childRef = refs.child(childID);

@@ -2,11 +2,14 @@ package works.bosk;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.Spliterator;
 import java.util.stream.LongStream;
@@ -109,6 +112,16 @@ class ListingTest {
 
 	@ParameterizedTest
 	@MethodSource("provideListingArguments")
+	void testContainsEntity(Listing<TestEntity> listing, List<TestEntity> children, Bosk<TestEntity> bosk) {
+		for (TestEntity child: children) {
+			assertTrue(listing.containsEntity(child), "The listing must contain each of its entities");
+		}
+		TestEntity absent = new TestEntity(Identifier.unique("absent"), Catalog.empty());
+		assertFalse(listing.containsEntity(absent), "The listing must not contain an entity with an absent ID");
+	}
+
+	@ParameterizedTest
+	@MethodSource("provideListingArguments")
 	void testValueIterator(Listing<TestEntity> listing, List<TestEntity> children, Bosk<TestEntity> bosk) {
 		Iterator<TestEntity> expected = children.iterator();
 		Iterator<TestEntity> actual;
@@ -150,13 +163,27 @@ class ListingTest {
 	@ParameterizedTest
 	@MethodSource("provideListingArguments")
 	void testStream(Listing<TestEntity> listing, List<TestEntity> children, Bosk<TestEntity> bosk) {
-		Iterator<TestEntity> expected = children.iterator();
-		Stream<TestEntity> stream;
+		List<TestEntity> actual;
 		try (var _ = bosk.readSession()) {
 			// ReadSession is needed only when creating the stream
-			stream = listing.valueStream();
+			actual = listing.valueStream().toList();
 		}
-		stream.forEachOrdered(actual -> assertSame(expected.next(), actual));
+		assertSameElements(children, actual);
+	}
+
+	@ParameterizedTest
+	@MethodSource("provideListingArguments")
+	void testValueMap(Listing<TestEntity> listing, List<TestEntity> children, Bosk<TestEntity> bosk) {
+		Map<Identifier, TestEntity> expected = new LinkedHashMap<>();
+		for (TestEntity child: children) {
+			expected.put(child.id(), child);
+		}
+		Map<Identifier, TestEntity> actual;
+		try (var _ = bosk.readSession()) {
+			actual = listing.valueMap();
+		}
+		assertEquals(expected, actual);
+		assertEquals(new ArrayList<>(expected.keySet()), new ArrayList<>(actual.keySet()), "Entries must be in listing order");
 	}
 
 	@ParameterizedTest
@@ -333,6 +360,25 @@ class ListingTest {
 		expected = expected.withID(id1).withID(id2);
 		assertEquals(expected, actual);
 
+	}
+
+	@ParameterizedTest
+	@MethodSource("provideListingArguments")
+	void testFilteredBy(Listing<TestEntity> listing, List<TestEntity> children, Bosk<TestEntity> bosk) {
+		List<Identifier> reversedIDs = new ArrayList<>(children.stream().map(TestEntity::id).toList());
+		Collections.reverse(reversedIDs);
+		Listing<TestEntity> reversed = Listing.of(listing.domain(), reversedIDs);
+		assertEquals(listing, listing.filteredBy(reversed), "Intersection must retain this listing's order");
+
+		if (!reversedIDs.isEmpty()) {
+			reversedIDs.removeLast();
+		}
+		Listing<TestEntity> subset = Listing.of(listing.domain(), reversedIDs);
+		List<Identifier> expectedIDs = children.stream()
+			.map(TestEntity::id)
+			.filter(reversedIDs::contains)
+			.toList();
+		assertEquals(Listing.of(listing.domain(), expectedIDs), listing.filteredBy(subset));
 	}
 
 	@ParameterizedTest
