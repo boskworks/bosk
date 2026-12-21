@@ -42,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.slf4j.event.Level.WARN;
 import static works.bosk.drivers.mongo.internal.TestParameters.LONG_TIMESCALE;
 import static works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
 import static works.bosk.testing.BoskTestUtils.boskName;
@@ -320,6 +321,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	private Bosk<TestEntity> newRecordingBosk() throws InvalidTypeException, IOException, InterruptedException {
+		suppressLogging(WARN, MainDriver.class, ChangeReceiver.class);
 		MainDriver.setProbes(TestProbes.noop().withListenerFactory(downstream ->
 			new ForwardingChangeListener(downstream) {
 				@Override
