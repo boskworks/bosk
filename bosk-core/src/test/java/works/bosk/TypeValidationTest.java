@@ -80,6 +80,7 @@ class TypeValidationTest {
 		GenericNode.class,
 		HasDeserializationPath.class,
 		InvalidGenericRoot.class,
+		InvalidTagRoot.class,
 		ListingOfInvalidType.class,
 		ListValueInvalidSubclass.class,
 		ListValueMutableSubclass.class,
@@ -697,6 +698,22 @@ class TypeValidationTest {
 	}
 
 	public record DiamondVariantRoot(TaggedUnion<DiamondVariant> variant) implements StateTreeNode {}
+
+	public interface VariantWithInvalidTag extends TaggedUnionCase {
+		@TaggedUnionCaseMap MapValue<Type> CASES = MapValue.singleton("invalid-tag", InvalidTagCase.class);
+	}
+
+	public record InvalidTagCase() implements VariantWithInvalidTag {
+		@Override public String tag() {
+			return "invalid-tag";
+		}
+	}
+
+	public record InvalidTagRoot(TaggedUnion<VariantWithInvalidTag> variant) implements StateTreeNode {
+		static void testException(InvalidTypeException e) {
+			assertThat(e.getMessage(), containsString("invalid-tag"));
+		}
+	}
 
 	public record TaggedUnionCaseWithNoTaggedUnion(
 		Variant1 variant

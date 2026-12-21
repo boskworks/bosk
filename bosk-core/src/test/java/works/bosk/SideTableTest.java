@@ -76,6 +76,45 @@ class SideTableTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void withWithoutAndUpdatedWith_matchMapOperations() throws InvalidTypeException {
+		TestEntityBuilder builder = new TestEntityBuilder(bosk);
+		TestEntity entity1 = builder.blankEntity(Identifier.from("w1"), TestEnum.OK);
+		TestEntity entity2 = builder.blankEntity(Identifier.from("w2"), TestEnum.OK);
+		Identifier id3 = Identifier.from("w3");
+		SideTable<TestEntity, String> table = SideTable.<TestEntity, String>empty(refs.entities())
+			.with(entity1, "v1")
+			.with(entity2.id(), "v2");
+
+		Map<Identifier, String> expected = new LinkedHashMap<>();
+		expected.put(entity1.id(), "v1");
+		expected.put(entity2.id(), "v2");
+		assertEquals(expected, table.asMap());
+
+		table = table
+			.updatedWith(entity1.id(), () -> "unexpected", v -> v + "-updated")
+			.updatedWith(id3, () -> "created", v -> "unexpected");
+		expected.put(entity1.id(), "v1-updated");
+		expected.put(id3, "created");
+		assertEquals(expected, table.asMap());
+
+		expected.remove(entity1.id());
+		assertEquals(expected, table.without(entity1).asMap());
+		expected.remove(entity2.id());
+		assertEquals(expected, table.without(entity1).without(entity2.id()).asMap());
+	}
+
+	@Test
+	void valueEntryStream_returnsEntityKeyAndValue() {
+		try (var _ = bosk.readSession()) {
+			TestChild child2 = refs.children().value().get(Identifier.from("child2"));
+			List<Map.Entry<TestChild, String>> expected = List.of(Map.entry(child2, "I'm child 2"));
+			assertEquals(expected, refs.sideTable().value().valueEntryStream().toList());
+			assertEquals(List.of(),
+				SideTable.<TestChild, String>empty(refs.children()).valueEntryStream().toList());
+		}
+	}
+
+	@Test
 	void multipleEntries_matchesLinkedHashMap() {
 		// Note that these IDs are not in lexicographic order. This tests that we retain insertion order.
 		Identifier id1 = Identifier.from("first");

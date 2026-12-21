@@ -636,6 +636,48 @@ class PathTest {
 				Arguments.of(matches.get(pattern).contains(path), pattern, path)));
 	}
 
+	@ParameterizedTest
+	@MethodSource("matchesPrefixOfCases")
+	void testMatchesPrefixOf(boolean expected, Path pattern, Path path) {
+		assertEquals(expected,
+			pattern.matchesPrefixOf(path));
+	}
+
+	static Stream<Arguments> matchesPrefixOfCases() {
+		Path empty = Path.empty();
+		Path a_b = Path.of("a", "b");
+		Path a_b_c = Path.of("a", "b", "c");
+		Path a_p1 = Path.of("a", "-p1-");
+		Path a_p1_b = Path.of("a", "-p1-", "b");
+		Path a_p1_b_c = Path.of("a", "-p1-", "b", "c");
+		Path a_p1_b_p2 = Path.of("a", "-p1-", "b", "-p2-");
+		Path a_1 = Path.of("a", "1");
+		Path a_1_b = Path.of("a", "1", "b");
+		Path a_1_b_2 = Path.of("a", "1", "b", "2");
+		Path a_2_b = Path.of("a", "2", "b");
+		Path a_2_b_c = Path.of("a", "2", "b", "c");
+		return Stream.of(
+			Arguments.of(true, empty, empty),
+			Arguments.of(true, empty, a_b),
+			Arguments.of(true, a_b, a_b),
+			Arguments.of(true, a_b, a_b_c),
+			Arguments.of(true, a_p1, a_1_b),
+			Arguments.of(true, a_p1_b, a_1_b),
+			Arguments.of(true, a_p1_b, a_1_b_2),
+			Arguments.of(true, a_1_b, a_p1_b_c),
+			Arguments.of(true, a_1_b_2, a_p1_b_p2),
+			Arguments.of(true, a_p1_b_p2, a_1_b_2),
+			Arguments.of(false, a_b, empty),
+			Arguments.of(false, a_p1_b, a_1),
+			Arguments.of(false, a_p1_b_p2, a_1_b),
+			Arguments.of(false, a_b, a_1_b),
+			Arguments.of(false, a_1_b, a_b_c),
+			Arguments.of(false, a_1_b, a_2_b),
+			Arguments.of(false, a_1_b, a_2_b_c),
+			Arguments.of(false, a_p1_b, a_b_c)
+		);
+	}
+
 	/**
 	 * Establishes that all the given paths mutually match each other
 	 */

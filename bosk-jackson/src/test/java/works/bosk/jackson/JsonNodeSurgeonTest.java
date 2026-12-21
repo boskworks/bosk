@@ -236,6 +236,30 @@ public class JsonNodeSurgeonTest {
 	}
 
 	@Test
+	void node() throws IOException, InterruptedException {
+		JsonNode doc = boskContents();
+		assertEquals(doc, surgeon.node(new Root(), doc));
+		ObjectNode object = (ObjectNode) doc;
+		assertEquals(doc.get("id"), surgeon.node(new ObjectMember(object, "id"), doc));
+		assertEquals(null, surgeon.node(new NonexistentParent(), doc));
+	}
+
+	@Test
+	void nodeInfo_whenParentIsMissing() {
+		ObjectNode emptyDoc = mapper.createObjectNode();
+		Identifier id = Identifier.from("testEntry");
+		assertEquals(
+			NodeInfo.wrapped(new NonexistentParent(), new NonexistentParent()),
+			surgeon.nodeInfo(emptyDoc, refs.catalogEntry(id)));
+		assertEquals(
+			NodeInfo.idOnly(new NonexistentParent()),
+			surgeon.nodeInfo(emptyDoc, refs.listingEntry(id)));
+		assertEquals(
+			NodeInfo.wrapped(new NonexistentParent(), new NonexistentParent()),
+			surgeon.nodeInfo(emptyDoc, refs.sideTableEntry(id)));
+	}
+
+	@Test
 	void variant() throws IOException, InterruptedException {
 		bosk.driver().submitReplacement(refs.variant(), TaggedUnion.of(new JsonVariant.JsonVariant1()));
 		JsonNode doc = boskContents();

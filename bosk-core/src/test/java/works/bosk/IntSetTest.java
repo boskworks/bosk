@@ -594,6 +594,32 @@ class IntSetTest {
 	}
 
 	@Test
+	void sparsifying_preservesTailValues() {
+		TreeSet<Integer> expected = new TreeSet<>();
+		IntSet actual = new IntSet();
+		for (int i = 0; i < 1_000; i++) {
+			expected.add(i);
+			actual.add(i);
+		}
+		for (int value: List.of(10_000, 20_000)) {
+			expected.add(value);
+			actual.add(value);
+		}
+		assertTrue(actual.tailCount() > 0, "The high values must be stored in the tail");
+
+		for (int i = 1; i < 1_000; i++) {
+			assertTrue(actual.remove(i));
+			expected.remove(i);
+		}
+
+		assertEquals(0, actual.tailStart(), "Removing most of the bitvector must sparsify the set");
+		assertEquals(expected.size(), actual.size());
+		assertEquals(expected, actual);
+		assertSameElements(expected, actual, "Sparsification must merge the bitvector and tail in ascending order");
+		actual.assertInvariants();
+	}
+
+	@Test
 	void iteratorRemoval_defersSparsifying() {
 		IntSet set = new IntSet();
 		for (int i = 0; i < 10_000; i++) {

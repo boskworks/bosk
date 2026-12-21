@@ -1,17 +1,23 @@
 package works.bosk.boson.codec.io;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.channels.ClosedChannelException;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static works.bosk.boson.codec.io.ByteChunkJsonReader.CARRYOVER_BYTES;
 import static works.bosk.boson.codec.io.ByteChunkJsonReader.MIN_CHUNK_SIZE;
 
@@ -69,6 +75,32 @@ class OverlappedPrefetchingChunkFillerTest {
 	}
 
 	@Test
+	void nextChunkWhenInterrupted_returnsNullAndPreservesInterrupt() throws InterruptedException {
+		BlockingInputStream stream = new BlockingInputStream();
+		try (OverlappedPrefetchingChunkFiller prefetcher = new OverlappedPrefetchingChunkFiller(stream, MIN_CHUNK_SIZE, 1)) {
+			assertTrue(stream.readStarted.await(10, SECONDS), "The prefetcher should start reading");
+			Thread.currentThread().interrupt();
+			try {
+				assertNull(prefetcher.nextChunk(), "An interrupted nextChunk should return null");
+				assertTrue(Thread.currentThread().isInterrupted(), "nextChunk should preserve the interrupt status");
+			} finally {
+				Thread.interrupted();
+			}
+		}
+	}
+
+	@Test
+	void closeInterruptsBackgroundReaderAndClosesStream() throws InterruptedException {
+		BlockingInputStream stream = new BlockingInputStream();
+		OverlappedPrefetchingChunkFiller prefetcher = new OverlappedPrefetchingChunkFiller(stream, MIN_CHUNK_SIZE, 1);
+		assertTrue(stream.readStarted.await(10, SECONDS), "The prefetcher should start reading");
+		prefetcher.close();
+		assertTrue(stream.readFinished.await(10, SECONDS), "Closing should release the background reader");
+		assertTrue(stream.interruptObserved, "Closing should interrupt the background reader");
+		assertTrue(stream.closed, "Closing should close the underlying stream");
+	}
+
+	@Test
 	void recycleAllowsReuse() {
 		int bytesPerChunk = MIN_CHUNK_SIZE - CARRYOVER_BYTES;
 		var xs = "x".repeat(bytesPerChunk);
@@ -87,6 +119,41 @@ class OverlappedPrefetchingChunkFillerTest {
 			prefetcher.recycleChunk(buf2);
 
 			assertNull(prefetcher.nextChunk());
+		}
+	}
+
+	private static final class BlockingInputStream extends InputStream {
+		final CountDownLatch readStarted = new CountDownLatch(1);
+		final CountDownLatch readFinished = new CountDownLatch(1);
+		volatile boolean closed;
+		volatile boolean interruptObserved;
+
+		@Override
+		public synchronized int read(byte[] b, int off, int len) throws IOException {
+			readStarted.countDown();
+			while (!closed) {
+				try {
+					wait();
+				} catch (InterruptedException e) {
+					interruptObserved = true;
+				}
+			}
+			if (Thread.currentThread().isInterrupted()) {
+				interruptObserved = true;
+			}
+			readFinished.countDown();
+			throw new ClosedChannelException();
+		}
+
+		@Override
+		public int read() throws IOException {
+			return read(new byte[1], 0, 1);
+		}
+
+		@Override
+		public synchronized void close() {
+			closed = true;
+			notifyAll();
 		}
 	}
 
