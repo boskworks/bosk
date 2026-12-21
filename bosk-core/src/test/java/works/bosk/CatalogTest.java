@@ -185,7 +185,6 @@ class CatalogTest {
 			List<BasicEntity> entities = asList(contents).subList(i / 2, i);
 			assertTrue(catalog.containsAll(entities));
 			assertTrue(catalog.containsAll(entities.stream()));
-			assertTrue(catalog.containsAll(entities));
 			List<Identifier> ids = entities.stream().map(Entity::id).toList();
 			assertTrue(catalog.containsAllIDs(ids.stream()));
 			assertTrue(catalog.containsAllIDs(ids));
