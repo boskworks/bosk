@@ -236,6 +236,33 @@ public class JsonNodeSurgeonTest {
 	}
 
 	@Test
+	void node() throws IOException, InterruptedException {
+		JsonNode doc = boskContents();
+		assertEquals(doc, surgeon.node(new Root(), doc), "A root location should return the root document");
+		ObjectNode object = (ObjectNode) doc;
+		assertEquals(doc.get("id"), surgeon.node(new ObjectMember(object, "id"), doc), "An object member should return its value");
+		assertEquals(null, surgeon.node(new NonexistentParent(), doc), "A nonexistent parent should return null");
+	}
+
+	@Test
+	void nodeInfo_whenParentIsMissing() {
+		ObjectNode emptyDoc = mapper.createObjectNode();
+		Identifier id = Identifier.from("testEntry");
+		assertEquals(
+			NodeInfo.wrapped(new NonexistentParent(), new NonexistentParent()),
+			surgeon.nodeInfo(emptyDoc, refs.catalogEntry(id)),
+			"A catalog entry whose catalog is missing has no existing parent");
+		assertEquals(
+			NodeInfo.idOnly(new NonexistentParent()),
+			surgeon.nodeInfo(emptyDoc, refs.listingEntry(id)),
+			"A listing entry whose listing is missing has no existing parent");
+		assertEquals(
+			NodeInfo.wrapped(new NonexistentParent(), new NonexistentParent()),
+			surgeon.nodeInfo(emptyDoc, refs.sideTableEntry(id)),
+			"A side table entry whose side table is missing has no existing parent");
+	}
+
+	@Test
 	void variant() throws IOException, InterruptedException {
 		bosk.driver().submitReplacement(refs.variant(), TaggedUnion.of(new JsonVariant.JsonVariant1()));
 		JsonNode doc = boskContents();

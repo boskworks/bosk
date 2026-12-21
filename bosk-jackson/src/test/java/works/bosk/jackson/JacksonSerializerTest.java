@@ -35,9 +35,11 @@ import works.bosk.Listing;
 import works.bosk.ListingEntry;
 import works.bosk.MapValue;
 import works.bosk.Path;
+import works.bosk.Phantom;
 import works.bosk.Reference;
 import works.bosk.SideTable;
 import works.bosk.StateTreeNode;
+import works.bosk.StateTreeSerializer;
 import works.bosk.TaggedUnion;
 import works.bosk.TaggedUnionCase;
 import works.bosk.annotations.DeserializationPath;
@@ -53,6 +55,7 @@ import works.bosk.exceptions.ParameterUnboundException;
 import works.bosk.exceptions.UnexpectedPathException;
 import works.bosk.libtesting.AbstractBoskTest;
 import works.bosk.libtesting.TestEntityBuilder;
+import works.bosk.logback.SuppressLogs;
 import works.bosk.util.Types;
 
 import static java.util.Arrays.asList;
@@ -152,6 +155,26 @@ class JacksonSerializerTest extends AbstractBoskTest {
 		assertJsonException(json, Catalog.class, HasIdentifierOnly.class);
 	}
 
+	@Test
+	void catalogWithNonObjectEntry_throws() {
+		MismatchedInputException e = assertJsonException("[42]", Catalog.class, HasIdentifierOnly.class);
+		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+	}
+
+	@Test
+	void catalogEntryWithExtraField_throws() {
+		String json = "[{\"w1\": {\"id\": \"w1\"}, \"extra\": 1}]";
+		MismatchedInputException e = assertJsonException(json, Catalog.class, HasIdentifierOnly.class);
+		assertThat(e.getMessage(), containsString("Expected END_OBJECT"));
+	}
+
+	@Test
+	void catalogWithDuplicateEntry_throws() {
+		String json = "[{\"w1\": {\"id\": \"w1\"}}, {\"w1\": {\"id\": \"w1\"}}]";
+		MismatchedInputException e = assertJsonException(json, Catalog.class, HasIdentifierOnly.class);
+		assertThat(e.getMessage(), containsString("Duplicate entry 'w1'"));
+	}
+
 	public record HasIdentifierOnly(Identifier id) implements Entity { }
 
 	@ParameterizedTest
@@ -181,6 +204,12 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	void listingEntry_works() {
 		assertEquals("true", boskMapper.writeValueAsString(LISTING_ENTRY));
 		Assertions.assertEquals(LISTING_ENTRY, boskMapper.readValue("true", ListingEntry.class));
+	}
+
+	@Test
+	void listingWithNonObjectToken_throws() {
+		MismatchedInputException e = assertJsonException("[]", Listing.class, TestEntity.class);
+		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
 	}
 
 	@ParameterizedTest
@@ -254,10 +283,19 @@ class JacksonSerializerTest extends AbstractBoskTest {
 		// "Present with a value of null" is not the same as "absent":
 		// an Optional field is serialized as absent when empty, so an explicit
 		// null in the input must be rejected rather than silently treated as empty.
-		assertJsonException("{ \"optionalIdentifier\": null }", HasOptionalIdentifier.class);
+		MismatchedInputException e = assertJsonException("{ \"optionalIdentifier\": null }", HasOptionalIdentifier.class);
+		assertThat(e.getMessage(), containsString("Optional field \"optionalIdentifier\" cannot be null"));
 	}
 
 	public record HasOptionalIdentifier(Optional<Identifier> optionalIdentifier) implements StateTreeNode { }
+
+	public record HasPhantom(Phantom<String> phantomField) implements StateTreeNode { }
+
+	@Test
+	void phantomField_present_throws() {
+		MismatchedInputException e = assertJsonException("{ \"phantomField\": \"hello\" }", HasPhantom.class);
+		assertThat(e.getMessage(), containsString("Unexpected phantom field \"phantomField\""));
+	}
 
 	public record HasIdentifier(Identifier id) implements StateTreeNode { }
 
@@ -274,6 +312,28 @@ class JacksonSerializerTest extends AbstractBoskTest {
 			Arguments.of("{ \"id\": null }"),
 			Arguments.of("{ \"id\": 123 }")
 		);
+	}
+
+	@Test
+	void stateTreeNodeWithNonObjectToken_throws() {
+		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+			boskMapper.readerFor(HasIdentifier.class).readValue("[]"));
+		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+	}
+
+	@Test
+	@SuppressLogs(StateTreeSerializer.class)
+	void stateTreeNodeWithUnrecognizedField_ignoresField() {
+		HasIdentifier actual = boskMapper.readerFor(HasIdentifier.class)
+			.readValue("{\"id\": \"w1\", \"unknown\": 1}");
+		assertEquals(new HasIdentifier(Identifier.from("w1")), actual);
+	}
+
+	@Test
+	void stateTreeNodeWithDuplicateField_throws() {
+		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+			boskMapper.readerFor(HasIdentifier.class).readValue("{\"id\": \"w1\", \"id\": \"w2\"}"));
+		assertThat(e.getMessage(), containsString("Parameter appeared twice: id"));
 	}
 
 	@ParameterizedTest
@@ -441,6 +501,18 @@ class JacksonSerializerTest extends AbstractBoskTest {
 		MapValue<?> mapValue = MapValue.copyOf(map);
 		String expected = plainMapper.writeValueAsString(map);
 		assertEquals(expected, boskMapper.writeValueAsString(mapValue));
+	}
+
+	@Test
+	void mapValueWithNonObjectToken_throws() {
+		MismatchedInputException e = assertJsonException("[1]", MapValue.class, String.class);
+		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+	}
+
+	@Test
+	void mapValueWithDuplicateKey_throws() {
+		MismatchedInputException e = assertJsonException("{\"k1\": \"v1\", \"k1\": \"v2\"}", MapValue.class, String.class);
+		assertThat(e.getMessage(), containsString("MapValue key appears twice: \"k1\""));
 	}
 
 	@ParameterizedTest
@@ -660,6 +732,22 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void taggedUnionWithNonObjectToken_throws() {
+		JavaType unionType = typeFactory.constructParametricType(TaggedUnion.class, Variant.class);
+		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+			boskMapper.readerFor(unionType).readValue("[]"));
+		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+	}
+
+	@Test
+	void taggedUnionWithExtraField_throws() {
+		JavaType unionType = typeFactory.constructParametricType(TaggedUnion.class, Variant.class);
+		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+			boskMapper.readerFor(unionType).readValue("{\"variant1\": {\"stringField\": \"fieldValue\"}, \"extra\": 1}"));
+		assertThat(e.getMessage(), containsString("Expected END_OBJECT"));
+	}
+
+	@Test
 	void taggedUnion_withTwoParameterizationsOfOneRecord() {
 		assertJacksonWorks(
 			Map.of("box", Map.of("string", Map.of("value", "hello"))),
@@ -824,7 +912,8 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void catalogWithContentsArray_throws() {
-		assertJsonException("{ \"contents\": [] }", Catalog.class, TestEntity.class);
+		MismatchedInputException e = assertJsonException("{ \"contents\": [] }", Catalog.class, TestEntity.class);
+		assertThat(e.getMessage(), containsString("Expected START_ARRAY"));
 	}
 
 	@Test
@@ -853,6 +942,12 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void sideTableWithNonObjectToken_throws() {
+		MismatchedInputException e = assertJsonException("[]", SideTable.class, TestEntity.class, String.class);
+		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+	}
+
+	@Test
 	void sideTableWithNoDomain_throws() {
 		assertJsonException("{ \"valuesById\": [] }", SideTable.class, TestEntity.class, String.class);
 	}
@@ -877,13 +972,13 @@ class JacksonSerializerTest extends AbstractBoskTest {
 		assertJsonException("{ \"domain\": \"/entities\", \"valuesById\": [], \"valuesById\": [] }", SideTable.class, TestEntity.class, String.class);
 	}
 
-	private void assertJsonException(String json, Class<?> rawClass, Type... parameters) {
+	private MismatchedInputException assertJsonException(String json, Class<?> rawClass, Type... parameters) {
 		JavaType[] params = new JavaType[parameters.length];
 		for (int i = 0; i < parameters.length; i++) {
 			params[i] = typeFactory.constructType(parameters[i]);
 		}
 		JavaType parametricType = typeFactory.constructParametricType(rawClass, params);
-		assertThrows(MismatchedInputException.class, () -> boskMapper.readerFor(parametricType).readValue(json));
+		return assertThrows(MismatchedInputException.class, () -> boskMapper.readerFor(parametricType).readValue(json));
 	}
 
 	@Test
