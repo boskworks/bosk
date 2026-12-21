@@ -14,6 +14,7 @@ import org.slf4j.MDC;
 import org.slf4j.event.Level;
 import works.bosk.Bosk;
 import works.bosk.BoskConfig;
+import works.bosk.Identifier;
 import works.bosk.StateTreeNode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -105,6 +106,18 @@ class BoskLogFilterTest {
 		chatty.error("Something went wrong");
 
 		assertEquals(List.of(), recordedLevels(CHATTY), "Nothing is more severe than ERROR");
+	}
+
+	@Test
+	void registerControllerSuppressesLogsForDirectlyRegisteredBoskID() {
+		Identifier boskID = Identifier.from("directly-registered-bosk");
+		BoskLogFilter.registerController(boskID, controller);
+		MDC.put(BOSK_INSTANCE_ID, boskID.toString());
+		controller.suppressLogging(Level.WARN, CHATTY);
+
+		chatty.warn("Expected noise");
+
+		assertEquals(List.of(), recordedLevels(CHATTY), "Logs for the registered bosk ID should be suppressed");
 	}
 
 	@Test

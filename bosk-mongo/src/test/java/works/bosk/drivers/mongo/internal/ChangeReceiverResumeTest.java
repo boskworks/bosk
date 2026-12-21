@@ -25,6 +25,7 @@ import works.bosk.Identifier;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
+import works.bosk.logback.BoskLogFilter;
 import works.bosk.logback.ReplayLogsOnFailure;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -47,6 +48,8 @@ import static works.bosk.testing.BoskTestUtils.boskName;
 @InjectFields
 @ReplayLogsOnFailure
 public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
+	private static final AtomicInteger RECEIVER_ID_COUNTER = new AtomicInteger();
+
 	@InjectorMethod
 	static Stream<ParameterSet> parameterSets() {
 		return TestParameters.driverSettings(
@@ -104,8 +107,7 @@ public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
 				disconnects.add(e);
 			}
 		};
-		ChangeReceiver receiver = new ChangeReceiver(
-			boskName(), Identifier.from("resume-test"), listener, driverSettings, 100, collection);
+		ChangeReceiver receiver = newReceiver(listener, collection);
 		try {
 			assertTrue(atTimeStarted.await(10, SECONDS), "Cursor must open from AtTime");
 			collection.insertOne(new BsonDocument("_id", new BsonString("first")));
@@ -154,8 +156,7 @@ public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
 				disconnected.countDown();
 			}
 		};
-		ChangeReceiver receiver = new ChangeReceiver(
-			boskName(), Identifier.from("setup-failure-test"), listener, driverSettings, 100, collection);
+		ChangeReceiver receiver = newReceiver(listener, collection);
 		try {
 			assertTrue(disconnected.await(10, SECONDS), "Connection setup failure must disconnect the receiver");
 			assertEquals(setupFailure, disconnectCause.get(), "Setup failure must propagate unchanged");
@@ -211,8 +212,7 @@ public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
 				disconnects.add(e);
 			}
 		};
-		ChangeReceiver receiver = new ChangeReceiver(
-			boskName(), Identifier.from("now-after-resume-test"), listener, driverSettings, 100, collection);
+		ChangeReceiver receiver = newReceiver(listener, collection);
 		try {
 			assertTrue(oldEvent.await(10, SECONDS), "Initial AfterToken cursor must deliver the saved event");
 			receiver.interrupt();
@@ -304,8 +304,7 @@ public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
 				outcome.countDown();
 			}
 		};
-		ChangeReceiver receiver = new ChangeReceiver(
-			boskName(), Identifier.from("open-failure-test"), listener, driverSettings, 100, failingCollection);
+		ChangeReceiver receiver = newReceiver(listener, failingCollection);
 		try {
 			assertTrue(outcome.await(10, SECONDS), "The open failure must be handled");
 			if (expectDisconnect) {
@@ -348,13 +347,7 @@ public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
 				disconnected.countDown();
 			}
 		};
-		ChangeReceiver receiver = new ChangeReceiver(
-			boskName(),
-			Identifier.from("read-failure-test"),
-			listener,
-			driverSettings,
-			100,
-			collectionWithFailingNext(failure, secondCursorOpened));
+		ChangeReceiver receiver = newReceiver(listener, collectionWithFailingNext(failure, secondCursorOpened));
 		try {
 			if (expectDisconnect) {
 				assertTrue(disconnected.await(10, SECONDS), "The non-resumable read failure must disconnect the receiver");
@@ -419,6 +412,12 @@ public class ChangeReceiverResumeTest extends AbstractMongoDriverTest {
 		} catch (InvocationTargetException e) {
 			throw e.getCause();
 		}
+	}
+
+	private ChangeReceiver newReceiver(ChangeListener listener, MongoCollection<BsonDocument> collection) {
+		Identifier boskID = Identifier.from("receiver-" + RECEIVER_ID_COUNTER.incrementAndGet());
+		BoskLogFilter.registerController(boskID, logController);
+		return new ChangeReceiver(boskName(), boskID, listener, driverSettings, 100, collection);
 	}
 
 	private MongoCollection<BsonDocument> collection() {
