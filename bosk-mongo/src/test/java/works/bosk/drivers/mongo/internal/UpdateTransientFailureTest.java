@@ -3,13 +3,16 @@ package works.bosk.drivers.mongo.internal;
 import com.mongodb.MongoCommandException;
 import com.mongodb.MongoTimeoutException;
 import com.mongodb.ServerAddress;
+import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import org.bson.BsonDocument;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,10 +25,12 @@ import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.exceptions.RetryableUpdateException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
+import works.bosk.libtesting.BlockingGate;
 import works.bosk.logback.ReplayLogsOnFailure;
 import works.bosk.testing.drivers.state.TestEntity;
 import works.bosk.testing.drivers.state.TestValues;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -183,6 +188,56 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 		}
 		assertTrue(receiverConnections.get() > connectionsBefore,
 			"A non-transient failure after a write must disconnect and reload the receiver");
+	}
+
+	@Test
+	void disconnectDuringEventProcessing_reconnectsImmediately() throws InvalidTypeException, IOException, InterruptedException {
+		BlockingGate eventGate = new BlockingGate("the receiver's event processing");
+		AtomicBoolean holdNextEvent = new AtomicBoolean();
+		AtomicBoolean failAfterWrite = new AtomicBoolean();
+		AtomicBoolean reconnectArmed = new AtomicBoolean();
+		CountDownLatch reconnected = new CountDownLatch(1);
+		Bosk<TestEntity> bosk = newBosk(
+			filter -> {},
+			FindInterceptor.identity(),
+			filter -> {
+				if (failAfterWrite.compareAndSet(true, false)) {
+					// Wait until the receiver is actually processing this write's event,
+					// so the disconnect happens while it is inside event processing.
+					eventGate.awaitSignal(Duration.ofSeconds(30));
+					throw new MongoCommandException(commandResponse(13, "not authorized"), new ServerAddress());
+				}
+			},
+			() -> {
+				if (holdNextEvent.compareAndSet(true, false)) {
+					eventGate.signal();
+					eventGate.awaitRelease(Duration.ofSeconds(30));
+				}
+			},
+			() -> {
+				if (reconnectArmed.get()) {
+					reconnected.countDown();
+				}
+			});
+		Reference<String> targetString = bosk.rootReference().then(String.class, TestEntity.Fields.string);
+		bosk.driver().flush();
+
+		reconnectArmed.set(true);
+		holdNextEvent.set(true);
+		failAfterWrite.set(true);
+		try {
+			assertThrows(MongoCommandException.class,
+				() -> bosk.driver().submitReplacement(targetString, "appliedThenReported"));
+		} finally {
+			eventGate.release();
+		}
+		assertTrue(reconnected.await(10, SECONDS),
+			"The receiver must reconnect immediately after noticing the driver is disconnected");
+
+		flushUntilSuccess(bosk, FLUSH_BUDGET_MS);
+		try (var _ = bosk.readSession()) {
+			assertEquals("appliedThenReported", targetString.value());
+		}
 	}
 
 	@Test
@@ -344,6 +399,16 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 	}
 
 	private Bosk<TestEntity> newBosk(WriteInterceptor writeInterceptor, FindInterceptor findInterceptor, WriteListener writeListener) {
+		return newBosk(writeInterceptor, findInterceptor, writeListener, () -> {}, () -> {});
+	}
+
+	private Bosk<TestEntity> newBosk(
+		WriteInterceptor writeInterceptor,
+		FindInterceptor findInterceptor,
+		WriteListener writeListener,
+		Runnable beforeEventProcessing,
+		Runnable onCursorStarted
+	) {
 		MainDriver.setProbes(TestProbes.noop()
 			.withListenerFactory(listener -> new ForwardingChangeListener(listener) {
 				@Override
@@ -352,6 +417,13 @@ class UpdateTransientFailureTest extends AbstractMongoDriverTest {
 						receiverConnections.incrementAndGet();
 					}
 					super.onCursorStarted(start);
+					onCursorStarted.run();
+				}
+
+				@Override
+				public void onEvent(ChangeStreamDocument<BsonDocument> event) throws UnprocessableEventException, CollectionRewrittenException {
+					beforeEventProcessing.run();
+					super.onEvent(event);
 				}
 			})
 			.withFindInterceptor(findInterceptor)

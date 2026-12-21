@@ -280,10 +280,17 @@ class ChangeReceiver implements Closeable {
 							LOGGER.info("Driver is disconnected; will retry immediately", e);
 							continue;
 						} catch (DisconnectedException e) {
-							// Don't call disconnect: we're already disconnected
+							// Don't call disconnect: we're already disconnected.
+							// Another thread disconnected us while this event was being
+							// processed, so retry immediately instead of waiting for
+							// the next poll. Clear the interrupt that woke us for this
+							// disconnect, or the reconnect's database call would fail
+							// immediately; if the database is still unhealthy, the
+							// connection attempt will fail and fall back to polling.
 							addContextToException(e);
-							LOGGER.warn("Driver is disconnected; will wait and retry", e);
-							return;
+							Thread.interrupted();
+							LOGGER.warn("Driver is disconnected; will retry immediately", e);
+							continue;
 						} catch (RuntimeException | Error e) {
 							disconnect("Unexpected exception after connecting to MongoDB", REMEDY_RETURN, e);
 							return;
