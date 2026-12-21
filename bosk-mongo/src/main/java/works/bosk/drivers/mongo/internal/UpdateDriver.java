@@ -126,7 +126,7 @@ final class UpdateDriver implements BoskDriver {
 	 * planning a database operation, so a format-specific driver never sees an
 	 * invalid deletion target.
 	 */
-	static void requireDeletable(Reference<?> target) {
+	private static void requireDeletable(Reference<?> target) {
 		if (!target.isDeletable()) {
 			throw new IllegalArgumentException("Object is not deletable: " + target);
 		}
