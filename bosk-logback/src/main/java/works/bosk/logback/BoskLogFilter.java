@@ -13,6 +13,7 @@ import org.slf4j.Marker;
 import org.slf4j.event.Level;
 import works.bosk.Bosk;
 import works.bosk.DriverFactory;
+import works.bosk.Identifier;
 import works.bosk.StateTreeNode;
 import works.bosk.logging.MdcKeys;
 
@@ -116,10 +117,21 @@ public class BoskLogFilter extends TurboFilter {
 			}
 			// We don't actually create a driver object here; we only
 			// need to set the logging override at driver-creation time.
-			LogController old = controllersByBoskID.put(b.instanceID().toString(), controller);
-			assert old == null: "Must not create two log controllers for the same bosk. name:\"" + b.name() + "\" id:\"" + b.instanceID() + "\"";
+			registerController(b.instanceID(), controller);
 			return d;
 		};
+	}
+
+	/**
+	 * Registers a controller for a bosk instance ID directly.
+	 * <p>
+	 * This is useful for tests that construct a driver component with its own
+	 * bosk ID without constructing a {@link Bosk}. The controller then controls
+	 * logs carrying that ID in their MDC.
+	 */
+	public static void registerController(Identifier boskID, LogController controller) {
+		LogController old = controllersByBoskID.put(boskID.toString(), controller);
+		assert old == null: "Must not create two log controllers for the same bosk ID: \"" + boskID + "\"";
 	}
 
 	@Override
