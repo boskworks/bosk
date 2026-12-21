@@ -18,6 +18,8 @@ import works.bosk.exceptions.RetryableUpdateException;
 
 import static com.mongodb.MongoException.TRANSIENT_TRANSACTION_ERROR_LABEL;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static works.bosk.ReferenceUtils.requireNotTaggedUnionCase;
+import static works.bosk.ReferenceUtils.requireTagMatchesIfTaggedUnion;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.Done;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.NeedsTransaction;
@@ -89,11 +91,13 @@ final class UpdateDriver implements BoskDriver {
 
 	@Override
 	public <T> void submitReplacement(Reference<T> target, T newValue) {
+		requireTagMatchesIfTaggedUnion(target, newValue);
 		execute(formatDriver.submitReplacement(target, newValue));
 	}
 
 	@Override
 	public <T> void submitConditionalReplacement(Reference<T> target, T newValue, Reference<Identifier> precondition, Identifier requiredValue) {
+		requireTagMatchesIfTaggedUnion(target, newValue);
 		execute(formatDriver.submitConditionalReplacement(target, newValue, precondition, requiredValue));
 	}
 
@@ -104,14 +108,28 @@ final class UpdateDriver implements BoskDriver {
 
 	@Override
 	public <T> void submitDeletion(Reference<T> target) {
-		AbstractFormatDriver.requireDeletable(target);
+		requireNotTaggedUnionCase(target);
+		requireDeletable(target);
 		execute(formatDriver.submitDeletion(target));
 	}
 
 	@Override
 	public <T> void submitConditionalDeletion(Reference<T> target, Reference<Identifier> precondition, Identifier requiredValue) {
-		AbstractFormatDriver.requireDeletable(target);
+		requireNotTaggedUnionCase(target);
+		requireDeletable(target);
 		execute(formatDriver.submitConditionalDeletion(target, precondition, requiredValue));
+	}
+
+	/**
+	 * Fails unless {@code target} is a reference that the {@link BoskDriver}
+	 * contract permits deleting. Callers at the update boundary use this before
+	 * planning a database operation, so a format-specific driver never sees an
+	 * invalid deletion target.
+	 */
+	private static void requireDeletable(Reference<?> target) {
+		if (!target.isDeletable()) {
+			throw new IllegalArgumentException("Object is not deletable: " + target);
+		}
 	}
 
 	void execute(UpdateOperation operation) {

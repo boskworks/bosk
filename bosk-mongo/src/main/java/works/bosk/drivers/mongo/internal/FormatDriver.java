@@ -41,6 +41,8 @@ import works.bosk.drivers.mongo.status.MongoStatus;
  *     {@link UpdateDriver}'s job
  * </li><li>
  *     Implementing {@link MongoDriver#initialState} or {@link MongoDriver#refurbish()}
+ * </li><li>
+ *     Validating update targets and values against the {@link works.bosk.BoskDriver} contract
  * </li></ol>
  */
 sealed public interface FormatDriver<R extends StateTreeNode>
@@ -68,6 +70,10 @@ sealed public interface FormatDriver<R extends StateTreeNode>
 	/**
 	 * Describes how to replace the object referenced by {@code target}.
 	 * <p>
+	 * The target and new value have been validated against the
+	 * {@link works.bosk.BoskDriver} update contract, including preserving a
+	 * {@link works.bosk.TaggedUnion} case's tag.
+	 * <p>
 	 * The returned operation decides whether the update needs a transaction;
 	 * see {@link UpdateOperation}.
 	 */
@@ -88,7 +94,8 @@ sealed public interface FormatDriver<R extends StateTreeNode>
 	/**
 	 * Describes how to delete {@code target}. See {@link #submitReplacement}.
 	 * <p>
-	 * The target is guaranteed to be {@link Reference#isDeletable() deletable}.
+	 * The target is guaranteed to be {@link Reference#isDeletable() deletable}
+	 * and not a {@link works.bosk.TaggedUnionCase}.
 	 */
 	<T> UpdateOperation submitDeletion(Reference<T> target);
 
@@ -96,7 +103,8 @@ sealed public interface FormatDriver<R extends StateTreeNode>
 	 * Describes how to delete {@code target} if {@code precondition} has the
 	 * given value. See {@link #submitReplacement}.
 	 * <p>
-	 * The target is guaranteed to be {@link Reference#isDeletable() deletable}.
+	 * The target is guaranteed to be {@link Reference#isDeletable() deletable}
+	 * and not a {@link works.bosk.TaggedUnionCase}.
 	 */
 	<T> UpdateOperation submitConditionalDeletion(Reference<T> target, Reference<Identifier> precondition, Identifier requiredValue);
 

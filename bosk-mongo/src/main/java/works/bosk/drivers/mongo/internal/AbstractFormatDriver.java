@@ -3,6 +3,7 @@ package works.bosk.drivers.mongo.internal;
 import com.mongodb.MongoException;
 import com.mongodb.MongoInterruptedException;
 import com.mongodb.client.MongoCursor;
+import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.client.model.changestream.UpdateDescription;
 import com.mongodb.client.result.UpdateResult;
@@ -150,12 +151,28 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 */
 	protected abstract BsonDocument documentFilter(Reference<?> documentRef);
 
+	@Override
+	public BsonDocument rootDocumentsFilter() {
+		return documentFilter(rootRef);
+	}
+
 	/**
 	 * Applies one database update.
 	 *
 	 * @return true if the update matched at least one document
 	 */
-	protected abstract boolean doUpdate(BsonDocument updateDoc, BsonDocument filter);
+	protected boolean doUpdate(BsonDocument updateDoc, BsonDocument rawFilter) {
+		BsonDocument filter = withEpoch(rawFilter);
+		LOGGER.trace("| Update: {}", updateDoc);
+		LOGGER.debug("| Filter: {}", filter);
+		UpdateResult result = collection.updateOne(filter, updateDoc);
+		LOGGER.debug("| Update result: {}", result);
+		// A no-match is normal when a precondition fails or the target path does not
+		// exist. It can also happen if the database has been refurbished, in which
+		// case it should not be a no-op, and our caller must take the appropriate action.
+		requireAcknowledged(result, filter, updateDoc, "Update");
+		return result.getMatchedCount() >= 1;
+	}
 
 	/**
 	 * The change to the topmost document of a transaction: it writes a fresh
@@ -819,18 +836,32 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		barrier.close();
 	}
 
-	protected BsonDocument initialDocument(BsonValue initialState, BsonString documentId) {
-		BsonDocument fieldValues = new BsonDocument("_id", documentId);
-
-		fieldValues.put(DocumentFields.epoch.name(), new BsonString(epoch.toString()));
+	/**
+	 * Writes a freshly initialized root document for {@code initialState}, seeding
+	 * the field tracker from it.
+	 * <p>
+	 * The manifest is written by {@link MainDriver}, so the caller must have
+	 * started a transaction when this write must be atomic with the manifest.
+	 */
+	protected void writeInitialDocument(BsonValue initialState, BsonString documentId) {
+		BsonDocument rootDocument = new BsonDocument("_id", documentId);
+		rootDocument.put(DocumentFields.epoch.name(), new BsonString(epoch.toString()));
 		// This is the last write of the initialization, so it carries a fresh
 		// writeId. The write may be an INSERT (a new collection) or an UPDATE
 		// (leftover documents); the marker makes an UPDATE recognizable as last.
-		fieldValues.put(DocumentFields.writeId.name(), WriteRole.LAST.newWriteId());
-		fieldValues.put(DocumentFields.diagnostics.name(), formatter.encodeDiagnostics(context.getAttributes()));
-		fieldValues.put(DocumentFields.state.name(), initialState);
+		rootDocument.put(DocumentFields.writeId.name(), WriteRole.LAST.newWriteId());
+		rootDocument.put(DocumentFields.diagnostics.name(), formatter.encodeDiagnostics(context.getAttributes()));
+		rootDocument.put(DocumentFields.state.name(), initialState);
 
-		return fieldValues;
+		fieldTracker.seed(documentId, rootDocument);
+		BsonDocument update = rootUpdateDocument(rootDocument);
+		BsonDocument filter = rootDocumentsFilter();
+		UpdateOptions options = new UpdateOptions().upsert(true);
+		LOGGER.trace("| Filter: {}", filter);
+		LOGGER.trace("| Update: {}", update);
+		LOGGER.trace("| Options: {}", options);
+		UpdateResult result = collection.updateOne(filter, update, options);
+		LOGGER.debug("| Result: {}", result);
 	}
 
 	/**
@@ -842,7 +873,7 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * the update sets every field except {@code _id} and unsets top-level fields
 	 * the new document no longer has.
 	 */
-	protected BsonDocument rootUpdateDocument(BsonDocument rootDocument) {
+	private BsonDocument rootUpdateDocument(BsonDocument rootDocument) {
 		BsonDocument existingRootDocument = collection
 			.find(rootDocumentsFilter())
 			.limit(1)
@@ -880,24 +911,51 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * {@code writeId} and {@code diagnostics}, or fields retained by an older
 	 * representation that a refurbish removes.
 	 */
-	protected void ignoreRemovedMetadataField(String dottedName) {
+	private void ignoreRemovedMetadataField(String dottedName) {
 		LOGGER.debug("Ignoring removal of metadata field {}", dottedName);
+	}
+
+	/**
+	 * Resolves a dotted BSON field name to the corresponding reference, logging
+	 * and returning null if it cannot be resolved.
+	 */
+	protected @Nullable Reference<Object> referenceToStateField(String dottedName, Reference<?> startingRef) {
+		try {
+			return BsonFormatter.referenceTo(dottedName, startingRef);
+		} catch (InvalidTypeException e) {
+			logNonexistentField(dottedName, e);
+			return null;
+		}
+	}
+
+	/**
+	 * Submits a deletion downstream for each removed field under {@code state}.
+	 *
+	 * @return the number of fields under {@code state} encountered
+	 */
+	protected int deleteRemovedFields(Reference<?> topmostRef, @Nullable List<String> removedFields) {
+		int stateFields = 0;
+		if (removedFields == null) {
+			LOGGER.trace("| (No removed fields; nothing to delete)");
+		} else {
+			for (String dottedName : removedFields) {
+				if (dottedName.startsWith(DocumentFields.state.name())) {
+					stateFields++;
+					Reference<Object> ref = referenceToStateField(dottedName, topmostRef);
+					if (ref != null) {
+						LOGGER.debug("| Delete {}", ref);
+						downstream.submitDeletion(ref);
+					}
+				} else {
+					ignoreRemovedMetadataField(dottedName);
+				}
+			}
+		}
+		return stateFields;
 	}
 
 	protected boolean isManifestID(BsonValue documentId) {
 		return MANIFEST_ID.equals(documentId);
-	}
-
-	/**
-	 * Fails unless {@code target} is a reference that the {@link BoskDriver}
-	 * contract permits deleting. Callers at the update boundary use this before
-	 * planning a database operation, so a format-specific driver never sees an
-	 * invalid deletion target.
-	 */
-	static void requireDeletable(Reference<?> target) {
-		if (!target.isDeletable()) {
-			throw new IllegalArgumentException("Object is not deletable: " + target);
-		}
 	}
 
 	private static final Set<String> ALREADY_WARNED = newSetFromMap(new ConcurrentHashMap<>());
