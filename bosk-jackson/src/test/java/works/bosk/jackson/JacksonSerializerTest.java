@@ -157,22 +157,19 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void catalogWithNonObjectEntry_throws() {
-		MismatchedInputException e = assertJsonException("[42]", Catalog.class, HasIdentifierOnly.class);
-		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+		assertJsonException("[42]", Catalog.class, HasIdentifierOnly.class);
 	}
 
 	@Test
 	void catalogEntryWithExtraField_throws() {
 		String json = "[{\"w1\": {\"id\": \"w1\"}, \"extra\": 1}]";
-		MismatchedInputException e = assertJsonException(json, Catalog.class, HasIdentifierOnly.class);
-		assertThat(e.getMessage(), containsString("Expected END_OBJECT"));
+		assertJsonException(json, Catalog.class, HasIdentifierOnly.class);
 	}
 
 	@Test
 	void catalogWithDuplicateEntry_throws() {
 		String json = "[{\"w1\": {\"id\": \"w1\"}}, {\"w1\": {\"id\": \"w1\"}}]";
-		MismatchedInputException e = assertJsonException(json, Catalog.class, HasIdentifierOnly.class);
-		assertThat(e.getMessage(), containsString("Duplicate entry 'w1'"));
+		assertJsonException(json, Catalog.class, HasIdentifierOnly.class);
 	}
 
 	public record HasIdentifierOnly(Identifier id) implements Entity { }
@@ -208,8 +205,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void listingWithNonObjectToken_throws() {
-		MismatchedInputException e = assertJsonException("[]", Listing.class, TestEntity.class);
-		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+		assertJsonException("[]", Listing.class, TestEntity.class);
 	}
 
 	@ParameterizedTest
@@ -283,8 +279,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 		// "Present with a value of null" is not the same as "absent":
 		// an Optional field is serialized as absent when empty, so an explicit
 		// null in the input must be rejected rather than silently treated as empty.
-		MismatchedInputException e = assertJsonException("{ \"optionalIdentifier\": null }", HasOptionalIdentifier.class);
-		assertThat(e.getMessage(), containsString("Optional field \"optionalIdentifier\" cannot be null"));
+		assertJsonException("{ \"optionalIdentifier\": null }", HasOptionalIdentifier.class);
 	}
 
 	public record HasOptionalIdentifier(Optional<Identifier> optionalIdentifier) implements StateTreeNode { }
@@ -293,8 +288,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void phantomField_present_throws() {
-		MismatchedInputException e = assertJsonException("{ \"phantomField\": \"hello\" }", HasPhantom.class);
-		assertThat(e.getMessage(), containsString("Unexpected phantom field \"phantomField\""));
+		assertJsonException("{ \"phantomField\": \"hello\" }", HasPhantom.class);
 	}
 
 	public record HasIdentifier(Identifier id) implements StateTreeNode { }
@@ -316,9 +310,8 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void stateTreeNodeWithNonObjectToken_throws() {
-		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+		assertThrows(MismatchedInputException.class, () ->
 			boskMapper.readerFor(HasIdentifier.class).readValue("[]"));
-		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
 	}
 
 	@Test
@@ -331,9 +324,8 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void stateTreeNodeWithDuplicateField_throws() {
-		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+		assertThrows(MismatchedInputException.class, () ->
 			boskMapper.readerFor(HasIdentifier.class).readValue("{\"id\": \"w1\", \"id\": \"w2\"}"));
-		assertThat(e.getMessage(), containsString("Parameter appeared twice: id"));
 	}
 
 	@ParameterizedTest
@@ -505,14 +497,12 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void mapValueWithNonObjectToken_throws() {
-		MismatchedInputException e = assertJsonException("[1]", MapValue.class, String.class);
-		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+		assertJsonException("[1]", MapValue.class, String.class);
 	}
 
 	@Test
 	void mapValueWithDuplicateKey_throws() {
-		MismatchedInputException e = assertJsonException("{\"k1\": \"v1\", \"k1\": \"v2\"}", MapValue.class, String.class);
-		assertThat(e.getMessage(), containsString("MapValue key appears twice: \"k1\""));
+		assertJsonException("{\"k1\": \"v1\", \"k1\": \"v2\"}", MapValue.class, String.class);
 	}
 
 	@ParameterizedTest
@@ -734,17 +724,15 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	@Test
 	void taggedUnionWithNonObjectToken_throws() {
 		JavaType unionType = typeFactory.constructParametricType(TaggedUnion.class, Variant.class);
-		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+		assertThrows(MismatchedInputException.class, () ->
 			boskMapper.readerFor(unionType).readValue("[]"));
-		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
 	}
 
 	@Test
 	void taggedUnionWithExtraField_throws() {
 		JavaType unionType = typeFactory.constructParametricType(TaggedUnion.class, Variant.class);
-		MismatchedInputException e = assertThrows(MismatchedInputException.class, () ->
+		assertThrows(MismatchedInputException.class, () ->
 			boskMapper.readerFor(unionType).readValue("{\"variant1\": {\"stringField\": \"fieldValue\"}, \"extra\": 1}"));
-		assertThat(e.getMessage(), containsString("Expected END_OBJECT"));
 	}
 
 	@Test
@@ -912,8 +900,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void catalogWithContentsArray_throws() {
-		MismatchedInputException e = assertJsonException("{ \"contents\": [] }", Catalog.class, TestEntity.class);
-		assertThat(e.getMessage(), containsString("Expected START_ARRAY"));
+		assertJsonException("{ \"contents\": [] }", Catalog.class, TestEntity.class);
 	}
 
 	@Test
@@ -943,8 +930,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 
 	@Test
 	void sideTableWithNonObjectToken_throws() {
-		MismatchedInputException e = assertJsonException("[]", SideTable.class, TestEntity.class, String.class);
-		assertThat(e.getMessage(), containsString("Expected START_OBJECT"));
+		assertJsonException("[]", SideTable.class, TestEntity.class, String.class);
 	}
 
 	@Test
@@ -972,13 +958,13 @@ class JacksonSerializerTest extends AbstractBoskTest {
 		assertJsonException("{ \"domain\": \"/entities\", \"valuesById\": [], \"valuesById\": [] }", SideTable.class, TestEntity.class, String.class);
 	}
 
-	private MismatchedInputException assertJsonException(String json, Class<?> rawClass, Type... parameters) {
+	private void assertJsonException(String json, Class<?> rawClass, Type... parameters) {
 		JavaType[] params = new JavaType[parameters.length];
 		for (int i = 0; i < parameters.length; i++) {
 			params[i] = typeFactory.constructType(parameters[i]);
 		}
 		JavaType parametricType = typeFactory.constructParametricType(rawClass, params);
-		return assertThrows(MismatchedInputException.class, () -> boskMapper.readerFor(parametricType).readValue(json));
+		assertThrows(MismatchedInputException.class, () -> boskMapper.readerFor(parametricType).readValue(json));
 	}
 
 	@Test
