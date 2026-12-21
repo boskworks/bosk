@@ -13,6 +13,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import works.bosk.boson.codec.PrimitiveInjector.PrimitiveNumber;
 import works.bosk.boson.codec.io.CharArrayJsonReader;
+import works.bosk.boson.exceptions.JsonContentException;
+import works.bosk.boson.exceptions.JsonException;
 import works.bosk.boson.mapping.TypeMap;
 import works.bosk.boson.mapping.TypeMap.Settings;
 import works.bosk.boson.mapping.TypeScanner;
@@ -46,6 +48,8 @@ import works.bosk.junit.Injector;
 
 import static java.time.DayOfWeek.WEDNESDAY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static works.bosk.boson.mapping.spec.handles.MemberPresenceCondition.enclosingObject;
 import static works.bosk.boson.mapping.spec.handles.MemberPresenceCondition.memberValue;
 import static works.bosk.boson.mapping.spec.handles.TypedHandles.canonicalConstructor;
@@ -121,6 +125,28 @@ public final class RoundTripTest {
 		var node = new StringNode();
 		testRoundTrip(new MaybeNullSpec(node), "\"hello\"", "hello");
 		testRoundTrip(new MaybeNullSpec(node), "null", null);
+	}
+
+	public record Characters(char primitive, Character boxed) {}
+
+	@Test
+	void characters() throws IOException {
+		testRoundTrip(Characters.class, "{\"primitive\":\"a\",\"boxed\":\"b\"}", new Characters('a', 'b'));
+	}
+
+	@Test
+	void charRejectsStringWithWrongLength() throws IOException {
+		DataType type = DataType.of(char.class);
+		TypeScanner typeScanner = new TypeScanner(settings);
+		TypeMap typeMap = typeScanner.scan(type).build();
+		JsonValueSpec spec = typeMap.get(type);
+		Codec codec = CodecBuilder.using(typeMap).build();
+		JsonException e = assertThrows(JsonException.class, () ->
+			codec.parserFor(spec).parse(CharArrayJsonReader.forString("\"ab\"")));
+		JsonContentException cause = e instanceof JsonContentException contentException
+			? contentException
+			: assertInstanceOf(JsonContentException.class, e.getCause());
+		assertEquals("String must have length 1 to convert to char: ab", cause.getMessage());
 	}
 
 	@InjectedTest

@@ -5,9 +5,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import works.bosk.boson.codec.JsonReader;
 import works.bosk.boson.codec.Token;
+import works.bosk.boson.exceptions.JsonSyntaxException;
 import works.bosk.junit.InjectFrom;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static works.bosk.boson.codec.Token.COLON;
 import static works.bosk.boson.codec.Token.COMMA;
 import static works.bosk.boson.codec.Token.END_ARRAY;
@@ -247,6 +249,81 @@ class JsonReaderHappyTest extends AbstractJsonReaderTest {
 			assertEquals(END_TEXT, consumeNonWhitespaceToken(reader),
 				"Unlimited END_TEXT tokens at end of input is valid");
 		}
+	}
+
+	@Test
+	void previewString_returnsUpcomingCharacters() {
+		try (JsonReader reader = readerFor("\"abc\"")) {
+			assertEquals("", reader.previewString(0));
+			assertEquals("\"", reader.previewString(1));
+			assertEquals("\"ab", reader.previewString(3));
+			assertEquals("\"abc", reader.previewString(4));
+			assertEquals("\"abc", reader.previewString(100));
+		}
+	}
+
+	@Test
+	void skipPlainStringChars() {
+		try (JsonReader reader = readerFor("\"hello\"")) {
+			assertEquals(STRING, reader.peekValueToken());
+			reader.startConsumingString();
+			reader.skipStringChars(0);
+			assertEquals('h', reader.nextStringChar());
+			reader.skipStringChars(2);
+			reader.skipStringChars(2);
+			assertEquals(-2, reader.nextStringChar());
+			assertEquals(END_TEXT, consumeValueToken(reader));
+		}
+	}
+
+	@Test
+	void skipStringCharsHandlesEscapes() {
+		try (JsonReader reader = readerFor("\"a\\n😎z\"")) {
+			reader.startConsumingString();
+			reader.skipStringChars(1);
+			reader.skipStringChars(2);
+			assertEquals('z', reader.nextStringChar());
+			assertEquals(-2, reader.nextStringChar());
+		}
+	}
+
+	@Test
+	void skipStringCharsRejectsNegativeCount() {
+		try (JsonReader reader = readerFor("\"hello\"")) {
+			reader.startConsumingString();
+			assertThrows(IllegalArgumentException.class, () -> reader.skipStringChars(-1));
+		}
+	}
+
+	@Test
+	void skipStringCharsBeyondEndThrows() {
+		try (JsonReader reader = readerFor("\"hello\"")) {
+			reader.startConsumingString();
+			assertThrows(JsonSyntaxException.class, () -> reader.skipStringChars(10));
+		}
+	}
+
+	@Test
+	void skipToEndOfStringHandlesEscapes() {
+		try (JsonReader reader = readerFor("\"a\\n😎z\"")) {
+			assertEquals(STRING, reader.peekValueToken());
+			reader.startConsumingString();
+			reader.skipToEndOfString();
+			assertEquals(END_TEXT, reader.peekValueToken());
+		}
+	}
+
+	@Test
+	void charArrayNumberSubSequence() {
+		CharArrayJsonReader reader = CharArrayJsonReader.forString("12345");
+		assertEquals(NUMBER, reader.peekValueToken());
+		CharSequence number = reader.consumeNumber();
+		assertEquals(5, number.length());
+		assertEquals('3', number.charAt(2));
+		assertEquals("234", number.subSequence(1, 4).toString());
+		assertThrows(IndexOutOfBoundsException.class, () -> number.subSequence(-1, 2));
+		assertThrows(IndexOutOfBoundsException.class, () -> number.subSequence(0, 6));
+		assertThrows(IndexOutOfBoundsException.class, () -> number.subSequence(3, 2));
 	}
 
 	private static Token peekValueToken(JsonReader reader) {

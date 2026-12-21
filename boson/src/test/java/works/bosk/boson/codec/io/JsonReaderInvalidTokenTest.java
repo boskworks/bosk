@@ -68,6 +68,25 @@ class JsonReaderInvalidTokenTest extends AbstractJsonReaderTest {
 	}
 
 	@Test
+	void unicodeEscapeAtEndOfInput() {
+		try (JsonReader reader = readerFor("\"\\u0041")) {
+			assertEquals(STRING, reader.peekValueToken());
+			reader.startConsumingString();
+			assertEquals('A', reader.nextStringChar());
+			assertThrows(JsonSyntaxException.class, reader::nextStringChar);
+		}
+	}
+
+	@Test
+	void skipToEndOfStringRejectsControlCharacter() {
+		try (JsonReader reader = readerFor("\"line\nbreak\"")) {
+			assertEquals(STRING, reader.peekValueToken());
+			reader.startConsumingString();
+			assertThrows(JsonSyntaxException.class, reader::skipToEndOfString);
+		}
+	}
+
+	@Test
 	void invalidUnicodeEscapeDigits() {
 		try (JsonReader reader = readerFor("\"\\u12XY\"")) {
 			assertEquals(STRING, reader.peekValueToken());
