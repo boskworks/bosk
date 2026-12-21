@@ -151,6 +151,11 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 */
 	protected abstract BsonDocument documentFilter(Reference<?> documentRef);
 
+	@Override
+	public BsonDocument rootDocumentsFilter() {
+		return documentFilter(rootRef);
+	}
+
 	/**
 	 * Applies one database update.
 	 *
@@ -831,30 +836,26 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		barrier.close();
 	}
 
-	protected BsonDocument initialDocument(BsonValue initialState, BsonString documentId) {
-		BsonDocument fieldValues = new BsonDocument("_id", documentId);
-
-		fieldValues.put(DocumentFields.epoch.name(), new BsonString(epoch.toString()));
-		// This is the last write of the initialization, so it carries a fresh
-		// writeId. The write may be an INSERT (a new collection) or an UPDATE
-		// (leftover documents); the marker makes an UPDATE recognizable as last.
-		fieldValues.put(DocumentFields.writeId.name(), WriteRole.LAST.newWriteId());
-		fieldValues.put(DocumentFields.diagnostics.name(), formatter.encodeDiagnostics(context.getAttributes()));
-		fieldValues.put(DocumentFields.state.name(), initialState);
-
-		return fieldValues;
-	}
-
 	/**
-	 * Writes a freshly initialized root document, seeding the field tracker from it.
+	 * Writes a freshly initialized root document for {@code initialState}, seeding
+	 * the field tracker from it.
 	 * <p>
 	 * The manifest is written by {@link MainDriver}, so the caller must have
 	 * started a transaction when this write must be atomic with the manifest.
 	 */
-	protected void writeRootDocument(BsonDocument rootDocument, BsonString documentId) {
+	protected void writeInitialDocument(BsonValue initialState, BsonString documentId) {
+		BsonDocument rootDocument = new BsonDocument("_id", documentId);
+		rootDocument.put(DocumentFields.epoch.name(), new BsonString(epoch.toString()));
+		// This is the last write of the initialization, so it carries a fresh
+		// writeId. The write may be an INSERT (a new collection) or an UPDATE
+		// (leftover documents); the marker makes an UPDATE recognizable as last.
+		rootDocument.put(DocumentFields.writeId.name(), WriteRole.LAST.newWriteId());
+		rootDocument.put(DocumentFields.diagnostics.name(), formatter.encodeDiagnostics(context.getAttributes()));
+		rootDocument.put(DocumentFields.state.name(), initialState);
+
 		fieldTracker.seed(documentId, rootDocument);
 		BsonDocument update = rootUpdateDocument(rootDocument);
-		BsonDocument filter = documentFilter(rootRef);
+		BsonDocument filter = rootDocumentsFilter();
 		UpdateOptions options = new UpdateOptions().upsert(true);
 		LOGGER.trace("| Filter: {}", filter);
 		LOGGER.trace("| Update: {}", update);
@@ -872,7 +873,7 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * the update sets every field except {@code _id} and unsets top-level fields
 	 * the new document no longer has.
 	 */
-	protected BsonDocument rootUpdateDocument(BsonDocument rootDocument) {
+	private BsonDocument rootUpdateDocument(BsonDocument rootDocument) {
 		BsonDocument existingRootDocument = collection
 			.find(rootDocumentsFilter())
 			.limit(1)
@@ -910,7 +911,7 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 * {@code writeId} and {@code diagnostics}, or fields retained by an older
 	 * representation that a refurbish removes.
 	 */
-	protected void ignoreRemovedMetadataField(String dottedName) {
+	private void ignoreRemovedMetadataField(String dottedName) {
 		LOGGER.debug("Ignoring removal of metadata field {}", dottedName);
 	}
 

@@ -143,9 +143,8 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 
 		// Note: the manifest is written by MainDriver, so the caller must have started
 		// a transaction that makes this state document write and the manifest write atomic.
-		BsonDocument document = initialDocument(initialState, DOCUMENT_ID);
 		LOGGER.debug("** Initial upsert for {}", DOCUMENT_ID);
-		writeRootDocument(document, DOCUMENT_ID);
+		writeInitialDocument(initialState, DOCUMENT_ID);
 	}
 
 	/**
@@ -243,11 +242,6 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 	@Override
 	protected BsonDocument documentFilter(Reference<?> documentRef) {
 		return new BsonDocument("_id", DOCUMENT_ID);
-	}
-
-	@Override
-	public BsonDocument rootDocumentsFilter() {
-		return DOCUMENT_FILTER;
 	}
 
 	/**

@@ -421,8 +421,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			writeSubParts(allParts.subList(0, allParts.size() - 1));
 			// initialState has now been stubbed-out where the sub-parts were written
 		}
-		BsonDocument rootDocument = initialDocument(initialState, ROOT_DOCUMENT_ID);
-		writeRootDocument(rootDocument, ROOT_DOCUMENT_ID);
+		writeInitialDocument(initialState, ROOT_DOCUMENT_ID);
 	}
 
 	/**
@@ -1068,11 +1067,6 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			}
 		}
 		return rootRef;
-	}
-
-	@Override
-	public BsonDocument rootDocumentsFilter() {
-		return new BsonDocument("_id", ROOT_DOCUMENT_ID);
 	}
 
 	@Override
