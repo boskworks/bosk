@@ -958,18 +958,6 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 		return MANIFEST_ID.equals(documentId);
 	}
 
-	/**
-	 * Fails unless {@code target} is a reference that the {@link BoskDriver}
-	 * contract permits deleting. Callers at the update boundary use this before
-	 * planning a database operation, so a format-specific driver never sees an
-	 * invalid deletion target.
-	 */
-	static void requireDeletable(Reference<?> target) {
-		if (!target.isDeletable()) {
-			throw new IllegalArgumentException("Object is not deletable: " + target);
-		}
-	}
-
 	private static final Set<String> ALREADY_WARNED = newSetFromMap(new ConcurrentHashMap<>());
 	private static final Logger LOGGER = LoggerFactory.getLogger(AbstractFormatDriver.class);
 

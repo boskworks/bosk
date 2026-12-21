@@ -8,6 +8,7 @@ import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.Optional;
 import org.bson.BsonDocument;
 import org.bson.BsonString;
 import org.junit.jupiter.api.AfterAll;
@@ -20,6 +21,7 @@ import works.bosk.Bosk;
 import works.bosk.BoskConfig;
 import works.bosk.Identifier;
 import works.bosk.Reference;
+import works.bosk.TaggedUnion;
 import works.bosk.drivers.mongo.exceptions.DisconnectedException;
 import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.testing.drivers.state.TestEntity;
@@ -187,6 +189,27 @@ class UpdateDriverTest {
 		assertThrows(IllegalArgumentException.class, () -> driver.submitDeletion(string));
 		assertThrows(IllegalArgumentException.class,
 			() -> driver.submitConditionalDeletion(string, rootID, Identifier.from("wrong")));
+	}
+
+	@Test
+	void taggedUnionRuleViolations_areRejectedBeforeTheFormatDriver() throws InvalidTypeException {
+		Bosk<TestEntity> bosk = new Bosk<>(
+			boskName(),
+			TestEntity.class,
+			AbstractMongoDriverTest::initialRoot,
+			BoskConfig.simple());
+		Reference<TaggedUnion<TestEntity.Variant>> variant = bosk.rootReference().thenTaggedUnion(
+			TestEntity.Variant.class, TestEntity.Fields.variant);
+		Reference<TestEntity.KeyedCase> alphaCase = variant.then(TestEntity.KeyedCase.class, "alpha");
+		Reference<Identifier> rootID = bosk.rootReference().then(Identifier.class, "id");
+		TestEntity.KeyedCase betaValue = new TestEntity.KeyedCase("beta", "value", Optional.empty());
+
+		assertThrows(IllegalArgumentException.class, () -> driver.submitReplacement(alphaCase, betaValue));
+		assertThrows(IllegalArgumentException.class,
+			() -> driver.submitConditionalReplacement(alphaCase, betaValue, rootID, Identifier.from("wrong")));
+		assertThrows(IllegalArgumentException.class, () -> driver.submitDeletion(alphaCase));
+		assertThrows(IllegalArgumentException.class,
+			() -> driver.submitConditionalDeletion(alphaCase, rootID, Identifier.from("wrong")));
 	}
 
 	@Test

@@ -541,7 +541,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitDeletion(Reference<T> target) {
-		AbstractFormatDriver.requireDeletable(target);
+		UpdateDriver.requireDeletable(target);
 		initializeEnclosingPolyfills(target);
 		doRetryableUpdate(() -> currentUpdateDriver().submitDeletion(target),
 			"submitDeletion({})", target);
@@ -549,7 +549,7 @@ public final class MainDriver<R extends StateTreeNode> implements MongoDriver {
 
 	@Override
 	public <T> void submitConditionalDeletion(Reference<T> target, Reference<Identifier> precondition, Identifier requiredValue) {
-		AbstractFormatDriver.requireDeletable(target);
+		UpdateDriver.requireDeletable(target);
 		initializeEnclosingPolyfills(target);
 		doRetryableUpdate(() -> currentUpdateDriver().submitConditionalDeletion(target, precondition, requiredValue),
 			"submitConditionalDeletion({}, {}={})", target, precondition, requiredValue);
