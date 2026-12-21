@@ -3,6 +3,7 @@ package works.bosk.drivers.mongo.internal;
 import com.mongodb.MongoException;
 import com.mongodb.MongoInterruptedException;
 import com.mongodb.client.MongoCursor;
+import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.client.model.changestream.UpdateDescription;
 import com.mongodb.client.result.UpdateResult;
@@ -155,7 +156,18 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 *
 	 * @return true if the update matched at least one document
 	 */
-	protected abstract boolean doUpdate(BsonDocument updateDoc, BsonDocument filter);
+	protected boolean doUpdate(BsonDocument updateDoc, BsonDocument rawFilter) {
+		BsonDocument filter = withEpoch(rawFilter);
+		LOGGER.trace("| Update: {}", updateDoc);
+		LOGGER.debug("| Filter: {}", filter);
+		UpdateResult result = collection.updateOne(filter, updateDoc);
+		LOGGER.debug("| Update result: {}", result);
+		// A no-match is normal when a precondition fails or the target path does not
+		// exist. It can also happen if the database has been refurbished, in which
+		// case it should not be a no-op, and our caller must take the appropriate action.
+		requireAcknowledged(result, filter, updateDoc, "Update");
+		return result.getMatchedCount() >= 1;
+	}
 
 	/**
 	 * The change to the topmost document of a transaction: it writes a fresh
@@ -834,6 +846,24 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	}
 
 	/**
+	 * Writes a freshly initialized root document, seeding the field tracker from it.
+	 * <p>
+	 * The manifest is written by {@link MainDriver}, so the caller must have
+	 * started a transaction when this write must be atomic with the manifest.
+	 */
+	protected void writeRootDocument(BsonDocument rootDocument, BsonString documentId) {
+		fieldTracker.seed(documentId, rootDocument);
+		BsonDocument update = rootUpdateDocument(rootDocument);
+		BsonDocument filter = documentFilter(rootRef);
+		UpdateOptions options = new UpdateOptions().upsert(true);
+		LOGGER.trace("| Filter: {}", filter);
+		LOGGER.trace("| Update: {}", update);
+		LOGGER.trace("| Options: {}", options);
+		UpdateResult result = collection.updateOne(filter, update, options);
+		LOGGER.debug("| Result: {}", result);
+	}
+
+	/**
 	 * Builds the update that writes {@code rootDocument}, preserving an existing
 	 * root document in place.
 	 * <p>
@@ -882,6 +912,45 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 */
 	protected void ignoreRemovedMetadataField(String dottedName) {
 		LOGGER.debug("Ignoring removal of metadata field {}", dottedName);
+	}
+
+	/**
+	 * Resolves a dotted BSON field name to the corresponding reference, logging
+	 * and returning null if it cannot be resolved.
+	 */
+	protected @Nullable Reference<Object> referenceToStateField(String dottedName, Reference<?> startingRef) {
+		try {
+			return BsonFormatter.referenceTo(dottedName, startingRef);
+		} catch (InvalidTypeException e) {
+			logNonexistentField(dottedName, e);
+			return null;
+		}
+	}
+
+	/**
+	 * Submits a deletion downstream for each removed field under {@code state}.
+	 *
+	 * @return the number of fields under {@code state} encountered
+	 */
+	protected int deleteRemovedFields(Reference<?> topmostRef, @Nullable List<String> removedFields) {
+		int stateFields = 0;
+		if (removedFields == null) {
+			LOGGER.trace("| (No removed fields; nothing to delete)");
+		} else {
+			for (String dottedName : removedFields) {
+				if (dottedName.startsWith(DocumentFields.state.name())) {
+					stateFields++;
+					Reference<Object> ref = referenceToStateField(dottedName, topmostRef);
+					if (ref != null) {
+						LOGGER.debug("| Delete {}", ref);
+						downstream.submitDeletion(ref);
+					}
+				} else {
+					ignoreRemovedMetadataField(dottedName);
+				}
+			}
+		}
+		return stateFields;
 	}
 
 	protected boolean isManifestID(BsonValue documentId) {

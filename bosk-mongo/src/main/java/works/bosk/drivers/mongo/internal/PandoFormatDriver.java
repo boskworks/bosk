@@ -3,7 +3,6 @@ package works.bosk.drivers.mongo.internal;
 import com.mongodb.client.model.CountOptions;
 import com.mongodb.client.model.ReplaceOneModel;
 import com.mongodb.client.model.ReplaceOptions;
-import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.client.model.changestream.OperationType;
 import com.mongodb.client.model.changestream.UpdateDescription;
@@ -423,16 +422,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			// initialState has now been stubbed-out where the sub-parts were written
 		}
 		BsonDocument rootDocument = initialDocument(initialState, ROOT_DOCUMENT_ID);
-		fieldTracker.seed(ROOT_DOCUMENT_ID, rootDocument);
-		BsonDocument update = rootUpdateDocument(rootDocument);
-		BsonDocument filter = rootDocumentsFilter();
-		filter.put("_id", ROOT_DOCUMENT_ID);
-		UpdateOptions options = new UpdateOptions().upsert(true);
-		LOGGER.trace("| Filter: {}", filter);
-		LOGGER.trace("| Update: {}", update);
-		LOGGER.trace("| Options: {}", options);
-		UpdateResult result = collection.updateOne(filter, update, options);
-		LOGGER.debug("| Result: {}", result);
+		writeRootDocument(rootDocument, ROOT_DOCUMENT_ID);
 	}
 
 	/**
@@ -689,7 +679,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 						// same-format refurbish whose root stub state is unchanged.
 						submitChangedSubparts(priorEvents);
 					}
-					deleteRemovedFields(topmostRef, updateDescription.getRemovedFields(), topmostEvent.getOperationType());
+					deleteRemovedFields(topmostRef, updateDescription.getRemovedFields());
 				}
 			} break;
 			case DELETE: {
@@ -1105,20 +1095,6 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 	}
 
 	/**
-	 * @return true if something changed
-	 */
-	@Override
-	protected boolean doUpdate(BsonDocument updateDoc, BsonDocument rawFilter) {
-		BsonDocument filter = withEpoch(rawFilter);
-		LOGGER.trace("| Update: {}", updateDoc);
-		LOGGER.debug("| Filter: {}", filter);
-		UpdateResult result = collection.updateOne(filter, updateDoc);
-		LOGGER.debug("| Update result: {}", result);
-		requireAcknowledged(result, filter, updateDoc, "Update");
-		return result.getMatchedCount() >= 1;
-	}
-
-	/**
 	 * Replaces a whole document, creating it if it does not exist.
 	 * <p>
 	 * Unlike {@link #doUpdate}, which does nothing unless the document already
@@ -1143,11 +1119,8 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 			for (Entry<String, BsonValue> entry : updatedFields.entrySet()) {
 				String dottedName = entry.getKey();
 				if (dottedName.startsWith(DocumentFields.state.name())) {
-					Reference<Object> ref;
-					try {
-						ref = BsonFormatter.referenceTo(dottedName, topmostRef);
-					} catch (InvalidTypeException e) {
-						logNonexistentField(dottedName, e);
+					Reference<Object> ref = referenceToStateField(dottedName, topmostRef);
+					if (ref == null) {
 						continue;
 					}
 
@@ -1186,30 +1159,6 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 					Object replacement = formatter.bsonValue2object(replacementValue, ref);
 					downstream.submitReplacement(ref, replacement);
 					LOGGER.trace("| Done replacing {}", ref);
-				}
-			}
-		}
-	}
-
-	/**
-	 * Call <code>downstream.{@link BoskDriver#submitDeletion submitDeletion}</code>
-	 * for each removed field.
-	 */
-	private void deleteRemovedFields(Reference<?> topmostRef, @Nullable List<String> removedFields, OperationType operationType) throws UnprocessableEventException {
-		if (removedFields != null) {
-			for (String dottedName : removedFields) {
-				if (dottedName.startsWith(DocumentFields.state.name())) {
-					Reference<Object> ref;
-					try {
-						ref = BsonFormatter.referenceTo(dottedName, topmostRef);
-					} catch (InvalidTypeException e) {
-						logNonexistentField(dottedName, e);
-						continue;
-					}
-					LOGGER.debug("| Delete {}", ref);
-					downstream.submitDeletion(ref);
-				} else {
-					ignoreRemovedMetadataField(dottedName);
 				}
 			}
 		}

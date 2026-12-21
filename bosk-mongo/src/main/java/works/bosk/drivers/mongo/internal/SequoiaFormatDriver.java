@@ -1,12 +1,8 @@
 package works.bosk.drivers.mongo.internal;
 
-import com.mongodb.client.model.UpdateOptions;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
-import com.mongodb.client.model.changestream.OperationType;
 import com.mongodb.client.model.changestream.UpdateDescription;
-import com.mongodb.client.result.UpdateResult;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.function.BooleanSupplier;
@@ -28,7 +24,6 @@ import works.bosk.drivers.mongo.BsonSerializer;
 import works.bosk.drivers.mongo.MongoDriverSettings;
 import works.bosk.drivers.mongo.MongoDriverSettings.DatabaseFormat;
 import works.bosk.drivers.mongo.internal.BsonFormatter.DocumentFields;
-import works.bosk.exceptions.InvalidTypeException;
 
 import static com.mongodb.client.model.Filters.and;
 import static java.util.Objects.requireNonNull;
@@ -38,7 +33,6 @@ import static works.bosk.ReferenceUtils.requireTagMatchesIfTaggedUnion;
 import static works.bosk.drivers.mongo.MongoDriverSettings.DatabaseFormat.SEQUOIA;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.DONE;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.NOTHING_CHANGED;
-import static works.bosk.drivers.mongo.internal.BsonFormatter.referenceTo;
 
 /**
  * Implements the {@link MongoDriverSettings.DatabaseFormat#SEQUOIA Sequoia} format.
@@ -150,16 +144,8 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 		// Note: the manifest is written by MainDriver, so the caller must have started
 		// a transaction that makes this state document write and the manifest write atomic.
 		BsonDocument document = initialDocument(initialState, DOCUMENT_ID);
-		fieldTracker.seed(DOCUMENT_ID, document);
-		BsonDocument update = rootUpdateDocument(document);
-		BsonDocument filter = documentFilter(rootRef);
-		UpdateOptions options = new UpdateOptions().upsert(true);
 		LOGGER.debug("** Initial upsert for {}", DOCUMENT_ID);
-		LOGGER.trace("| Filter: {}", filter);
-		LOGGER.trace("| Update: {}", update);
-		LOGGER.trace("| Options: {}", options);
-		UpdateResult result = collection.updateOne(filter, update, options);
-		LOGGER.debug("| Result: {}", result);
+		writeRootDocument(document, DOCUMENT_ID);
 	}
 
 	/**
@@ -216,7 +202,7 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 						var _ = context.withOnly(diagnosticAttributes)
 					) {
 						int stateUpdates = replaceUpdatedFields(updateDescription.getUpdatedFields());
-						int stateDeletions = deleteRemovedFields(updateDescription.getRemovedFields(), event.getOperationType());
+						int stateDeletions = deleteRemovedFields(rootRef, updateDescription.getRemovedFields());
 						if (stateUpdates + stateDeletions > 1) {
 							LOGGER.warn("Unexpected update changes {} state fields on {}; expected at most one",
 								stateUpdates + stateDeletions, updateDocId.getValue());
@@ -265,34 +251,6 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 	}
 
 	/**
-	 * @return true if something changed
-	 */
-	@Override
-	protected boolean doUpdate(BsonDocument updateDoc, BsonDocument rawFilter) {
-		BsonDocument filter = withEpoch(rawFilter);
-		LOGGER.trace("| Update: {}", updateDoc);
-		LOGGER.debug("| Filter: {}", filter);
-		UpdateResult result = collection.updateOne(filter, updateDoc);
-		LOGGER.debug("| Update result: {}", result);
-		// NOTE: A no-match is normal here: a conditional update whose precondition
-		// failed, or an update inside a node that doesn't exist, is a no-op.
-		//
-		// It can also mean the bosk document has disappeared. If it was replaced
-		// by a refurbish to another format, the update is not a no-op at all: it
-		// was planned against the old format and would be lost unless it is
-		// retried against the new one.
-		//
-		// Sequoia can't tell these apart from the update result, so UpdateDriver
-		// asks the format driver to check the manifest whenever an update matches
-		// nothing; that check turns the refurbish case into a retry against the
-		// new format instead of a lost update.
-
-		requireAcknowledged(result, filter, updateDoc, "Update");
-		assert result.getMatchedCount() <= 1;
-		return result.getMatchedCount() >= 1;
-	}
-
-	/**
 	 * Call <code>downstream.{@link BoskDriver#submitReplacement submitReplacement}</code>
 	 * for each updated field.
 	 *
@@ -307,49 +265,14 @@ final class SequoiaFormatDriver<R extends StateTreeNode> extends AbstractFormatD
 				String dottedName = entry.getKey();
 				if (dottedName.startsWith(DocumentFields.state.name())) {
 					stateFields++;
-					Reference<Object> ref;
-					try {
-						ref = referenceTo(dottedName, rootRef);
-					} catch (InvalidTypeException e) {
-						logNonexistentField(dottedName, e);
-						continue;
+					Reference<Object> ref = referenceToStateField(dottedName, rootRef);
+					if (ref != null) {
+						LOGGER.debug("| Replace {}", ref);
+						Object replacement = formatter.bsonValue2object(entry.getValue(), ref);
+						downstream.submitReplacement(ref, replacement);
 					}
-					LOGGER.debug("| Replace {}", ref);
-					Object replacement = formatter.bsonValue2object(entry.getValue(), ref);
-					downstream.submitReplacement(ref, replacement);
 				} else {
 					LOGGER.trace("| (Ignoring field: {})", dottedName);
-				}
-			}
-		}
-		return stateFields;
-	}
-
-	/**
-	 * Call <code>downstream.{@link BoskDriver#submitDeletion submitDeletion}</code>
-	 * for each removed field.
-	 *
-	 * @return the number of fields under {@code state} encountered
-	 */
-	private int deleteRemovedFields(@Nullable List<String> removedFields, OperationType operationType) throws UnprocessableEventException {
-		int stateFields = 0;
-		if (removedFields == null) {
-			LOGGER.trace("| (No removed fields; nothing to delete)");
-		} else {
-			for (String dottedName : removedFields) {
-				if (dottedName.startsWith(DocumentFields.state.name())) {
-					stateFields++;
-					Reference<Object> ref;
-					try {
-						ref = referenceTo(dottedName, rootRef);
-					} catch (InvalidTypeException e) {
-						logNonexistentField(dottedName, e);
-						continue;
-					}
-					LOGGER.debug("| Delete {}", ref);
-					downstream.submitDeletion(ref);
-				} else {
-					ignoreRemovedMetadataField(dottedName);
 				}
 			}
 		}
