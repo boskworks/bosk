@@ -1,0 +1,2074 @@
+{
+  "description": "Conditional-standard meta-review labels for old [review] comments, labeled after the 2026-12-23T22:11:13Z cutoff.",
+  "label_criterion": "wanted_if_true",
+  "reaction_semantics": "conditional",
+  "entries": [
+    {
+      "pr": 380,
+      "comment_id": 3890393927,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/TransactionalCollection.java",
+      "start_line": null,
+      "line": 123,
+      "original_start_line": null,
+      "original_line": 123,
+      "review_commit_id": "144211fd2245c86f5be99fa68f6aa9e3bdbac4d8",
+      "body": "The retry looks right. In the mongodb-driver-sync 5.9.1 sources, `ClientSessionImpl.commitTransaction()` sets `transactionState = COMMITTED` and `commitInProgress = false` in a `finally` even when the commit throws, which is exactly why the old `hasActiveTransaction()` loop was dead; and a retried commit re-executes the `CommitTransactionOperation` because `messageSentInCurrentTransaction` is still true, so this genuinely re-contacts the server rather than spinning \u2014 the same commit-retry loop the driver's own `withTransaction` uses. On exhaustion the rethrow lands in `MainDriver.operationInSession`, which treats it as a transient transaction error, retries the commit immediately, and only disconnects if those immediate retries are exhausted, resolving the indeterminate outcome either way.",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted_with_correction",
+      "note": "Core verification is right, but maintainer would ask for a brief comment/javadoc rather than an essay.",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 380,
+      "comment_id": 3890393967,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/MongoDriverCommitRetryTest.java",
+      "start_line": null,
+      "line": 72,
+      "original_start_line": null,
+      "original_line": 72,
+      "review_commit_id": "144211fd2245c86f5be99fa68f6aa9e3bdbac4d8",
+      "body": "Should the exhaustion path get a driver-level test? The description calls the disconnect-and-reload the intended resolution of an indeterminate commit, but this test only exercises the happy retry, and the unit test stops at the rethrow. An interceptor that fails the first three commits and then succeeds would show the submit still completing after a disconnect \u2014 the behavior that was silently swallowed before the fix.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:19:37Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 380,
+      "comment_id": 3890394012,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/CommitInterceptor.java",
+      "start_line": null,
+      "line": 24,
+      "original_start_line": null,
+      "original_line": 24,
+      "review_commit_id": "144211fd2245c86f5be99fa68f6aa9e3bdbac4d8",
+      "body": "Minor: the javadoc (here and in the class comment) says the interceptor runs \"after each commit attempt\", and the code matches: `commitTransactionIfAny` invokes it after a commit that returns normally, and the catch invokes it too before rethrowing, so a test's interceptor observes failed attempts as well as successful ones. The documentation is accurate.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-23T22:19:46Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 380,
+      "comment_id": 3890394062,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/TestProbes.java",
+      "start_line": null,
+      "line": 42,
+      "original_start_line": null,
+      "original_line": 42,
+      "review_commit_id": "144211fd2245c86f5be99fa68f6aa9e3bdbac4d8",
+      "body": "Nice \u2014 the hand-written `with*` methods were precisely the O(n) boilerplate the lombok.config comment uses to justify `@With`, and the generated names match what the tests already call.",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "Pleasant but not all that useful.",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 380,
+      "comment_id": 3890394864,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/TransactionalCollection.java",
+      "start_line": null,
+      "line": 123,
+      "original_start_line": null,
+      "original_line": 123,
+      "review_commit_id": "144211fd2245c86f5be99fa68f6aa9e3bdbac4d8",
+      "body": "A commit that fails with a transient error is retried inside `commitTransactionIfAny` too, since the transient-error label is checked there as well as in `MainDriver`. Worth confirming the two layers can't double-retry a single commit.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:22:12Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 381,
+      "comment_id": 3890572624,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": 765,
+      "original_start_line": null,
+      "original_line": 765,
+      "review_commit_id": "0b361adab426f719fb570087554b7664921437e2",
+      "body": "`driverInUse` is re-read from `formatDriver` at the start of each retried attempt, so a failure on the retry (which runs against the replacement driver) is attributed to the replacement, and `setDisconnectedDriver` disconnects the driver the attempt actually ran against. The capture-per-attempt already handles the retry case, so the in-flight concern is the only one worth documenting.",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "Astute but vague and not actionable.",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 381,
+      "comment_id": 3890572656,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": 642,
+      "original_start_line": null,
+      "original_line": 642,
+      "review_commit_id": "0b361adab426f719fb570087554b7664921437e2",
+      "body": "`onDisconnect` reads `formatDriver` twice: once for `.close()` and once as the `currentDriver` argument. If a concurrent `publishFormatDriver` (e.g. a refurbish on the application thread) lands between the two reads, the receiver closes one driver and then attributes its disconnect to a different one \u2014 and if the second read happens to be the new driver, the receiver's genuine disconnect tears down a driver it never closed, which is exactly the kind of thing the guard is supposed to prevent. The double-close is harmless (FlushLock.close is idempotent), so I suspect it's technically safe either way, but it seems worth reading `formatDriver` once into a local so `currentDriver` is unambiguously the driver that was closed.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:28:32Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 381,
+      "comment_id": 3890572689,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": 642,
+      "original_start_line": null,
+      "original_line": 642,
+      "review_commit_id": "0b361adab426f719fb570087554b7664921437e2",
+      "body": "`onDisconnect` closes `formatDriver` only if it hasn't already been replaced, guarding against closing a driver the application has switched away from.",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "Not actionable; unclear what the point of the comment is.",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 381,
+      "comment_id": 3890574115,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": 765,
+      "original_start_line": null,
+      "original_line": 765,
+      "review_commit_id": "0b361adab426f719fb570087554b7664921437e2",
+      "body": "`operationInSession` disconnects the driver immediately on any `MongoException`, treating every failure as non-recoverable; there is no retry within the session.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-23T22:29:49Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 383,
+      "comment_id": 3890394924,
+      "path": "bosk-core/src/main/java/works/bosk/Bosk.java",
+      "start_line": null,
+      "line": 607,
+      "original_start_line": null,
+      "original_line": 607,
+      "review_commit_id": "092d1866ff33f111a2a0e79ff221a58a4513938d",
+      "body": "I traced the mechanism and it's right: `FutureTask.get()` throws the moment the waiting thread is interrupted (it doesn't wait for the task), so the catch at 631 can deliver the interrupt to the hook and `awaitTermination` it before returning; and this peek catches interrupts that arrive while the drain thread isn't inside `get()` \u2014 between hooks, where `get()` would have returned normally with the flag set. The thing I'm not sure about is the re-assert at line 639 interacting with this check. Once the drain thread has been interrupted and you re-set the flag, every later `drainQueueIfAllowed` on that same thread returns right here \u2014 at debug level only \u2014 so hooks silently never run on that thread again unless the application clears the flag. The mongo receiver recovers because its `eventLoop` clears the flag (ChangeReceiver:276), but a plain LocalDriver thread that gets interrupted once and keeps submitting is effectively poisoned, which seems to cut against the description's 'resume once new updates start flowing again' \u2014 that only holds for threads that clear their own interrupt. Should this check consume the interrupt (`Thread.interrupted()`) now that the decision to stop has been made? That would defer once and resume on the next update, at the cost of the caller no longer observing the interrupt after the re-assert.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-23T22:30:52Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 383,
+      "comment_id": 3890394954,
+      "path": "bosk-core/src/test/java/works/bosk/HooksTest.java",
+      "start_line": null,
+      "line": 127,
+      "original_start_line": null,
+      "original_line": 127,
+      "review_commit_id": "092d1866ff33f111a2a0e79ff221a58a4513938d",
+      "body": "The deferral half of the fix \u2014 'the remaining queued hooks are deferred to the next update' \u2014 is exercised: the hook here submits another update while it runs, so when the drain is interrupted there is a second queued hook that gets deferred and runs on the next submit. And the mongo test confirms resumption after `restoreConnection()`. Looks covered.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-23T22:31:29Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 383,
+      "comment_id": 3890395024,
+      "path": "bosk-core/src/main/java/works/bosk/Bosk.java",
+      "start_line": null,
+      "line": 640,
+      "original_start_line": null,
+      "original_line": 640,
+      "review_commit_id": "092d1866ff33f111a2a0e79ff221a58a4513938d",
+      "body": "On interruption, the running hook is terminated and the remaining queued hooks are re-run immediately, since the interrupt is consumed by the re-assert. So a hook that submits again during teardown would see the deferred hooks run before `submitReplacement` returns.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-23T22:31:54Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 411,
+      "comment_id": 3890572199,
+      "path": "bosk-core/src/main/java/works/bosk/HookScanner.java",
+      "start_line": null,
+      "line": 52,
+      "original_start_line": null,
+      "original_line": 52,
+      "review_commit_id": "9b0005ad5f5e4eb97dbe20df92baea6288f762ad",
+      "body": "The map keys on name + parameter types, which assumes any same-signature method in a subclass is an override. That's not quite Java's rule (JLS 8.4.8): a package-private method isn't inherited across packages, so a same-signature method in a subclass in another package is a separate method, not an override \u2014 I confirmed empirically that a handle to the parent method invoked on a subclass instance still runs the parent's body. Since hooks can be package-private, two such methods would both have fired before this change, and now the parent's hook is silently dropped. Should the replace only happen when the candidate actually overrides (e.g. a package-private method only within the same package)? A test would pin this down.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:35:09Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 411,
+      "comment_id": 3890572237,
+      "path": "bosk-core/src/test/java/works/bosk/HookScannerTest.java",
+      "start_line": null,
+      "line": 116,
+      "original_start_line": null,
+      "original_line": 116,
+      "review_commit_id": "9b0005ad5f5e4eb97dbe20df92baea6288f762ad",
+      "body": "This test asserts the parent's method fires and the child's override does not \u2014 since only the parent is annotated with `@Hook`, the scanner registers just the parent's method, and the assertion `List.of(\"parent\")` pins that down. So it guards #399 directly.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-23T22:37:56Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 411,
+      "comment_id": 3890572275,
+      "path": "bosk-core/src/main/java/works/bosk/HookScanner.java",
+      "start_line": null,
+      "line": 34,
+      "original_start_line": null,
+      "original_line": 34,
+      "review_commit_id": "9b0005ad5f5e4eb97dbe20df92baea6288f762ad",
+      "body": "The hook methods are collected into a plain `HashMap`, so registration order is nondeterministic; two hooks with the same signature could end up either way.",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "Maintainer is confused: the line is a LinkedHashMap, contradicting the comment.",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 411,
+      "comment_id": 3890574002,
+      "path": "bosk-core/src/main/java/works/bosk/HookScanner.java",
+      "start_line": null,
+      "line": 49,
+      "original_start_line": null,
+      "original_line": 49,
+      "review_commit_id": "9b0005ad5f5e4eb97dbe20df92baea6288f762ad",
+      "body": "Package-private hook methods are silently skipped by the scanner, since only methods the scanner can see across packages are collected.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T03:05:45Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 413,
+      "comment_id": 3890572423,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": 801,
+      "original_start_line": null,
+      "original_line": 801,
+      "review_commit_id": "943186c108474debe5cea0c2b7e3bafe63026fb0",
+      "body": "This catches interrupts that surface as a genuine `InterruptedException`, but an interrupt that lands during the database phase of an operation arrives as `MongoInterruptedException`, which the inner `catch (MongoException e)` (line 775) treats as a non-recoverable error and disconnects the driver. So a `submitReplacement` whose thread is interrupted mid-write still tears down a healthy driver and forces a reconnect cycle \u2014 the same complaint as #390, just on the submit path. (For `flush` this doesn't arise because the format driver converts `MongoInterruptedException` to `InterruptedException` in `readRevisionNumberToFlush`, which is why the test passes.) Is the flush-only scoping deliberate, or should the inner catch also skip disconnecting for `MongoInterruptedException`?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:41:34Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 413,
+      "comment_id": 3890572461,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/PandoFormatDriver.java",
+      "start_line": null,
+      "line": 176,
+      "original_start_line": null,
+      "original_line": 176,
+      "review_commit_id": "943186c108474debe5cea0c2b7e3bafe63026fb0",
+      "body": "Given that the point of this fix is that a corrupted Pando root document should surface as `InvalidCollectionContentsException`, the missing-main-document case already does \u2014 the `partsBuffer`-not-empty branch throws `InvalidCollectionContentsException(\"Found parts without a main document: ...\")` \u2014 and only the empty-collection case (line 207) still throws `NotYetImplementedException`. Sequoia agrees on the missing-main-document case, so the two formats are consistent there; worth converting only the line-207 case.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-23T22:42:49Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 413,
+      "comment_id": 3890572516,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": 800,
+      "original_start_line": null,
+      "original_line": 800,
+      "review_commit_id": "943186c108474debe5cea0c2b7e3bafe63026fb0",
+      "body": "The outer `catch (Exception e)` handler disconnects the driver even for an `InterruptedException`, treating an interrupt as a database-health problem and forcing a reconnect cycle.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:44:05Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 413,
+      "comment_id": 3890574046,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": 800,
+      "original_start_line": null,
+      "original_line": 800,
+      "review_commit_id": "943186c108474debe5cea0c2b7e3bafe63026fb0",
+      "body": "The `try (var session = queryCollection.newSession())` block does not close the session when `commitTransactionIfAny` throws, so a failed commit leaks the session until the next garbage collection.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:45:06Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 439,
+      "comment_id": 3840343521,
+      "path": "boson/src/main/java/works/bosk/boson/codec/io/Util.java",
+      "start_line": null,
+      "line": 78,
+      "original_start_line": null,
+      "original_line": 80,
+      "review_commit_id": "50739d004680ca5dff29939e1c9f47e9992bec19",
+      "body": "These new byte/short range checks are hand-written and untested at the boundaries. I think we're missing tests for 127/128 and -128/-129 (and the equivalent short boundaries), and the compiled parser never exercises byte/short/float fields at all, only long and double. Worth a small parameterized test over the boundary values.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:46:29Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 440,
+      "comment_id": 3883633123,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MongoDriverAutoConfiguration.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 56,
+      "review_commit_id": "41f99b669a80c3acb19a2a99378803018919ac28",
+      "body": "I'm worried this backs off against the wrong bean in the very scenario it's meant to support. In a Spring Data app, Spring's MongoAutoConfiguration registers a MongoClientSettings that is just MongoClientSettings.builder().build() \u2014 the URI and credentials live in a StandardMongoClientSettingsBuilderCustomizer that Spring applies later, when it creates its MongoClient. Neither auto-configuration declares an order, so they're processed alphabetically and Spring's runs first; this bean then backs off and MongoDriver builds its clients from the bare settings, silently connecting to localhost:27017 with no auth. MongoDriverSettings.database would still be derived correctly, which makes the misconnection easy to miss. Could this auto-config order itself before MongoAutoConfiguration, so bosk's settings bean wins the mutual exclusion (and Spring applies its customizers on top)? A test that includes Spring's auto-config would pin the behavior down.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:25:25Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 440,
+      "comment_id": 3883633340,
+      "path": "bosk-spring-boot/src/test/java/works/bosk/spring/boot/MongoDriverAutoConfigurationTest.java",
+      "start_line": null,
+      "line": 28,
+      "original_start_line": null,
+      "original_line": 20,
+      "review_commit_id": "41f99b669a80c3acb19a2a99378803018919ac28",
+      "body": "These tests only ever run MongoDriverAutoConfiguration on its own, so the interaction that matters most \u2014 a Spring Data app, where Spring also provides a MongoClientSettings bean \u2014 goes unexercised. A test that includes Spring's MongoAutoConfiguration (or at least registers a bare MongoClientSettings bean) and asserts the factory still carries the spring.mongodb.uri connection would have caught the backing-off problem above. Also, only the MongoDriverSettings back-off is tested; the other three beans' back-offs aren't verified either.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:26:44Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 452,
+      "comment_id": 4059105755,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenanceEndpoints.java",
+      "start_line": null,
+      "line": 73,
+      "original_start_line": null,
+      "original_line": 59,
+      "review_commit_id": "01bb80eda35664a51de8dd166d65fe6da165bff5",
+      "body": "The idiomatic Spring Security home for this rule is the filter chain (`authorizeHttpRequests(...).hasAuthority(...)`) or method security, with `ExceptionTranslationFilter` doing the translation. Doing it in the controller is unusual, and it has a concrete consequence: because the exception is thrown from MVC, an application's `@ControllerAdvice` can intercept `AccessDeniedException` and turn the 403 into something else, whereas a filter-chain denial can't be caught that way. I can see the argument for a library-owned fail-safe that doesn't depend on the application's chain, and `MaintenanceEndpointsUnprotectedPathTest` pins that down nicely, so maybe this is the right call. Just want to make sure the trade-off is deliberate rather than incidental.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:27:53Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 452,
+      "comment_id": 4059105865,
+      "path": "example-hello/src/main/java/works/bosk/hello/HelloSecurityConfig.java",
+      "start_line": null,
+      "line": 68,
+      "original_start_line": null,
+      "original_line": 64,
+      "review_commit_id": "01bb80eda35664a51de8dd166d65fe6da165bff5",
+      "body": "Adding Spring Security turns CSRF on for every chain, so the example's own POST endpoints (`/graphql`, `/api/noReadSession`) now reject any client that doesn't send a CSRF token. The test change to `postWithoutReadSession_reportsError` (adding `.with(csrf())`) is what surfaced this. Since this example is a resource server with no browser session, the idiomatic thing is `.csrf(csrf -> csrf.disable())`, which would also make the javadoc claim below true. As written, \"all other endpoints are left open, as they were before this class existed\" isn't accurate for state-changing methods.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:29:00Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 452,
+      "comment_id": 4059105936,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskMaintenanceAutoConfiguration.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 159,
+      "review_commit_id": "01bb80eda35664a51de8dd166d65fe6da165bff5",
+      "body": "I think this comment has the reasoning backwards. With `access=BEARERX`, this condition returns true, so `maintenanceEndpoints` is created and fails with `No qualifying bean of type 'MaintenanceAuthorization'` before `WebApiProperties` is ever bound. If the condition returned false for unrecognized values, the clean `ConfigurationPropertiesBindException` for the bad enum value would surface instead. I checked both with a scratch `WebApplicationContextRunner`: the unrecognized value gives the missing-bean error, and binding `WebApiProperties` on its own gives the clear one. Matching only the recognized non-NONE values here would get the better error.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:29:23Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 459,
+      "comment_id": 4136189095,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenanceEndpointSecurityCheck.java",
+      "start_line": null,
+      "line": 57,
+      "original_start_line": null,
+      "original_line": 46,
+      "review_commit_id": "2630dc88ff164e4b33af3b41b3b37e0378852f31",
+      "body": "Recording why the delegation itself is sound, since that's what the acceptance rests on: `RequestMatcherDelegatingAuthorizationManager.authorize` returns a deny decision rather than null when no matcher matches, and `hasAuthority` denies a null `Authentication` (verified against the 7.1.1 bytecode), so the unauthenticated probe is evaluated correctly wherever a rule does match. The gap above is coverage, not semantics.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-24T02:29:56Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 465,
+      "comment_id": 4168045330,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 107,
+      "review_commit_id": "b5be16a66f3e3fd7411422a533e3ea0d7af5284b",
+      "body": "In FLUSH mode this is the whole method: it flushes and ignores `expected`. That's fine for `testRecovery`, which asserts the state right after the call, but `initialOutage_recovers` dropped those assertions, so its FLUSH variant no longer checks that the state changed after reconnecting, nor that the submitted listing reached the in-memory state. Was dropping them intentional? If not, `waitForRootState` could assert equality in both modes (the WAIT loop already returns as soon as it holds).",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:33:18Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 465,
+      "comment_id": 4168045336,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": 463,
+      "original_start_line": null,
+      "original_line": 424,
+      "review_commit_id": "b5be16a66f3e3fd7411422a533e3ea0d7af5284b",
+      "body": "Because this returns `b` unchanged, `afterState` equals `beforeState`, which is also what's already in memory at this point. So in WAIT mode `waitForRootState` returns on its first poll without waiting for anything, and the test passes even if the driver never reconnects. The FLUSH variant still has teeth because `flush()` throws while the driver is disconnected. Could we give the WAIT variant something to wait for that only happens on recovery, e.g. submit a replacement afterwards and wait for it to appear?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:34:51Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 465,
+      "comment_id": 4168045346,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": 240,
+      "original_start_line": null,
+      "original_line": 219,
+      "review_commit_id": "b5be16a66f3e3fd7411422a533e3ea0d7af5284b",
+      "body": "`stateDocumentDeletedBeforeStartup` and `revisionFieldMissingAtStartup` don't use `flushOrWait`, but this class-level injection still runs each of them once per mode, doing identical work twice. Pairing this PR's speed goal with a separate nested class for those two (without the `FlushOrWait` injection) would remove the duplication.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:36:54Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 465,
+      "comment_id": 4168045350,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": 117,
+      "original_start_line": null,
+      "original_line": 143,
+      "review_commit_id": "b5be16a66f3e3fd7411422a533e3ea0d7af5284b",
+      "body": "Making setup always flush instead of sleeping in WAIT mode is a nice simplification: setup isn't what's under test, so it shouldn't be subject to the liveness budget.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:38:46Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 465,
+      "comment_id": 4171015719,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 231,
+      "review_commit_id": "1d9e9f29291b4d992c1b2334829eed3450ad4400",
+      "body": "This is made redundant by the log statement on the next line; I'd drop it.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:39:07Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 467,
+      "comment_id": 4173855519,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/ClientSettings.java",
+      "start_line": null,
+      "line": 93,
+      "original_start_line": null,
+      "original_line": 88,
+      "review_commit_id": "4510068110d0f701e693d485f4eb67c4dcebf9d5",
+      "body": "This is the load-bearing setting, and I convinced myself it works against mongodb-driver-core 5.13.0: a socket read timeout is a `MongoSocketException`, which `ChangeStreamBatchCursorHelper.isResumableError` treats as resumable, so the cursor resumes; `resumeChangeStream` then does server selection, which only fails once the monitor has marked the server unknown. That's what makes the `heartbeatFrequency` change load-bearing too.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-24T02:41:18Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 472,
+      "comment_id": 4191441244,
+      "path": "bosk-core/src/main/java/works/bosk/TypeValidation.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 53,
+      "review_commit_id": "03861377740c6f9fb451679a104dc7b98335e51a",
+      "body": "This guard only catches a non-concrete type when it's the type being validated. A `Reference<?>` component still hands its wildcard type argument to `rawClass` in the `Reference` branch, so it fails with `ClassCastException`, which is the failure mode this PR set out to remove. Should we reject a non-concrete `Reference` target here too, or check the target before calling `rawClass`?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:42:27Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 472,
+      "comment_id": 4229977662,
+      "path": "bosk-core/src/main/java/works/bosk/dereferencers/PathCompiler.java",
+      "start_line": null,
+      "line": 259,
+      "original_start_line": null,
+      "original_line": 258,
+      "review_commit_id": "0e1135b7762315a0b05ca0fb99f4799acdf7b6ec",
+      "body": "`typeMap` is the union's raw case map, so its types can still mention the case supertype's type variables, and nothing here substitutes them. `TaggedUnionCaseStep` then carries an unresolved variable, and the next step's `rawClass` is called on it. With `interface GenericVariant<T> extends TaggedUnionCase` mapping a tag to `GenericCase<T>`, a reference to `/variant/caseA/value` on a `TaggedUnion<GenericVariant<String>>` throws `ClassCastException: TypeVariableImpl cannot be cast to Class` from `PathCompiler.newSegmentStep` \u2014 the exact failure mode this PR removes. The serializers and `validateTaggedUnionCases` already resolve a case type against its case supertype; should this resolve `targetType` against `parameterType(currentType, TaggedUnion.class, 0)` the same way? A test mirroring `taggedUnionWithGenericCaseSupertype` in `BoskGraphQLEdgeCasesTest` would pin it down.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:43:09Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 472,
+      "comment_id": 4229977668,
+      "path": "bosk-core/src/main/java/works/bosk/TypeValidation.java",
+      "start_line": null,
+      "line": 247,
+      "original_start_line": null,
+      "original_line": 247,
+      "review_commit_id": "0e1135b7762315a0b05ca0fb99f4799acdf7b6ec",
+      "body": "Substituting here means validation now accepts a `@Self`/`@Enclosing` reference whose target is a type variable, but the serializer's mirror of this logic doesn't substitute, so the node fails at serialization time. `StateTreeSerializer.findImplicitReferenceIfAny` does `rawClass(parameterType(parameter.getGenericType(), Reference.class, 0))` on the unsubstituted `Reference<T>`; a Jackson round-trip of `record EnclosingRefWithTypeVar<T extends Entity>(@Enclosing Reference<T> enclosing)` throws the same `ClassCastException` for a node that validation accepts. Does the node's `Type` need to reach `parameterValueList`/`findImplicitReferenceIfAny` too, or is this a limitation to document?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:43:50Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 473,
+      "comment_id": 4234975308,
+      "path": "bosk-boson/src/main/java/works/bosk/bosonSerializer/BosonSerializer.java",
+      "start_line": null,
+      "line": 496,
+      "original_start_line": null,
+      "original_line": 496,
+      "review_commit_id": "2d88b6733537a48e18dd3de17b4d0f814716371d",
+      "body": "This and `JacksonCompiler.toReflectType` reconstruct a `java.lang.reflect.Type` from their respective framework type in the same way. Could the reconstruction of a parameterized type live in `Types` (already shared by both modules) so it's written once?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:44:29Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 489,
+      "comment_id": 4328922724,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 477,
+      "review_commit_id": "f15e9bb3017a83c83ba2dfc9dbda55c4b1cedfee",
+      "body": "The classification is the heart of this change, but only the `DisconnectedException` arm has an explicit end-to-end test (`ReconnectTest`). Nothing pins down that `FlushTimeoutException` and `RevisionReadException` actually come out as `DisconnectedFlushException`, or that a revision disruption stays a plain `FlushFailureException`; `RecoveryTest` asserts only `FlushFailureException`, which is true either way. A mapping regression would pass the suite. Can we add a test that drives a flush through each arm, or at least tighten the recovery assertions to the exact type?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:44:51Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 489,
+      "comment_id": 4328922734,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/MainDriver.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 479,
+      "review_commit_id": "f15e9bb3017a83c83ba2dfc9dbda55c4b1cedfee",
+      "body": "Does this catch do anything? `FlushFailureException` is an `IOException`, so it would pass through the `RuntimeException` clause below unchanged. If the intent is to say these deliberately aren't translated, a comment would say it without adding a dead branch.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:45:18Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 489,
+      "comment_id": 4331676457,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushTimeoutException.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 8,
+      "review_commit_id": "c6309a4d4ee3a1feaf3edbc2c55909700488f83a",
+      "body": "This claim checks out: a `FlushTimeoutException` isn't a `DisconnectedException`, so `doRetryableDriverOperation` routes it through its generic `catch (Exception e)` arm, which calls `setDisconnectedDriver` and waits up to `reinitializationTimeout` before retrying. That's also what makes `reinitializationTimeout` a coherent `Retry-After` value rather than an arbitrary constant.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-24T02:45:33Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980435,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "start_line": null,
+      "line": 821,
+      "original_start_line": null,
+      "original_line": 640,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "`runSiegeBatch` detaches the pending set before calling this, so an interrupt here abandons every notification after the current one for good: the state already contains those changes, so no later update will re-trigger them. Normal mode leaves the remaining executions in `hookExecutionQueue`, which is why the catch above can say they are deferred to the next update. A hook that lets an `Error` escape loses the rest of the batch the same way. Is dropping the batch on interrupt intended? If not, the unrun remainder needs to go back into `siegePending` (being careful not to disturb the baselines of anything recorded since the detach), and the comment above should say so.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:48:42Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980437,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 565,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "`hookQueueDepth` isn't quite the queue depth. Producers and `collapseEdgeQueue` update it under the monitor, but this poll-and-decrement pair runs outside it: if a producer enqueues right after a collapse, a drainer that polled before the collapse can decrement the new entry's count, so the queue holds an entry while the counter says zero (and the counter is one high while an execution is polled but not yet decremented). It's only a threshold, so being off by one may not matter, but then the per-entry decrements in `collapseEdgeQueue` followed by `set(0)` aren't doing anything. Could the poll and decrement share the monitor so the counter is meaningful?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:48:58Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980439,
+      "path": "bosk-core/src/main/java/works/bosk/HookRegistrar.java",
+      "start_line": null,
+      "line": 20,
+      "original_start_line": null,
+      "original_line": 20,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "`docs/USERS.md` still describes the old contract: the read session is a snapshot taken immediately after the triggering update (line 568), a hook sees the triggering update's diagnostic attributes (lines 575-577), and hooks run in registration order (line 585). All three change under coalescing. The javadocs here are updated, but the user guide is where users will look, and it doesn't mention `hookQueueMaxSize` either. Should this PR update it?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:49:14Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980440,
+      "path": "bosk-core/src/test/java/works/bosk/OverloadModeTest.java",
+      "start_line": null,
+      "line": 57,
+      "original_start_line": null,
+      "original_line": 50,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "All the siege tests register on a fully bound reference. The interesting part of `runPendingHook` is `reg.scope().boundBy(path)`, which rebuilds a bound scope from the recorded path; that's the parameterized-scope case, and none of these tests reach it. Could one of them register on an unbound scope, say by adding a parameterized `childString` to `Refs`?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:49:30Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980441,
+      "path": "bosk-core/src/test/java/works/bosk/OverloadModeTest.java",
+      "start_line": null,
+      "line": 49,
+      "original_start_line": null,
+      "original_line": 42,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "Every test here sets `hookQueueMaxSize(1)`, so each enqueue collapses and there is never a sub-threshold tail. The description (and the `Preserve edge semantics for the siege backlog tail` commit) promises that updates arriving during a batch but below the threshold are drained edge-wise with per-event semantics, and nothing exercises that. A test with a threshold of, say, 3, submitting one or two updates while a batch runs, would pin it down.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:49:47Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980442,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadPendingSet.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 23,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "Needs a javadoc. The non-obvious part is that `existedBefore` is taken from the pair's first notification, not from this one; the class javadoc implies it, but the method doesn't say which arguments belong to which notification.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:50:03Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980443,
+      "path": "bosk-core/src/main/java/works/bosk/SiegePendingSet.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 46,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "Is `pathCount` used anywhere? I can't find a caller.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:51:20Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980445,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 649,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "This looks unreachable: `record` drops a created-then-deleted pair, and `runSiegeBatch` detaches and takes the snapshot under the same monitor, so an `existedBefore == false` bit should mean the path exists in `snapshot`. If that's right, CLAUDE.md says to rely on the invariant rather than defend against it. If it isn't, I'd like to know the case, because it means the pending set is losing a notification.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:50:29Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 497,
+      "comment_id": 4365980447,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadPendingSet.java",
+      "start_line": null,
+      "line": 95,
+      "original_start_line": null,
+      "original_line": 54,
+      "review_commit_id": "2db61b5e62e78150edc06fd007a8eec5250b0b7e",
+      "body": "Nice: `detach` hands the batch to the caller without a copy, and the local driver's monitor makes it obvious that nobody else will touch the detached map.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T02:51:40Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 501,
+      "comment_id": 4372133833,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 773,
+      "review_commit_id": "1d9a23f6617ee1b99293f329391467c687c705ce",
+      "body": "By this point, can `overloadPending` be non-empty or the queue be at the limit? Any enqueue during catch-up that reaches the limit calls `catchUpFailed()`, which switches to `OVERLOAD` before collapsing, so the `mode != CATCH_UP` guard above returns; otherwise new work stays in the queue below the limit and pending stays empty. That makes this branch unreachable. Could it just be `catchUpFinished()`?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:50:08Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 502,
+      "comment_id": 4384545121,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 59,
+      "review_commit_id": "f9ff0728886f479f0511d21780ea6a31e01d98c2",
+      "body": "This deserves a note: the drain thread looks hooks up by index while other threads may be registering, which is safe only because the list is append-only under the driver monitor, so a queued trigger's `hookStart`/`hookEnd` keep meaning what they meant when it was queued.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T03:07:31Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 525,
+      "comment_id": 4507839770,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/PandoFormatDriver.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 144,
+      "review_commit_id": "c224a5f8576eb73b5cdd110169408d4723455f7c",
+      "body": "`entryExists(target)` is exactly `hasStub(target, container) && canCreateEntry(target)`, and then the next check calls `canCreateEntry(target)` again, so the ancestor chain gets walked twice. Checking `canCreateEntry` first and then `hasStub` once gives the same three outcomes with one walk.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T03:08:11Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 563,
+      "comment_id": 4648937684,
+      "path": "bosk-graphql/src/main/java/works/bosk/graphql/BoskGraphQL.java",
+      "start_line": null,
+      "line": 556,
+      "original_start_line": null,
+      "original_line": 556,
+      "review_commit_id": "aa1e5cd816d8b2095c13c2e15afaf6b5837892ec",
+      "body": "Worth recording why this is a no-op. A record component named `tag` can only be a `String`, because javac rejects an explicitly declared accessor whose return type differs from the component's, so the component's field type was already `nonNull(GraphQLString)`, the same as the synthetic one. The component's definition replaced the synthetic one in `GraphQLObjectType.Builder`'s name-keyed map, and with no fetcher registered graphql-java fell back to `PropertyDataFetcher`, whose documented strategies include \"Find a public Record like method named `propertyName()`\", so it called `tag()` too. Same schema, same values.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-24T03:08:58Z"
+        }
+      ],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4655055769,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/AbstractFormatDriver.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 520,
+      "review_commit_id": "bd3dc4a757a450b1a260ca4eaa697f87c1e0805b",
+      "body": "I convinced myself this finish line is sound, and it's worth saying why somewhere: probe 2 is opened after the flush call, so its first event's cluster time is at or after every write committed before the call. Writes are acknowledged under `WriteConcern.MAJORITY` (`ClientSettings`), which is what a change stream exposes, so a write whose submit returned before `flush()` is visible to probe 1 by then. That is what lets both \"probe 1 ran dry\" and \"probe 2 saw an event\" bound what the flush has to wait for. If the majority-write-concern premise is wrong, the argument goes with it.",
+      "maintainer_reaction_events": [
+        {
+          "content": "-1",
+          "created_at": "2026-12-24T05:50:09Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "rejected",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4655055839,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/AbstractFormatDriver.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 501,
+      "review_commit_id": "bd3dc4a757a450b1a260ca4eaa697f87c1e0805b",
+      "body": "What happens when `appliedThrough` has aged out of the oplog window? I believe change streams reject a start point older than the oldest oplog entry, but I haven't confirmed it against a server. If so, the first flush after a long quiet period fails the probe, disconnects, and reloads \u2014 it self-heals, but that's a surprising amount of work for an idle flush. Worth clamping the start point, or saying why the reload is the right answer?",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted_with_correction",
+      "note": "Valid question but maintainer explains why reload is expected; no change needed.",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4655056336,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 114,
+      "review_commit_id": "bd3dc4a757a450b1a260ca4eaa697f87c1e0805b",
+      "body": "I don't see any callers of this. Left over from an earlier version?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:51:59Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4656191082,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/AbstractFormatDriver.java",
+      "start_line": null,
+      "line": 441,
+      "original_start_line": null,
+      "original_line": 483,
+      "review_commit_id": "00f30007ec50ecb0c8dc757a2c5fd820b72a211f",
+      "body": "`awaitCaughtUpTo` doesn't look at `deadlineNanos` until it calls `awaitThrough`, so the probe phase isn't inside this budget. If the receiver is behind, the loop drains the whole backlog at `PROBE_BATCH_SIZE` per round trip \u2014 and opening probe 1, and maybe probe 2, happens before any deadline check \u2014 and only then discovers the deadline has passed and throws. So one attempt can take much longer than `flushTimeout` before it fails.\n\nEither check the deadline inside the loop and before opening probe 2, or say here that the deadline bounds the waits and not the probing.",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "accepted",
+      "note": "Maintainer: not wrong, not undesirable; fine review comment (if taking the deadline too seriously).",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4660990501,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 418,
+      "review_commit_id": "7fd7c52cfe74dd15617b79c41109d5bfc163fb20",
+      "body": "With `false` the flush is never called at all, so the test doesn't check the expectation the parameter names: the javadoc says the flush succeeds for these disruptions. Either call `bosk.driver().flush()` and assert it doesn't throw, or name the parameter for what it does (`skipFlush`), because as written this test skips the operation it is about.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:54:31Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4687290355,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/ReconnectTest.java",
+      "start_line": null,
+      "line": 683,
+      "original_start_line": null,
+      "original_line": 682,
+      "review_commit_id": "2a81c56bdc954e0d548fafadf774368f84d26e28",
+      "body": "At c7f49091a this comment still said the flush `reads the fresh revision`, after that commit had removed the revision scan; only ff9d7751a fixes it. `RefurbishLocalStateTest`'s class javadoc has the same problem at c7f49091a: it still explains the tests in terms of Sequoia not checking revisions (`that is why these tests target Pando`), which is no longer the contrast once Pando stops checking them too. Retiring revisions should take these comments with it.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:55:17Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4687290524,
+      "path": "docs/USERS.md",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 1038,
+      "review_commit_id": "2a81c56bdc954e0d548fafadf774368f84d26e28",
+      "body": "This reads as if the epoch changes on any refurbish, but the line above correctly says a same-format refurbish preserves it. A same-format refurbish is caught by the receiver's root-document deletion, not by the epoch, so the previous `refurbished to a different format` was accurate; should this say `refurbished into another format`?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:55:29Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 568,
+      "comment_id": 4687291259,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/SequoiaFormatDriver.java",
+      "start_line": null,
+      "line": 1,
+      "original_start_line": null,
+      "original_line": 1,
+      "review_commit_id": "2a81c56bdc954e0d548fafadf774368f84d26e28",
+      "body": "Commit 5b06d3c82 introduces two `return;` statements indented three tabs instead of five, in the INSERT/REPLACE and UPDATE branches (lines 223 and 262 at that commit). Spotless only trims whitespace, so this survives the sequence until 9eed69c95 removes those branches. Worth squashing into the barrier commit while the history is being tidied.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:56:13Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4715688395,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 50,
+      "review_commit_id": "ed4eaf198c1893246ba020f538e5e713e2cb6a77",
+      "body": "`ConcurrentAppendOnlyList` only ever grows, so it isn't an immutable list; what's immutable is the prefix a reader has already seen. `append-only` is the word the class uses about itself.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:56:59Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4715688407,
+      "path": "bosk-core/src/main/java/works/bosk/HookBacklog.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 28,
+      "review_commit_id": "ed4eaf198c1893246ba020f538e5e713e2cb6a77",
+      "body": "Except when a batch fails partway: `runPendingBatch` hands the detached map back through `mergeEarlier`, which does read it again (from the thread that owns it, under `hookWorkLock`, so the safety argument still holds). What's true is that the batch owns the map exclusively until it either finishes or gives it back.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:57:15Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4715980243,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "start_line": null,
+      "line": 63,
+      "original_start_line": null,
+      "original_line": 61,
+      "review_commit_id": "f948ddfea7c8068715d9e1159bf4a1c2fd9692b9",
+      "body": "c50d39f65 points at `bosk-core/DEVELOPERS.md`, but that file doesn't arrive until a9842e8bc, so anyone reading the tree at c50d39f65 follows a dead reference. The same assumption shows up in 462972ae8's message, which cites developer notes that don't exist yet. Either land the guide before anything cites it, or leave the citation for the commit that adds it.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:57:30Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4715980364,
+      "path": "bosk-core/src/main/java/works/bosk/HookBacklog.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 28,
+      "review_commit_id": "f948ddfea7c8068715d9e1159bf4a1c2fd9692b9",
+      "body": "5ad6bd57f is supposed to remove the delivery metaphor, but this paragraph kept \"delivered\" and \"delivery\" until c50d39f65 rewrote it for the lock change. It's the last holdout in main code, and it sits in the class the next commit renames, so the sweep wasn't done. Reword it in 5ad6bd57f and c50d39f65 doesn't need to touch it.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:57:46Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4715980434,
+      "path": "bosk-core/src/test/java/works/bosk/HookBacklogTest.java",
+      "start_line": null,
+      "line": 13,
+      "original_start_line": null,
+      "original_line": 13,
+      "review_commit_id": "f948ddfea7c8068715d9e1159bf4a1c2fd9692b9",
+      "body": "462972ae8 says the type, the field and the prose now use one name, but the tests still call a `HookBacklog` `pending` here and throughout `HookBacklogMemoryTest` (`HookBacklog pending`, `addEveryHook(HookBacklog pending, ...)`). That's the old field name under a new type. `backlog` throughout.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:57:59Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717964507,
+      "path": "bosk-core/src/main/java/works/bosk/HookNotification.java",
+      "start_line": null,
+      "line": 20,
+      "original_start_line": null,
+      "original_line": 20,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "5014a7c62 left this line as \"merely records the notifications\", one paragraph after defining a call as the thing that runs; a notification cannot expand into notifications. 17fb71b6f fixes it to \"merely records its calls\", and also rewrites the class title and the \"captured at that moment\" sentence, which its rename did not require. Fold 17fb71b6f's version into 5014a7c62 so the notification's javadoc is final when the type is introduced. The same repair commit also changes accept's \"queue to be run later\" to \"expanded later\" in HookRunner, which belongs in 5014a7c62 too.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:58:28Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717964668,
+      "path": "bosk-core/src/main/java/works/bosk/HookBacklog.java",
+      "start_line": null,
+      "line": 27,
+      "original_start_line": null,
+      "original_line": 27,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "17fb71b6f renames this class and rewrites most of the javadoc, but leaves \"Notifications accumulate in the active set\" and \"accepts notifications for changes\" here, plus add()'s assert \"A hook notification must describe an actual change\". These are calls, by the definition 5014a7c62 established. 615570120 later changes them to calls. The wording belongs in 17fb71b6f, the commit that puts this text in its final file.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:58:38Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717964837,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 42,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "5014a7c62 wrote \"ensures a batch's state snapshot is never older than the notifications it runs\". Notifications do not run; calls do. 615570120 rewrites this to \"ensures a batch never runs a hook against a state older than the change it is reporting\", which is a repair of commit 1's sentence and should be in 5014a7c62.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:58:46Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717965055,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 399,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "615570120 wrote this javadoc for compact(HookNotification, HookBacklog into), but it describes a7a38f763's compactInto(..., List<PendingCall>): commit 6's method adds the calls to the backlog itself, and takes no list. a7a38f763 then changes the signature and leaves the text, and the \"under hookWorkLock\" clause is false for its drainer caller, which adds to a fresh local backlog in buildBatch without that lock. 615570120 should describe what its own method does, and a7a38f763 should restate the contract for both callers.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:58:58Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717965376,
+      "path": "bosk-core/src/main/java/works/bosk/internal/ConcurrentAppendOnlyList.java",
+      "start_line": null,
+      "line": 1,
+      "original_start_line": null,
+      "original_line": 1,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "The last line of 5676cc860's message, \"The next commit uses it for the hook registrations\", is a forward reference to a commit that does not exist as you read this one. Drop it; f32f6021c can say what it does with the list, and the class and its tests stand on their own.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:59:10Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717965521,
+      "path": "bosk-core/src/main/java/works/bosk/HookBacklog.java",
+      "start_line": null,
+      "line": 1,
+      "original_start_line": null,
+      "original_line": 1,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "\"It comes before the rest of the work so that the commits after it read in one vocabulary\" points at commits that are not there yet when 17fb71b6f is read. The rename is justified on its own; drop the sequencing sentence.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:59:20Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717965686,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "start_line": null,
+      "line": 1,
+      "original_start_line": null,
+      "original_line": 1,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "Two claims in f32f6021c's message do not match the code. The old hookAt took the driver's monitor once per hook lookup, because expandAndExecute and compact call it per registration, not once per batch. And the reader that gets to read the list while a registration is appended is the drainer, not an update: both update and register hold the driver's monitor, and register asserts holdsLock(monitor). Say that the drainer can read while a hook is being registered.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:59:34Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 575,
+      "comment_id": 4717965813,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "start_line": null,
+      "line": 1,
+      "original_start_line": null,
+      "original_line": 1,
+      "review_commit_id": "3ac8b57eca35521a1f5990ffedbe9fcf975a2911",
+      "body": "\"Standard mode ... runs each notification without holding a lock\" uses notification for the thing that runs: the loop expands the notification and runs its calls. Also, \"if a drain is abandoned partway, the notifications that never started go back at the head of the queue\" is only true of the RuntimeException path; the interrupt paths call clearHookWork() and discard them. In e5f291118's message, say the notification's calls run, and scope the requeue claim to a failed batch.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:59:43Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 585,
+      "comment_id": 4732611311,
+      "path": "bosk-mongo/DEVELOPERS.md",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 325,
+      "review_commit_id": "34add8619846c162bdae8f3acc1f28915573b6a4",
+      "body": "This contradicts the paragraph above, which still says the probe starts at the barrier position. Can that sentence learn about the resumed start as well, so the two don't disagree?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T05:59:57Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 591,
+      "comment_id": 4764983782,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/BsonSerializerTest.java",
+      "start_line": null,
+      "line": 174,
+      "original_start_line": null,
+      "original_line": 166,
+      "review_commit_id": "133a4afaa3f098fd2870698531a3d721f79740b1",
+      "body": "The slow path's other job is inferring an entity's `id` from the scope path when the document omits it, which `docs/USERS.md` documents as legal input. That's the behavior both the lazy-path change and the decode plan depend on, and nothing in the repo decodes a catalog entry or side-table key without an `id`. With this helper it's a small test: a one-entry `Catalog<Item>` whose entry document is empty should decode to `Item` with the key as its id.",
+      "maintainer_reaction_events": [],
+      "maintainer_replies": [
+        {
+          "created_at": "created_at",
+          "body": "body"
+        },
+        {
+          "created_at": "created_at",
+          "body": "body"
+        }
+      ],
+      "label": "unclear",
+      "note": "Explicit unclear reply: does not say what the problem is or what to do; just a stream of facts.",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 602,
+      "comment_id": 4867735287,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/AbstractFormatDriver.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 583,
+      "review_commit_id": "dcef75ee899cdef7df658f491b123fa140fcad80",
+      "body": "This check is in ad58270ab, but at that commit the loop still breaks after the first event, so there is no run of already-included events to drain. The run only appears in dcef75ee8, where the loop continues when withEvent returns the same frontier. Should this check move into dcef75ee8, or should ad58270ab be a preparatory refactor whose message says it is adding the check ahead of that change?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T06:01:19Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 605,
+      "comment_id": 4882127052,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/AbstractFormatDriver.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 472,
+      "review_commit_id": "6ccaa62fc78533588a87eb29690ee53e841cb105",
+      "body": "This comment, the `requireExpectedEpoch` javadoc a few hunks down, and the new `@param deadlineNanos` docs on `readCaughtUp`, `probe` and `checkDeadline` are rewording documentation that 81c6e8654 added, and together they are the \"deadlines are budgets\" note the review asked for. As it stands, 81c6e8654 says in its message that \"the deadline is documented as a budget rather than a strict bound\" and does add that wording to DEVELOPERS.md and the barrier, but the format driver's own comment and javadocs still describe a strict bound until this commit changes them. Fold these hunks into 81c6e8654 so the fix and the complete story about its deadline land together.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T06:01:44Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 605,
+      "comment_id": 4882127554,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/MultiNodeFlushContractTest.java",
+      "start_line": null,
+      "line": 1,
+      "original_start_line": null,
+      "original_line": 1,
+      "review_commit_id": "6ccaa62fc78533588a87eb29690ee53e841cb105",
+      "body": "About the history rather than this file: none of the nine summaries ends with a period, though all of them have bodies, and CLAUDE.md says a multi-line message's first line should. Main's own history mostly doesn't either, so maybe the rule is the stale part, but a tidy-up pass is the moment to pick one and make the branch consistent.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T06:01:57Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 605,
+      "comment_id": 4882127956,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/AbstractFormatDriver.java",
+      "start_line": null,
+      "line": 764,
+      "original_start_line": null,
+      "original_line": 776,
+      "review_commit_id": "6ccaa62fc78533588a87eb29690ee53e841cb105",
+      "body": "This paragraph is about the arrival probe having to stay on the primary, which is the property the secondary-receiver test exercises; nothing in this commit touches the probes. It sits better with 1b72dc583, or with the fixture's multi-node documentation, so this commit stays about the retry.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T06:02:08Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 605,
+      "comment_id": 4882128213,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/MongoTestService.java",
+      "start_line": null,
+      "line": 1,
+      "original_start_line": null,
+      "original_line": 1,
+      "review_commit_id": "6ccaa62fc78533588a87eb29690ee53e841cb105",
+      "body": "`MongoTestService`, the `MongoDriverFixture.service()` indirection, and the static helpers in `MongoService` are a mechanical rearrangement that the fixture then builds on. On its own that's a `Refactor:` commit, and splitting it out would leave the fixture commit about the three-member deployment rather than carrying both. Worth doing while the history is being rewritten anyway.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T06:02:22Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 605,
+      "comment_id": 4890149473,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/MultiNodeFlushContractTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 124,
+      "review_commit_id": "2f0263d76fe1e39a68b9bf16aedea5e06f1fdb3f",
+      "body": "CLAUDE.md asks an empty block to hold a debug log rather than a comment explaining why it is empty, so the branch is recorded where the reader looks for it. This catch and the `RetryableFlushException` one further down (line 162) are both empty; a one-line debug log in each would do.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-24T06:02:30Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 620,
+      "comment_id": 4994330321,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/SpuriousActionTest.java",
+      "start_line": null,
+      "line": 116,
+      "original_start_line": null,
+      "original_line": 74,
+      "review_commit_id": "a4f6e517a4dcb4fce526dd56a69d7fa400da6e2a",
+      "body": "This no longer tests quiescence. The old test waited through `12 * SHORT_TIMESCALE` and then called `flush()`, asserting no errors both times; this version only checks immediately after construction and after one update. An update is a reasonable fence for actions taken during that update, but it does not cover anything the driver might do while idle, or a flush with no preceding change. Can we keep an observable idle fence and the post-flush assertion, or is that behavior covered elsewhere now?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:23:05Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 620,
+      "comment_id": 4994330325,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/SpuriousActionTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 114,
+      "review_commit_id": "a4f6e517a4dcb4fce526dd56a69d7fa400da6e2a",
+      "body": "The old loop waited for `ref.equals(updatedRef)`; `assertNotNull` accepts any reference. In a test specifically guarding against spurious actions, a stray replacement would satisfy this wait and let the test proceed before the intended change has been buffered. I'd assert `assertEquals(stringRef, updatedRef)`.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:26:06Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 620,
+      "comment_id": 4994330331,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/MultiNodeFlushContractTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 153,
+      "review_commit_id": "a4f6e517a4dcb4fce526dd56a69d7fa400da6e2a",
+      "body": "This test now performs a single step-down, and because the writer waits for each update to be acknowledged, the only update that overlaps an election is the paused one. The old test stepped down every 7 seconds for 15 seconds while the writer and both flushers ran continuously, so repeated step-downs (including one during recovery from the previous) and sustained concurrent write/flush traffic across them are no longer exercised. Can we repeat the step-down while the writer works through its updates, using gates or latches rather than the old timed chaos loop?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:25:54Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 620,
+      "comment_id": 4994330337,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 538,
+      "review_commit_id": "a4f6e517a4dcb4fce526dd56a69d7fa400da6e2a",
+      "body": "The old `WAIT_BUDGET` was `20 * SHORT_TIMESCALE` (4 seconds), which was an actual bound on how long recovery was allowed to take. A 30-second guard lets a recovery that regressed to 20 seconds pass. I like the hook instead of polling, but could the guard stay closer to the old budget unless the hook needs longer?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:25:26Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 620,
+      "comment_id": 4994330345,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/RecoveryTest.java",
+      "start_line": null,
+      "line": 470,
+      "original_start_line": null,
+      "original_line": 467,
+      "review_commit_id": "a4f6e517a4dcb4fce526dd56a69d7fa400da6e2a",
+      "body": "The javadocs above this test (line 448) and on `transactionalEditWithoutWriteId_reconnectsAndReloads` (line 491) still say to poll. They should describe waiting for the hook now.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:25:03Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 620,
+      "comment_id": 4994330355,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "start_line": null,
+      "line": 103,
+      "original_start_line": null,
+      "original_line": 104,
+      "review_commit_id": "a4f6e517a4dcb4fce526dd56a69d7fa400da6e2a",
+      "body": "Does this cover the whole promise in `BoskInfo.boskFuture()` that the future completes exceptionally if the `Bosk` constructor fails? A throw from `driverFactory().build` or `registrarFactory().build` on lines 96-97 still leaves the future incomplete. Should those be inside the try too?",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:24:26Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    },
+    {
+      "pr": 620,
+      "comment_id": 4995349292,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/ChangeStreamFrontierTest.java",
+      "start_line": null,
+      "line": null,
+      "original_start_line": null,
+      "original_line": 87,
+      "review_commit_id": "c0b40f3c83c0b3fe9ff0ee7c26b7da53a5c45d40",
+      "body": "This loop always adds exactly `transactionDocuments` events, so the assertion at line 92 (`assertEquals(transactionDocuments, events.size(), ...)`) can no longer fail. Before, a short event count fell out of the timed loop and failed there with \"Every document in the transaction must produce an event\"; now a missing event leaves `cursor.next()` blocking until the global test timeout. Could we keep a timed wait (or otherwise keep the count assertion meaningful) so a missing event still fails with that message? The same untimed `cursor.next()` in `cursorWithoutAStartOptionReportsOnlyLaterWrites` also drops the old 30-second failure path.",
+      "maintainer_reaction_events": [
+        {
+          "content": "+1",
+          "created_at": "2026-12-23T22:24:03Z"
+        }
+      ],
+      "maintainer_replies": [],
+      "label": "accepted",
+      "note": "",
+      "reaction_semantics": "conditional",
+      "accuracy": "unchecked"
+    }
+  ]
+}
