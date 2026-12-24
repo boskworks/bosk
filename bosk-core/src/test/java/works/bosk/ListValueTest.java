@@ -16,6 +16,8 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -269,13 +271,54 @@ class ListValueTest {
 		assertEquals(-1, actual.lastIndexOf("Some nonexistent string"));
 	}
 
-	@Test
-	void testToArrayTTArray() {
-		// TODO
+	@ParameterizedTest
+	@MethodSource("provideArrayArguments")
+	void testToArrayTTArray(String[] contents) {
+		ListValue<String> actual = ListValue.of(contents);
+
+		String[] exact = new String[contents.length];
+		assertSame(exact, actual.toArray(exact));
+		assertEquals(asList(contents), asList(exact));
+
+		String[] larger = new String[contents.length + 1];
+		larger[contents.length] = "sentinel";
+		assertSame(larger, actual.toArray(larger));
+		assertEquals(asList(contents), asList(larger).subList(0, contents.length));
+		assertNull(larger[contents.length], "Element after the end of the list must be nulled");
+
+		if (contents.length > 0) {
+			String[] smaller = new String[contents.length - 1];
+			String[] result = actual.toArray(smaller);
+			assertNotSame(smaller, result);
+			assertEquals(asList(contents), asList(result));
+
+			// Mutating the returned array must not affect the ListValue.
+			result[0] = "changed";
+			assertSame(contents[0], actual.get(0));
+		}
 	}
 
-	@Test
-	void testSubList() {
-		// TODO
+	@ParameterizedTest
+	@MethodSource("provideArrayArguments")
+	void testSubList(String[] contents) {
+		List<String> expected = asList(contents);
+		ListValue<String> actual = ListValue.of(contents);
+
+		for (int from = 0; from <= contents.length; from++) {
+			for (int to = from; to <= contents.length; to++) {
+				List<String> subList = actual.subList(from, to);
+				assertEquals(expected.subList(from, to), subList);
+				assertThrows(UnsupportedOperationException.class, () -> subList.add("x"));
+				// Empty sublists have no indexed element to set or remove, and clearing one is a no-op.
+				if (!subList.isEmpty()) {
+					assertThrows(UnsupportedOperationException.class, () -> subList.set(0, "x"));
+					assertThrows(UnsupportedOperationException.class, () -> subList.remove(0));
+					assertThrows(UnsupportedOperationException.class, subList::clear);
+				}
+			}
+		}
+		assertThrows(IndexOutOfBoundsException.class, () -> actual.subList(-1, 0));
+		assertThrows(IndexOutOfBoundsException.class, () -> actual.subList(0, contents.length + 1));
+		assertThrows(IllegalArgumentException.class, () -> actual.subList(1, 0));
 	}
 }
