@@ -1,5 +1,6 @@
 package works.bosk.drivers.mongo.internal;
 
+import java.io.IOException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
@@ -48,7 +49,7 @@ public class SubPartGatherTest {
 		}
 
 		@Test
-		void replacingAFieldWithSubParts_gathersIntoTheTopmostDocument() throws Exception {
+		void replacingAFieldWithSubParts_gathersIntoTheTopmostDocument() throws IOException, InterruptedException, InvalidTypeException {
 			ErrorRecordingChangeListener.ErrorRecorder errors = new ErrorRecordingChangeListener.ErrorRecorder();
 			MainDriver.setProbes(TestProbes.noop()
 				.withListenerFactory(downstream -> new ErrorRecordingChangeListener(errors, downstream)));

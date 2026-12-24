@@ -75,7 +75,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void oneLastWritePerTransaction() throws Exception {
+	void oneLastWritePerTransaction() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		Refs refs = bosk.buildReferences(Refs.class);
 		events.clear();
@@ -98,7 +98,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void unchangedSubPartStillProducesAnEvent() throws Exception {
+	void unchangedSubPartStillProducesAnEvent() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		Refs refs = bosk.buildReferences(Refs.class);
 		Catalog<TestEntity> current;
@@ -118,7 +118,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void diagnosticsGoOnTopmostDocumentNotRoot() throws Exception {
+	void diagnosticsGoOnTopmostDocumentNotRoot() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		Refs refs = bosk.buildReferences(Refs.class);
 
@@ -135,7 +135,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void subDocumentUpdate_writesOnlyItsOwnDocument() throws Exception {
+	void subDocumentUpdate_writesOnlyItsOwnDocument() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		Refs refs = bosk.buildReferences(Refs.class);
 		events.clear();
@@ -149,7 +149,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void concurrentUpdatesToDifferentGraftDocuments_bothSucceed() throws Exception {
+	void concurrentUpdatesToDifferentGraftDocuments_bothSucceed() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		Refs refs = bosk.buildReferences(Refs.class);
 		int updatesPerThread = 20;
@@ -182,7 +182,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void updatesToDifferentGraftDocuments_writeDisjointDocuments() throws Exception {
+	void updatesToDifferentGraftDocuments_writeDisjointDocuments() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		Refs refs = bosk.buildReferences(Refs.class);
 
@@ -205,7 +205,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void creatingEntry_writesDocumentThenParentStub() throws Exception {
+	void creatingEntry_writesDocumentThenParentStub() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		Refs refs = bosk.buildReferences(Refs.class);
 		Identifier newEntity = Identifier.from("125");
@@ -229,7 +229,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void ignoredEventAfterLastWriteDoesNotBlockFlush() throws Exception {
+	void ignoredEventAfterLastWriteDoesNotBlockFlush() throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 
 		try (var session = mongoService.client().startSession()) {
@@ -253,7 +253,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void partMarkedUpdate_reconnectsAndReloads() throws Exception {
+	void partMarkedUpdate_reconnectsAndReloads() throws IOException, InterruptedException, InvalidTypeException {
 		assertMalformedWriteReconnectsAndReloads(
 			"A sub-part write must be a REPLACE",
 			(session, collection) -> collection.updateOne(session, rootDocumentsFilter(),
@@ -264,7 +264,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void rootReplaceWithoutWriteId_reconnectsAndReloads() throws Exception {
+	void rootReplaceWithoutWriteId_reconnectsAndReloads() throws IOException, InterruptedException, InvalidTypeException {
 		assertMalformedWriteReconnectsAndReloads(
 			"Root replace without a writeId",
 			(session, collection) -> {
@@ -277,7 +277,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void unrecognizedWriteId_reconnectsAndReloads() throws Exception {
+	void unrecognizedWriteId_reconnectsAndReloads() throws IOException, InterruptedException, InvalidTypeException {
 		assertMalformedWriteReconnectsAndReloads(
 			"Unrecognized writeId",
 			(session, collection) -> collection.updateOne(session, rootDocumentsFilter(),
@@ -288,7 +288,7 @@ class WriteIdProtocolTest extends AbstractMongoDriverTest {
 			"unrecognized marker");
 	}
 
-	private void assertMalformedWriteReconnectsAndReloads(String messagePart, MalformedWrite write, String expectedString) throws Exception {
+	private void assertMalformedWriteReconnectsAndReloads(String messagePart, MalformedWrite write, String expectedString) throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newRecordingBosk();
 		try (var session = mongoService.client().startSession()) {
 			session.startTransaction();

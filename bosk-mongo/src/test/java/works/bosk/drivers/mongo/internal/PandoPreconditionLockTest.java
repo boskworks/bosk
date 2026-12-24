@@ -2,6 +2,7 @@ package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
 import com.mongodb.client.MongoCollection;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -63,7 +64,7 @@ class PandoPreconditionLockTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void externalWriteWaitsForPreconditionLock(TestInfo testInfo) throws Exception {
+	void externalWriteWaitsForPreconditionLock(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		AtomicBoolean armed = new AtomicBoolean(false);
 		BlockingGate gate = new BlockingGate("conditional write's target write");
 		Bosk<TestEntity> victim = newBosk(testInfo, "victim", TestProbes.noop().withWriteInterceptor(filter -> {
@@ -163,7 +164,7 @@ class PandoPreconditionLockTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void conditionalWriteTakesLockWithoutChangingWriteId(TestInfo testInfo) throws Exception {
+	void conditionalWriteTakesLockWithoutChangingWriteId(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = newBosk(testInfo, "bosk", TestProbes.noop());
 		Refs refs = bosk.buildReferences(Refs.class);
 		Reference<Identifier> preconditionRef = revisionRef(refs, entity124);
@@ -192,7 +193,7 @@ class PandoPreconditionLockTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void failedPreconditionDoesNotLock(TestInfo testInfo) throws Exception {
+	void failedPreconditionDoesNotLock(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		AtomicInteger writes = new AtomicInteger();
 		Bosk<TestEntity> bosk = newBosk(testInfo, "bosk",
 			TestProbes.noop().withWriteInterceptor(_ -> writes.incrementAndGet()));
@@ -218,7 +219,7 @@ class PandoPreconditionLockTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void abortedTargetRollsBackTheLock(TestInfo testInfo) throws Exception {
+	void abortedTargetRollsBackTheLock(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		AtomicInteger writes = new AtomicInteger();
 		Bosk<TestEntity> bosk = newBosk(testInfo, "bosk",
 			TestProbes.noop().withWriteInterceptor(_ -> writes.incrementAndGet()));

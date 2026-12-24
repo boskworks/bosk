@@ -72,7 +72,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void markSubmittedSetsTheFrontier() throws Exception {
+	void markSubmittedSetsTheFrontier() throws FlushTimeoutException, InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 
@@ -80,7 +80,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void markSubmittedAdvancesAndWakesWaiters() throws Exception {
+	void markSubmittedAdvancesAndWakesWaiters() throws InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 
@@ -102,7 +102,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void twoWritesAtTheSameTimeAreBothRequired() throws Exception {
+	void twoWritesAtTheSameTimeAreBothRequired() throws InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		BsonTimestamp time = ts(10);
 		BsonString writeId1 = writeId("w1");
@@ -131,7 +131,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void laterTimeSatisfiesEarlierWriteIds() throws Exception {
+	void laterTimeSatisfiesEarlierWriteIds() throws FlushTimeoutException, InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		barrier.markSubmitted(ts(10), writeId("w1"));
 		barrier.markSubmitted(ts(20), writeId("w2"));
@@ -142,7 +142,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void loadedFrontierSatisfiesEveryWriteIdAtItsTime() throws Exception {
+	void loadedFrontierSatisfiesEveryWriteIdAtItsTime() throws FlushTimeoutException, InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		barrier.markLoaded(ts(10));
 
@@ -152,7 +152,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void markSubmittedIsMonotone() throws Exception {
+	void markSubmittedIsMonotone() throws FlushTimeoutException, InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 		markEvent(barrier, 20);
@@ -174,7 +174,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void closedBarrierFailsAnAlreadySatisfiedWait() throws Exception {
+	void closedBarrierFailsAnAlreadySatisfiedWait() {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 		barrier.close();
@@ -183,7 +183,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void closeWakesWaitersWithDisconnectedException() throws Exception {
+	void closeWakesWaitersWithDisconnectedException() throws InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 
@@ -206,7 +206,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void callersWaitingDuringAReadShareTheNextOne() throws Exception {
+	void callersWaitingDuringAReadShareTheNextOne() throws InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 		markEvent(barrier, 20);
@@ -253,7 +253,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void failedReadDoesNotFailTheCallersWaitingForTheNextOne() throws Exception {
+	void failedReadDoesNotFailTheCallersWaitingForTheNextOne() throws InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 		markEvent(barrier, 20);
@@ -309,7 +309,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void aNewReadStartsWhereThePreviousOneFinished() throws Exception {
+	void aNewReadStartsWhereThePreviousOneFinished() throws FlushFailureException, InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 
@@ -379,7 +379,7 @@ class FlushBarrierTest {
 	}
 
 	@Test
-	void awaitSubmittedThroughReturnsImmediatelyWhenAlreadySatisfied() throws Exception {
+	void awaitSubmittedThroughReturnsImmediatelyWhenAlreadySatisfied() throws FlushTimeoutException, InterruptedException {
 		FlushBarrier barrier = new FlushBarrier();
 		markEvent(barrier, 10);
 		markEvent(barrier, 30);

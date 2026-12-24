@@ -495,7 +495,7 @@ class RecoveryTest {
 		 * in both {@link FlushOrWait} modes, which exercises the role validation.
 		 */
 		@Test
-		void transactionalEditWithoutWriteId_reconnectsAndReloads() throws Exception {
+		void transactionalEditWithoutWriteId_reconnectsAndReloads() throws InterruptedException, IOException {
 			TestEntity before = initializeDatabase("before transactional edit");
 			Bosk<TestEntity> bosk = new Bosk<>(
 				boskName(getClass().getSimpleName()),

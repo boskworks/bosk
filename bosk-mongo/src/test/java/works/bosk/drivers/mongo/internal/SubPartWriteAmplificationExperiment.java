@@ -1,5 +1,6 @@
 package works.bosk.drivers.mongo.internal;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -21,6 +22,7 @@ import works.bosk.Reference;
 import works.bosk.drivers.mongo.MongoDriverSettings;
 import works.bosk.drivers.mongo.PandoFormat;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
+import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
 import works.bosk.logback.ReplayLogsOnFailure;
@@ -71,7 +73,7 @@ public class SubPartWriteAmplificationExperiment extends AbstractMongoDriverTest
 
 	@Test
 	@EnabledIfEnvironmentVariable(named = "EXPERIMENT_PARTS", matches = ".+")
-	void experiment() throws Exception {
+	void experiment() throws IOException, InterruptedException, InvalidTypeException {
 		partCount = Integer.parseInt(System.getenv("EXPERIMENT_PARTS"));
 		experimentThreads = Integer.parseInt(System.getenv().getOrDefault("EXPERIMENT_THREADS", "1"));
 		mode = System.getenv().getOrDefault("EXPERIMENT_MODE", "replace-entry");

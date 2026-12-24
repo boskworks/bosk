@@ -3,6 +3,7 @@ package works.bosk.drivers.mongo.internal;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.client.model.changestream.OperationType;
+import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,7 +51,7 @@ class SequoiaDuplicateReplaceTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void duplicateReplace_isApplied() throws Exception {
+	void duplicateReplace_isApplied() throws IOException, InterruptedException {
 		Fixture fixture = newFixture();
 
 		BsonDocument document = stateDocument();
@@ -72,7 +73,7 @@ class SequoiaDuplicateReplaceTest extends AbstractMongoDriverTest {
 		CountDownLatch replaceSeen
 	) {}
 
-	private Fixture newFixture() throws Exception {
+	private Fixture newFixture() throws IOException, InterruptedException {
 		AtomicInteger rootReplacements = new AtomicInteger();
 		AtomicBoolean armed = new AtomicBoolean(false);
 		CountDownLatch replaceSeen = new CountDownLatch(1);

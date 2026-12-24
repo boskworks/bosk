@@ -704,7 +704,7 @@ public class HooksTest extends AbstractBoskTest {
 		StaticHookMethod.class,
 		WrongReferencedType.class,
 	})
-	void registerHooks_invalid_throws(Class<? extends Consumer<Exception>> receiverClass) throws Exception {
+	void registerHooks_invalid_throws(Class<? extends Consumer<Exception>> receiverClass) throws NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException {
 		Consumer<Exception> receiver = receiverClass.getConstructor().newInstance();
 		InvalidTypeException e = assertThrows(InvalidTypeException.class, ()->bosk.registerHooks(receiver, MethodHandles.lookup()));
 		receiver.accept(e);

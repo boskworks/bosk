@@ -59,7 +59,7 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 	 * events for that write must eventually be applied to the in-memory state.
 	 */
 	@Test
-	void loadConcurrentWithWrite_mustConverge() throws Exception {
+	void loadConcurrentWithWrite_mustConverge() throws InvalidTypeException, IOException, InterruptedException {
 		BlockingGate loadGate = new BlockingGate("the Pando load's graft read");
 
 		// Initialize the database with a single-entry catalog and keep a writer alive
@@ -136,7 +136,7 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 	 * stale.
 	 */
 	@Test
-	void mustNotProcessEventsBeforeInitialStateApplied() throws Exception {
+	void mustNotProcessEventsBeforeInitialStateApplied() throws InvalidTypeException, IOException, InterruptedException {
 		BlockingGate loadGate = new BlockingGate("the Pando load's graft read");
 		BlockingGate initialStateGate = new BlockingGate("the load thread before the initial state is applied");
 		BlockingGate eventGate = new BlockingGate("the last write of the change tree");
@@ -322,7 +322,7 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 	 * in-memory state backwards.
 	 */
 	@Test
-	void loadAfterCursorOpens_ignoresEventsTheLoadAlreadyIncludes() throws Exception {
+	void loadAfterCursorOpens_ignoresEventsTheLoadAlreadyIncludes() throws InvalidTypeException, IOException, InterruptedException {
 		BlockingGate connectionGate = new BlockingGate("the change receiver's connection setup");
 
 		// The writer bosk initializes the database and performs the writes that
@@ -449,7 +449,7 @@ public class WriteRaceTest extends AbstractMongoDriverTest {
 	 * re-scattered -- so the write is silently lost.
 	 */
 	@Test
-	void refurbishConcurrentWithWrite_mustNotLoseUpdate() throws Exception {
+	void refurbishConcurrentWithWrite_mustNotLoseUpdate() throws InvalidTypeException, IOException, InterruptedException {
 		BlockingGate refurbishGate = new BlockingGate("the refurbish deleteMany");
 
 		// The writer bosk initializes the database and later performs the concurrent write.

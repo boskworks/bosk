@@ -104,14 +104,14 @@ class BoskLocalReferenceTest {
 	) implements Entity { }
 
 	@Test
-	void testRootReference() throws Exception {
+	void testRootReference() throws InterruptedException, InvalidTypeException, ExecutionException {
 		checkReferenceProperties(bosk.rootReference(), Path.empty(), root);
 		checkUpdates(bosk.rootReference(), ROOT_UPDATER);
 		assertThrows(IllegalArgumentException.class, ()->bosk.driver().submitDeletion(bosk.rootReference()));
 	}
 
 	@Test
-	void conditionalDeletionOfNonDeletableReferences_isRejected() throws Exception {
+	void conditionalDeletionOfNonDeletableReferences_isRejected() throws InvalidTypeException {
 		Identifier ernieID = Identifier.from("ernie");
 		Reference<TestEntity> ernie = refs.entity(ernieID);
 		Reference<Identifier> precondition = ernie.then(Identifier.class, TestEntity.Fields.id);
@@ -131,7 +131,7 @@ class BoskLocalReferenceTest {
 	}
 
 	@Test
-	void testCatalogReference() throws Exception {
+	void testCatalogReference() throws InterruptedException, InvalidTypeException, ExecutionException {
 		@SuppressWarnings({ "rawtypes", "unchecked" })
 		Class<Catalog<TestEntity>> catalogClass = (Class<Catalog<TestEntity>>)(Class)Catalog.class;
 		Path entitiesPath = Path.just(Root.Fields.entities);
@@ -155,7 +155,7 @@ class BoskLocalReferenceTest {
 	}
 
 	@Test
-	void testListingReference() throws Exception {
+	void testListingReference() throws InvalidTypeException {
 		for (Identifier id: root.entities.ids()) {
 			Path listingPath = Path.of(Root.Fields.entities, id.toString(), TestEntity.Fields.listing);
 			List<ListingReference<TestEntity>> testRefs = asList(
@@ -237,7 +237,7 @@ class BoskLocalReferenceTest {
 	}
 
 	@Test
-	void testReferenceReference() throws Exception {
+	void testReferenceReference() throws InterruptedException, InvalidTypeException, ExecutionException {
 		for (Identifier id: root.entities.ids()) {
 			Path refPath = Path.of(Root.Fields.entities, id.toString(), TestEntity.Fields.refField);
 			List<Reference<Reference<TestEntity>>> testRefs = asList(

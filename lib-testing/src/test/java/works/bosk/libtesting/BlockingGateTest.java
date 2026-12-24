@@ -26,7 +26,7 @@ class BlockingGateTest {
 	}
 
 	@Test
-	void awaitRelease_blocksUntilReleased() throws Exception {
+	void awaitRelease_blocksUntilReleased() throws InterruptedException {
 		BlockingGate gate = new BlockingGate("the operation");
 		AtomicBoolean proceeded = new AtomicBoolean(false);
 		Thread operation = new Thread(() -> {
@@ -50,7 +50,7 @@ class BlockingGateTest {
 	}
 
 	@Test
-	void awaitRelease_interrupted_keepsWaitingUntilReleased() throws Exception {
+	void awaitRelease_interrupted_keepsWaitingUntilReleased() throws InterruptedException {
 		BlockingGate gate = new BlockingGate("the operation");
 		AtomicBoolean proceeded = new AtomicBoolean(false);
 		AtomicBoolean reinterrupted = new AtomicBoolean(false);

@@ -1,5 +1,6 @@
 package works.bosk.drivers.mongo.internal;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -25,6 +26,7 @@ import works.bosk.Reference;
 import works.bosk.drivers.mongo.MongoDriverSettings;
 import works.bosk.drivers.mongo.PandoFormat;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
+import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
 import works.bosk.logback.ReplayLogsOnFailure;
@@ -89,7 +91,7 @@ public class ParallelUpdateExperiment extends AbstractMongoDriverTest {
 
 	@Test
 	@EnabledIfEnvironmentVariable(named = "EXPERIMENT_THREADS", matches = ".+")
-	void experiment() throws Exception {
+	void experiment() throws IOException, InterruptedException, InvalidTypeException {
 		experimentThreads = Integer.parseInt(System.getenv("EXPERIMENT_THREADS"));
 		catalogSize = Integer.parseInt(System.getenv().getOrDefault("EXPERIMENT_CATALOG_SIZE", Integer.toString(experimentThreads)));
 		String mode = System.getenv().getOrDefault("EXPERIMENT_MODE", "field");

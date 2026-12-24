@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.MongoClientSettings;
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -70,7 +71,7 @@ public class NestedOrphanTest {
 		private final Identifier siblingID = Identifier.from("e1");
 
 		@Test
-		void conditionalCreationUnderDeletedParent_doesNotCreateOrphan() throws Exception {
+		void conditionalCreationUnderDeletedParent_doesNotCreateOrphan() throws InvalidTypeException, IOException, InterruptedException {
 			AtomicInteger writeCount = new AtomicInteger();
 			Bosk<TestEntity> bosk = newBosk(writeCount, this::nestedInitialState);
 			Refs refs = bosk.buildReferences(Refs.class);
@@ -96,7 +97,7 @@ public class NestedOrphanTest {
 		}
 
 		@Test
-		void unconditionalReplacementUnderDeletedParent_doesNotWrite() throws Exception {
+		void unconditionalReplacementUnderDeletedParent_doesNotWrite() throws InvalidTypeException, IOException, InterruptedException {
 			AtomicInteger writeCount = new AtomicInteger();
 			Bosk<TestEntity> bosk = newBosk(writeCount, this::nestedInitialState);
 			Refs refs = bosk.buildReferences(Refs.class);
@@ -120,7 +121,7 @@ public class NestedOrphanTest {
 		}
 
 		@Test
-		void conditionalReplacementUnderDeletedParent_doesNotWriteDeletedSubtree() throws Exception {
+		void conditionalReplacementUnderDeletedParent_doesNotWriteDeletedSubtree() throws InvalidTypeException, IOException, InterruptedException {
 			AtomicInteger writeCount = new AtomicInteger();
 			// The conditional replacement takes a write lock on the precondition's
 			// document, which is a write, but it must not write the deleted subtree.
@@ -189,7 +190,7 @@ public class NestedOrphanTest {
 		private final Identifier childID = Identifier.from("g2");
 
 		@Test
-		void conditionalCreationUnderDeletedGrandparent_doesNotCreateOrphan() throws Exception {
+		void conditionalCreationUnderDeletedGrandparent_doesNotCreateOrphan() throws InvalidTypeException, IOException, InterruptedException {
 			AtomicInteger writeCount = new AtomicInteger();
 			Bosk<TestEntity> bosk = newBosk(writeCount, this::nestedInitialState);
 			Refs refs = bosk.buildReferences(Refs.class);
@@ -219,7 +220,7 @@ public class NestedOrphanTest {
 		}
 
 		@Test
-		void wholeEntryReplacementUnderDeletedGrandparent_doesNotWrite() throws Exception {
+		void wholeEntryReplacementUnderDeletedGrandparent_doesNotWrite() throws InvalidTypeException, IOException, InterruptedException {
 			RecordingWrites writes = new RecordingWrites();
 			Bosk<TestEntity> bosk = newBosk(writes, this::nestedInitialState);
 			Refs refs = bosk.buildReferences(Refs.class);
@@ -250,7 +251,7 @@ public class NestedOrphanTest {
 		}
 
 		@Test
-		void fieldReplacementUnderDeletedGrandparent_doesNotWrite() throws Exception {
+		void fieldReplacementUnderDeletedGrandparent_doesNotWrite() throws InvalidTypeException, IOException, InterruptedException {
 			RecordingWrites writes = new RecordingWrites();
 			Bosk<TestEntity> bosk = newBosk(writes, this::nestedInitialState);
 			Refs refs = bosk.buildReferences(Refs.class);
