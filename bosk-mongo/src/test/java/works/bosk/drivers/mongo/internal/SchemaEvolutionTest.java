@@ -146,7 +146,6 @@ public class SchemaEvolutionTest {
 			assertEquals("Distinctive String", toRefs.string().value());
 		}
 
-//		System.out.println("Status: " + ((MongoDriver<?>)toBosk.driver()).readStatus());
 	}
 
 	@Test
@@ -190,7 +189,6 @@ public class SchemaEvolutionTest {
 			assertEquals("Distinctive String", toRefs.string().value());
 		}
 
-//		System.out.println("Status: " + ((MongoDriver<?>)toBosk.driver()).readStatus());
 	}
 
 	@Test

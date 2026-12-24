@@ -1,10 +1,6 @@
 package works.bosk.drivers;
 
-import java.util.ArrayList;
-import java.util.List;
 import org.jspecify.annotations.NonNull;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import works.bosk.Bosk;
 import works.bosk.BoskConfig;
@@ -21,20 +17,6 @@ import static works.bosk.testing.BoskTestUtils.boskName;
 public class ReplicaSetTest extends AbstractDriverTest {
 	public interface Refs {
 		@ReferencePath("/string") Reference<String> string();
-	}
-
-	List<AutoCloseable> closeables;
-
-	@BeforeEach
-	void setup() {
-		closeables = new ArrayList<>();
-	}
-
-	@AfterEach
-	void teardown() throws Exception {
-		for (var c : closeables.reversed()) {
-			c.close();
-		}
 	}
 
 	@Test
