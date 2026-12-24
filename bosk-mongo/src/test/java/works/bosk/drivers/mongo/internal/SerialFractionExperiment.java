@@ -36,6 +36,7 @@ import works.bosk.drivers.mongo.MongoDriver;
 import works.bosk.drivers.mongo.MongoDriverSettings;
 import works.bosk.drivers.mongo.PandoFormat;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
+import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
 import works.bosk.logback.BoskLogFilter;
@@ -114,7 +115,7 @@ public class SerialFractionExperiment extends AbstractMongoDriverTest {
 
 	@Test
 	@EnabledIfEnvironmentVariable(named = "EXPERIMENT_THREADS", matches = ".+")
-	void experiment(TestInfo testInfo) throws Exception {
+	void experiment(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		experimentThreads = Integer.parseInt(System.getenv("EXPERIMENT_THREADS"));
 		mode = System.getenv().getOrDefault("EXPERIMENT_MODE", "field");
 		catalogSize = Integer.parseInt(System.getenv().getOrDefault("EXPERIMENT_CATALOG_SIZE", Integer.toString(experimentThreads)));

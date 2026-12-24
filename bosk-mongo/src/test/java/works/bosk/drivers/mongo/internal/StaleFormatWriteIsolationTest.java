@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.client.MongoCollection;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +73,7 @@ class StaleFormatWriteIsolationTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void staleFormatUpdates_leaveCurrentFormatDocumentsUntouched(TestInfo testInfo) throws Exception {
+	void staleFormatUpdates_leaveCurrentFormatDocumentsUntouched(TestInfo testInfo) throws InvalidTypeException, IOException, InterruptedException, FailedMongoClientSessionException, UninitializedCollectionException, UnrecognizedFormatException {
 		DatabaseFormat oldFormat = driverSettings.preferredDatabaseFormat();
 		MongoDriverSettings refurbishedSettings = driverSettings.toBuilder()
 			.preferredDatabaseFormat(differentFormat(oldFormat))
@@ -144,7 +145,7 @@ class StaleFormatWriteIsolationTest extends AbstractMongoDriverTest {
 
 	@FunctionalInterface
 	private interface StaleUpdate {
-		void submit(UpdateDriver updateDriver, Bosk<TestEntity> bosk, Refs refs) throws Exception;
+		void submit(UpdateDriver updateDriver, Bosk<TestEntity> bosk, Refs refs) throws InvalidTypeException;
 	}
 
 	private Reference<String> stringOf(Refs refs, Identifier entity) throws InvalidTypeException {

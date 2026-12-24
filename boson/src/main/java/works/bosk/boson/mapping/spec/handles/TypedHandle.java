@@ -23,11 +23,8 @@ public record TypedHandle(
 		requireNonNull(parameterTypes);
 		requireNonNull(handle);
 		MethodType equivalentMethodType = equivalentMethodType(returnType, parameterTypes);
-		if (!handle.type().equals(equivalentMethodType)) {
-			System.err.println("OH NOES");
-		}
-		assert handle.type().equals(equivalentMethodType(returnType, parameterTypes))
-			: "Method handle type " + handle.type() + " does not match expected type " + equivalentMethodType(returnType, parameterTypes);
+		assert handle.type().equals(equivalentMethodType)
+			: "Method handle type " + handle.type() + " does not match expected type " + equivalentMethodType;
 	}
 
 	private static MethodType equivalentMethodType(DataType returnType, List<? extends DataType> parameterTypes) {

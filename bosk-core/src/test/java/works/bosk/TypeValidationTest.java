@@ -1,5 +1,6 @@
 package works.bosk;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Map;
@@ -122,7 +123,7 @@ class TypeValidationTest {
 		RawSideTableRoot.class,
 		RawTaggedUnionRoot.class,
 	})
-	void testInvalidRootClasses(Class<?> rootClass) throws Exception {
+	void testInvalidRootClasses(Class<?> rootClass) throws IllegalAccessException, InvocationTargetException {
 		try {
 			TypeValidation.validateType(rootClass);
 		} catch (InvalidTypeException e) {

@@ -1,5 +1,6 @@
 package works.bosk.drivers.mongo;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
@@ -43,7 +44,7 @@ import works.bosk.testing.drivers.state.TestEntity;
 public final class BsonSerializationProfile {
 	private static volatile Object sink;
 
-	public static void main(String[] args) throws Exception {
+	public static void main(String[] args) throws IOException, InvalidTypeException {
 		int entities = intArg(args, "--entities", 100_000);
 		int valueBytes = intArg(args, "--valueBytes", 16);
 		int warmupMs = intArg(args, "--warmupMs", 5_000);
@@ -113,7 +114,7 @@ public final class BsonSerializationProfile {
 
 	@Test
 	@EnabledIfEnvironmentVariable(named = "BSON_PROFILE", matches = ".+")
-	void profile() throws Exception {
+	void profile() throws IOException, InvalidTypeException {
 		main(new String[0]);
 	}
 
@@ -137,7 +138,7 @@ public final class BsonSerializationProfile {
 		}
 	}
 
-	private static void warmup(Op op, int millis) throws Exception {
+	private static void warmup(Op op, int millis) throws IOException, InvalidTypeException {
 		long deadline = System.nanoTime() + millis * 1_000_000L;
 		long iterations = 0;
 		while (System.nanoTime() < deadline) {
@@ -148,7 +149,7 @@ public final class BsonSerializationProfile {
 		System.out.flush();
 	}
 
-	private static Result measure(Op op, int millis) throws Exception {
+	private static Result measure(Op op, int millis) throws IOException, InvalidTypeException {
 		long deadline = System.nanoTime() + millis * 1_000_000L;
 		long iterations = 0;
 		long start = System.nanoTime();
@@ -215,7 +216,7 @@ public final class BsonSerializationProfile {
 
 	@FunctionalInterface
 	private interface ThrowingSupplier<T> {
-		T get() throws Exception;
+		T get() throws IOException, InvalidTypeException;
 	}
 
 	private static String stringArg(String[] args, String name, String dflt) {

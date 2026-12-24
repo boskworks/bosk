@@ -23,37 +23,37 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class InjectorMethodValidationTest {
 
 	@Test
-	void nonStaticMethod_rejected() throws Exception {
+	void nonStaticMethod_rejected() throws NoSuchMethodException {
 		Method method = NonStatic.class.getDeclaredMethod("values");
 		assertThrows(ParameterResolutionException.class, () -> InjectionSupport.validateInjectorMethod(method));
 	}
 
 	@Test
-	void genericReturnType_rejected() throws Exception {
+	void genericReturnType_rejected() throws NoSuchMethodException {
 		Method method = GenericReturn.class.getDeclaredMethod("values");
 		assertThrows(ParameterResolutionException.class, () -> InjectionSupport.validateInjectorMethod(method));
 	}
 
 	@Test
-	void rawStreamReturnType_rejected() throws Exception {
+	void rawStreamReturnType_rejected() throws NoSuchMethodException {
 		Method method = RawReturn.class.getDeclaredMethod("values");
 		assertThrows(ParameterResolutionException.class, () -> InjectionSupport.validateInjectorMethod(method));
 	}
 
 	@Test
-	void nonStreamReturnType_rejected() throws Exception {
+	void nonStreamReturnType_rejected() throws NoSuchMethodException {
 		Method method = NonStreamReturn.class.getDeclaredMethod("values");
 		assertThrows(ParameterResolutionException.class, () -> InjectionSupport.validateInjectorMethod(method));
 	}
 
 	@Test
-	void primitiveWithNonBoxedElementType_rejected() throws Exception {
+	void primitiveWithNonBoxedElementType_rejected() throws NoSuchMethodException {
 		Method method = PrimitiveNonBoxed.class.getDeclaredMethod("values");
 		assertThrows(ParameterResolutionException.class, () -> InjectionSupport.validateInjectorMethod(method));
 	}
 
 	@Test
-	void duplicateSameClassMethods_rejected() throws Exception {
+	void duplicateSameClassMethods_rejected() throws NoSuchMethodException {
 		List<Method> methods = List.of(
 			Duplicate.class.getDeclaredMethod("values1"),
 			Duplicate.class.getDeclaredMethod("values2"));
@@ -61,7 +61,7 @@ class InjectorMethodValidationTest {
 	}
 
 	@Test
-	void sameClassMethodExcluded_fromMethodParameterResolution() throws Exception {
+	void sameClassMethodExcluded_fromMethodParameterResolution() throws NoSuchMethodException {
 		Parameter parameter = Sibling.class.getDeclaredMethod("consume", String.class).getParameters()[0];
 		Method excludedMethod = Excluded.class.getDeclaredMethod("values");
 		Method siblingMethod = Sibling.class.getDeclaredMethod("values");

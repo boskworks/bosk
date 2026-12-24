@@ -1,5 +1,6 @@
 package works.bosk.drivers.mongo.internal;
 
+import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -53,7 +54,7 @@ public class WholeDocumentReplacementTest {
 		}
 
 		@Test
-		void replacementWritesEntryAndSubPart_butNotContainer() throws Exception {
+		void replacementWritesEntryAndSubPart_butNotContainer() throws InvalidTypeException, IOException, InterruptedException {
 			ErrorRecordingChangeListener.ErrorRecorder errors = new ErrorRecordingChangeListener.ErrorRecorder();
 			RecordingWrites writes = new RecordingWrites();
 			MainDriver.setProbes(TestProbes.noop()
@@ -83,7 +84,7 @@ public class WholeDocumentReplacementTest {
 		}
 
 		@Test
-		void replacementWritesOneOperationPerSubPart() throws Exception {
+		void replacementWritesOneOperationPerSubPart() throws InvalidTypeException, IOException, InterruptedException {
 			AtomicInteger writeCount = new AtomicInteger();
 			MainDriver.setProbes(TestProbes.noop()
 				.withWriteInterceptor(_ -> writeCount.incrementAndGet()));
@@ -101,7 +102,7 @@ public class WholeDocumentReplacementTest {
 		}
 
 		@Test
-		void replacementAfterDeletionWritesEntryAndSubPart_butNotContainer() throws Exception {
+		void replacementAfterDeletionWritesEntryAndSubPart_butNotContainer() throws InvalidTypeException, IOException, InterruptedException {
 			ErrorRecordingChangeListener.ErrorRecorder errors = new ErrorRecordingChangeListener.ErrorRecorder();
 			RecordingWrites writes = new RecordingWrites();
 			MainDriver.setProbes(TestProbes.noop()

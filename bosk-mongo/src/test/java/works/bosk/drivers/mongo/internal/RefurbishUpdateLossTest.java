@@ -2,6 +2,7 @@ package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
@@ -78,7 +79,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void replacementConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws Exception {
+	void replacementConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws InvalidTypeException, IOException, InterruptedException {
 		MongoDriverSettings refurbished = refurbishedSettings();
 		runUpdateConcurrentWithFormatChange(testInfo, refurbished, (victim, refs) ->
 			victim.driver().submitReplacement(stringOf(refs, entity123), "must not be lost"));
@@ -93,7 +94,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void conditionalReplacementConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws Exception {
+	void conditionalReplacementConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws InvalidTypeException, IOException, InterruptedException {
 		MongoDriverSettings refurbished = refurbishedSettings();
 		runUpdateConcurrentWithFormatChange(testInfo, refurbished, (victim, refs) ->
 			victim.driver().submitConditionalReplacement(stringOf(refs, entity123), "must not be lost",
@@ -109,7 +110,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void conditionalCreationConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws Exception {
+	void conditionalCreationConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws InvalidTypeException, IOException, InterruptedException {
 		MongoDriverSettings refurbished = refurbishedSettings();
 		runUpdateConcurrentWithFormatChange(testInfo, refurbished, (victim, refs) ->
 			victim.driver().submitConditionalCreation(
@@ -126,7 +127,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void conditionalDeletionConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws Exception {
+	void conditionalDeletionConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws InvalidTypeException, IOException, InterruptedException {
 		MongoDriverSettings refurbished = refurbishedSettings();
 		runUpdateConcurrentWithFormatChange(testInfo, refurbished, (victim, refs) -> {
 			// The root's id is in every layout's topmost document, so this
@@ -145,7 +146,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void replacementWithSubPartsConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws Exception {
+	void replacementWithSubPartsConcurrentWithFormatChange_isApplied(TestInfo testInfo) throws InvalidTypeException, IOException, InterruptedException {
 		MongoDriverSettings refurbished = refurbishedSettings();
 		runUpdateConcurrentWithFormatChange(testInfo, refurbished, (victim, refs) -> {
 			Catalog<TestEntity> newCatalog = Catalog.of(
@@ -181,7 +182,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 		TestInfo testInfo,
 		MongoDriverSettings refurbishedSettings,
 		UpdateAction update
-	) throws Exception {
+	) throws InvalidTypeException, IOException, InterruptedException {
 		BlockingGate eventGate = new BlockingGate("the victim bosk's change events");
 		CountDownLatch writeAttempted = new CountDownLatch(1);
 		CountDownLatch waitingForReconnect = new CountDownLatch(1);
@@ -241,7 +242,7 @@ class RefurbishUpdateLossTest extends AbstractMongoDriverTest {
 
 	@FunctionalInterface
 	private interface UpdateAction {
-		void run(Bosk<TestEntity> victim, Refs refs) throws Exception;
+		void run(Bosk<TestEntity> victim, Refs refs) throws InvalidTypeException;
 	}
 
 	private Bosk<TestEntity> newVictimBosk(

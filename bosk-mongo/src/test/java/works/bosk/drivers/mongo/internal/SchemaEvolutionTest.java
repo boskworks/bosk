@@ -2,6 +2,7 @@ package works.bosk.drivers.mongo.internal;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import java.io.IOException;
 import java.lang.reflect.AnnotatedElement;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,6 +30,7 @@ import works.bosk.drivers.mongo.PandoFormat;
 import works.bosk.drivers.mongo.internal.MainDriver.ManifestInfo;
 import works.bosk.drivers.mongo.internal.SchemaEvolutionTest.ConfigInjector;
 import works.bosk.drivers.mongo.internal.TestParameters.ParameterSet;
+import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectFrom;
 import works.bosk.junit.Injected;
@@ -94,7 +96,7 @@ public class SchemaEvolutionTest {
 	}
 
 	@Test
-	void pairwise_readCompatible() throws Exception {
+	void pairwise_readCompatible() throws FailedMongoClientSessionException, IOException, InterruptedException, InvalidTypeException, UninitializedCollectionException, UnrecognizedFormatException {
 		LOGGER.debug("Create fromBosk [{}]", fromHelper.name);
 		Bosk<TestEntity> fromBosk = newBosk(fromHelper);
 		Refs fromRefs = fromBosk.buildReferences(Refs.class);
@@ -146,7 +148,6 @@ public class SchemaEvolutionTest {
 			assertEquals("Distinctive String", toRefs.string().value());
 		}
 
-//		System.out.println("Status: " + ((MongoDriver<?>)toBosk.driver()).readStatus());
 	}
 
 	@Test
@@ -190,11 +191,10 @@ public class SchemaEvolutionTest {
 			assertEquals("Distinctive String", toRefs.string().value());
 		}
 
-//		System.out.println("Status: " + ((MongoDriver<?>)toBosk.driver()).readStatus());
 	}
 
 	@Test
-	void refurbishToDifferentFormat_observerReloadsQuietly() throws Exception {
+	void refurbishToDifferentFormat_observerReloadsQuietly() throws IOException, InterruptedException, InvalidTypeException {
 		assumeFalse(fromConfig.preferredFormat().equals(toConfig.preferredFormat()),
 			"This test concerns a change to a different format");
 

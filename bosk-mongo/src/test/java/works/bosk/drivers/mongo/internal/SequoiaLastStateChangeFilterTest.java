@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.client.MongoCollection;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
@@ -39,7 +40,7 @@ class SequoiaLastStateChangeFilterTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void lastStateChangeFilterMatchesRootDocumentWrite() throws Exception {
+	void lastStateChangeFilterMatchesRootDocumentWrite() throws FailedMongoClientSessionException, IOException, InterruptedException, UninitializedCollectionException, UnrecognizedFormatException {
 		Bosk<TestEntity> bosk = new Bosk<>(
 			boskName(getClass().getSimpleName()),
 			TestEntity.class,

@@ -160,10 +160,9 @@ public final class RoundTripTest {
 	 * <p>
 	 * Also acts as a test for {@link FixedObjectNode}.
 	 * <p>
-	 * This must be public because {@link TypeScanner} can only see public methods.
-	 * TODO: Add Lookup support to TypeScanner
+	 * This is private so scanning it exercises {@link TypeScanner}'s Lookup support.
 	 */
-	public record Primitives(int i, long l, float f, double d) {}
+	private record Primitives(int i, long l, float f, double d) {}
 
 	@Test
 	void primitiveRecordComponents() throws IOException {

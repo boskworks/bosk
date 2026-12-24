@@ -1,6 +1,7 @@
 package works.bosk.drivers.mongo.internal;
 
 import com.mongodb.client.MongoCollection;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -15,6 +16,7 @@ import works.bosk.Reference;
 import works.bosk.drivers.mongo.MongoDriver;
 import works.bosk.drivers.mongo.MongoDriverSettings.DatabaseFormat;
 import works.bosk.drivers.mongo.PandoFormat;
+import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.junit.InjectFields;
 import works.bosk.junit.InjectorMethod;
 import works.bosk.logback.ReplayLogsOnFailure;
@@ -51,7 +53,7 @@ class DeletionValidationTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void nonDeletableTargets_areRejectedWithoutWriting(TestInfo testInfo) throws Exception {
+	void nonDeletableTargets_areRejectedWithoutWriting(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> bosk = new Bosk<>(
 			boskName(),
 			TestEntity.class,

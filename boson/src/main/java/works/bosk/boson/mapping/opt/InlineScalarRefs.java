@@ -75,7 +75,7 @@ public class InlineScalarRefs {
 				case ArrayNode n -> transform(n, x ->
 					new ArrayNode(optimize(x.elementNode()), x.accumulator(), x.emitter()));
 				case UniformMapNode n -> transform(n, x ->
-					new UniformMapNode(optimize(x.keyNode()), optimize(x.valueNode()), x.accumulator(), x.emitter())); // TODO: optimize keyNode?
+					new UniformMapNode(optimize(x.keyNode()), optimize(x.valueNode()), x.accumulator(), x.emitter()));
 				case FixedObjectNode n -> transform(n, x ->
 					new FixedObjectNode(optimizeMembers(x.memberSpecs()), x.finisher()));
 			};

@@ -73,7 +73,7 @@ class EpochTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void sameFormatRefurbish_keepsEpoch() throws Exception {
+	void sameFormatRefurbish_keepsEpoch() throws IOException {
 		Bosk<TestEntity> bosk = newBosk(driverSettings, "bosk");
 		Identifier before = epochOf(bosk);
 		Identifier beforeInDocument = epochInRootDocument(driverSettings.preferredDatabaseFormat());
@@ -84,7 +84,7 @@ class EpochTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void formatChangingRefurbish_mintsNewEpoch() throws Exception {
+	void formatChangingRefurbish_mintsNewEpoch() throws IOException {
 		Bosk<TestEntity> bosk = newBosk(driverSettings, "bosk");
 		Identifier before = epochOf(bosk);
 
@@ -100,7 +100,7 @@ class EpochTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void mismatchedEpoch_failsToLoad() throws Exception {
+	void mismatchedEpoch_failsToLoad() throws FailedMongoClientSessionException {
 		Bosk<TestEntity> bosk = newBosk(driverSettings, "bosk");
 		Identifier original = epochOf(bosk);
 
@@ -128,7 +128,7 @@ class EpochTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void updateThatUnsetsEpoch_isRejected() throws Exception {
+	void updateThatUnsetsEpoch_isRejected() {
 		Bosk<TestEntity> bosk = newBosk(driverSettings, "bosk");
 		Identifier epoch = epochOf(bosk);
 		bosk.getDriver(MongoDriver.class).close();
@@ -158,7 +158,7 @@ class EpochTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void replaceWithForeignEpoch_isRejected() throws Exception {
+	void replaceWithForeignEpoch_isRejected() {
 		Bosk<TestEntity> bosk = newBosk(driverSettings, "bosk");
 		Identifier epoch = epochOf(bosk);
 		bosk.getDriver(MongoDriver.class).close();
@@ -191,7 +191,7 @@ class EpochTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void refurbishRacingAnotherReplicasFormatChange_keepsManifestAndDocumentsAgreeing() throws Exception {
+	void refurbishRacingAnotherReplicasFormatChange_keepsManifestAndDocumentsAgreeing() throws FailedMongoClientSessionException, IOException, UninitializedCollectionException, UnrecognizedFormatException {
 		AtomicBoolean armed = new AtomicBoolean(false);
 		CountDownLatch reloaded = new CountDownLatch(1);
 		AtomicReference<Bosk<TestEntity>> refurbisher = new AtomicReference<>();

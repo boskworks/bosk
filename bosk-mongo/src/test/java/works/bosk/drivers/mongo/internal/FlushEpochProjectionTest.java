@@ -1,5 +1,6 @@
 package works.bosk.drivers.mongo.internal;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
@@ -38,7 +39,7 @@ class FlushEpochProjectionTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void flushReadsOnlyEpochFromRootDocument() throws Exception {
+	void flushReadsOnlyEpochFromRootDocument() throws IOException, InterruptedException {
 		MainDriver.setProbes(TestProbes.noop()
 			.withFindInterceptor((filter, options, cursor) -> {
 				if (isRootStateDocument(filter)) {

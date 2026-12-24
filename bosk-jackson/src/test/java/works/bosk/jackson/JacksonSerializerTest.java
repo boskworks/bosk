@@ -95,7 +95,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	private ObjectMapper plainMapper;
 
 	@BeforeEach
-	void setUpJackson() throws Exception {
+	void setUpJackson() throws InvalidTypeException {
 		bosk = setUpBosk(simpleDriver());
 		teb = new TestEntityBuilder(bosk);
 		refs = bosk.buildReferences(Refs.class);
@@ -346,7 +346,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	public record HasReference(Reference<TestEntity> ref) implements StateTreeNode { }
 
 	@Test
-	void taggedUnionCaseSelfReference_includesTagPath() throws Exception {
+	void taggedUnionCaseSelfReference_includesTagPath() throws InvalidTypeException {
 		// A tagged-union case lives at /variant/<tag>, so a @Self reference inside the case
 		// must resolve to the tag path, not the union field path.
 		Bosk<HasSelfVariant> variantBosk = new Bosk<>("variant", HasSelfVariant.class, this::initialHasSelfVariant, BoskConfig.<HasSelfVariant>builder().build());
@@ -387,7 +387,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	public record EnclosingRoot(EnclosingNode node) implements StateTreeNode { }
 
 	@Test
-	void enclosingReferenceWithTypeVariable_roundTrips() throws Exception {
+	void enclosingReferenceWithTypeVariable_roundTrips() throws InvalidTypeException {
 		// The @Enclosing target is the node's own type variable, so resolving it needs
 		// the node's declared type, not just its erased class.
 		Bosk<EnclosingRoot> enclosingBosk = new Bosk<>("enclosing", EnclosingRoot.class, this::initialEnclosingRoot, BoskConfig.<EnclosingRoot>builder().build());

@@ -63,7 +63,7 @@ class RefurbishLocalStateTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void refurbishIncludesUpdatesThisBoskHasNotAppliedYet(TestInfo testInfo) throws Exception {
+	void refurbishIncludesUpdatesThisBoskHasNotAppliedYet(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		Bosk<TestEntity> writer = newBosk(testInfo, driverSettings, "writer");
 		writer.driver().flush();
 		Refs writerRefs = writer.buildReferences(Refs.class);
@@ -143,7 +143,7 @@ class RefurbishLocalStateTest extends AbstractMongoDriverTest {
 	}
 
 	@Test
-	void refurbishToAnotherFormat_reloadsWithTheNewFormat(TestInfo testInfo) throws Exception {
+	void refurbishToAnotherFormat_reloadsWithTheNewFormat(TestInfo testInfo) throws IOException, InterruptedException, InvalidTypeException {
 		// Start the collection in the other format, so the victim's preferred format
 		// differs from what it loads.
 		MongoDriverSettings settings = driverSettings;

@@ -40,7 +40,7 @@ class BoskLogFilterTest {
 	}
 
 	@BeforeEach
-	void setUp() throws Exception {
+	void setUp() {
 		loggerContext = new LoggerContext();
 		loggerContext.setName("BoskLogFilterTest");
 		loggerContext.start();

@@ -17,7 +17,6 @@ import works.bosk.boson.types.TypeReference;
 
 import static java.lang.invoke.MethodType.methodType;
 
-// TODO: Find a way to deal with unrecognized members
 public record FixedObjectNode(
 	SequencedMap<String, RecognizedMember> memberSpecs,
 	TypedHandle finisher
