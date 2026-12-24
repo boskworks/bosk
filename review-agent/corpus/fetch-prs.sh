@@ -51,7 +51,7 @@ fetch_pr() {
   gh api "repos/$REPO/pulls/$n/reviews" --paginate > "$CORPUS_DIR/$n/reviews.json"
   gh api "repos/$REPO/pulls/$n/comments" --paginate > "$CORPUS_DIR/$n/comments.json"
   for id in $(jq -r '.[].id' "$CORPUS_DIR/$n/comments.json"); do
-    gh api "repos/$REPO/pulls/comments/$id/reactions" > "$CORPUS_DIR/$n/reactions/$id.json"
+    gh api "repos/$REPO/pulls/comments/$id/reactions" --paginate > "$CORPUS_DIR/$n/reactions/$id.json"
   done
 }
 

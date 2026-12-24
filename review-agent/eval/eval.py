@@ -156,9 +156,10 @@ def generate_review(worktree: Path, model: str, pr: int, snapshot: Path, prompt:
     env["GH_TOKEN"] = ""
     env["GITHUB_TOKEN"] = ""
     env["GH_CONFIG_DIR"] = _EMPTY_GH_DIR
-    cmd = ["opencode", "run", "--auto", "--dir", str(worktree), "--model", model, "--format", "json", instruction]
+    cmd = ["opencode", "run", "--auto", "--model", model, "--format", "json", instruction]
     with log.open("w") as f:
-        proc = subprocess.Popen(cmd, env=env, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+        proc = subprocess.Popen(cmd, env=env, stdout=f, stderr=subprocess.STDOUT,
+                                start_new_session=True, cwd=worktree)
         try:
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:

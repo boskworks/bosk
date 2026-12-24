@@ -1,2 +1,6 @@
 # Caches, fully reconstructable from GitHub + the repo's git history. See PLAN.md.
 data/
+
+# Python bytecode caches
+__pycache__/
+*.pyc

@@ -35,10 +35,11 @@ def match_findings(repo_dir: Path, model: str, gold_bodies: list, comments: list
             for i, c in enumerate(comments)
         ],
     }
-    cmd = ["opencode", "run", "--auto", "--dir", str(repo_dir), "--model", model,
+    cmd = ["opencode", "run", "--auto", "--model", model,
            MATCH_INSTRUCTION + json.dumps(payload)]
     with log.open("w") as f:
-        subprocess.run(cmd, check=True, stdout=f, stderr=subprocess.STDOUT, timeout=600)
+        subprocess.run(cmd, check=True, stdout=f, stderr=subprocess.STDOUT, timeout=600,
+                       cwd=repo_dir)
     return extract_json(log.read_text()).get("matched", [])
 
 
