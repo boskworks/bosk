@@ -1,0 +1,71 @@
+{
+  "id": "review-pr435-design-1",
+  "stage": "pr-review",
+  "pr": 435,
+  "anchor": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+  "snapshot": "snapshots/pr435-3c6d80f74.json",
+  "cutoff": "2026-08-17T16:31:49Z",
+  "notes": "PR #435 at the commit where the maintainer left 12 design/style review comments. Snapshot is frozen before the earliest gold comment; gold findings are the maintainer top-level comments on this anchor. Gold curated: removed a pure-praise comment and a context-only \"Ditto.\" comment; the remaining 10 are actionable.",
+  "gold": [
+    {
+      "comment_id": 3797223237,
+      "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+      "line": 187,
+      "body": "These sequences of `instanceof`s should be switches instead."
+    },
+    {
+      "comment_id": 3797224308,
+      "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+      "line": 192,
+      "body": "`k` is unused. Call it `_`."
+    },
+    {
+      "comment_id": 3827071849,
+      "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+      "line": 113,
+      "body": "I think I'd find all these `append` calls more readable on separate lines."
+    },
+    {
+      "comment_id": 3827074282,
+      "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+      "line": 167,
+      "body": "The JDK doesn't supply these names?"
+    },
+    {
+      "comment_id": 3827078832,
+      "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+      "line": 301,
+      "body": "Can this sequence of `if instanceof` be replaced with a switch?"
+    },
+    {
+      "comment_id": 3827086009,
+      "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+      "line": 383,
+      "body": "This means any Unicode character whatsoever, beyond 0x7f, is simply appended to the `StringBuilder`? That seems undesirable. It could be confusing things like zero-width spaces or combining diacritics, or even a mismatched surrogate."
+    },
+    {
+      "comment_id": 3827088058,
+      "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+      "line": 421,
+      "body": "Another long sequence of `if...instanceof`. Could this be a switch?"
+    },
+    {
+      "comment_id": 3827090736,
+      "path": "codon/src/main/java/works/bosk/codon/StackEffects.java",
+      "line": 25,
+      "body": "Does the class file API not offer this information?"
+    },
+    {
+      "comment_id": 3827098050,
+      "path": "codon/src/main/java/works/bosk/codon/StackEffects.java",
+      "line": 228,
+      "body": "I generally prefer static imports over qualified uses, especially when the qualifier is redundant. In this case, `ConstantDescs` and `CD` mean the same thing, so I'd opt for static imports."
+    },
+    {
+      "comment_id": 3827100517,
+      "path": "codon/src/test/java/works/bosk/codon/BytecodeDisassemblerTest.java",
+      "line": 127,
+      "body": "These can be static imports too."
+    }
+  ]
+}

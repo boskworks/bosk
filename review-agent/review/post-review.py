@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,11 @@ sys.stdout.reconfigure(line_buffering=True)
 
 VERDICTS = {"APPROVE", "REQUEST_CHANGES", "COMMENT"}
 MARK = "[review]"
+COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+class HeadMismatch(RuntimeError):
+    pass
 
 
 def gh(repo: str, *args: str) -> str:
@@ -40,6 +46,9 @@ def load_review(path: Path) -> dict:
     review = json.loads(path.read_text())
     if not isinstance(review.get("summary"), str):
         raise ValueError("review JSON must have a string 'summary' field")
+    commit_id = review.get("commit_id")
+    if not isinstance(commit_id, str) or not COMMIT_SHA.match(commit_id):
+        raise ValueError(f"review JSON needs a full 40-character 'commit_id' (got {commit_id!r})")
     verdict = (review.get("verdict") or "COMMENT").upper()
     if verdict not in VERDICTS:
         raise ValueError(f"verdict must be one of {sorted(VERDICTS)}; got {review.get('verdict')!r}")
@@ -49,35 +58,70 @@ def load_review(path: Path) -> dict:
     for c in comments:
         if not isinstance(c.get("path"), str) or not isinstance(c.get("body"), str):
             raise ValueError(f"each comment needs 'path' and 'body'; got {c!r}")
-        if c.get("subject_type") != "file" and not isinstance(c.get("line"), int):
+        if c.get("subject_type") == "file":
+            if c.get("start_line") is not None:
+                raise ValueError(f"a file-level comment cannot have 'start_line'; got {c!r}")
+            continue
+        if not isinstance(c.get("line"), int):
             raise ValueError(f"each comment needs an integer 'line' (or subject_type 'file'); got {c!r}")
+        start_line = c.get("start_line")
+        if start_line is not None:
+            if not isinstance(start_line, int) or start_line < 1 or start_line > c["line"]:
+                raise ValueError(f"'start_line' must be an integer <= 'line'; got {c!r}")
     return {"summary": review["summary"], "verdict": verdict, "prompt": review.get("prompt"),
-            "comments": comments}
+            "commit_id": commit_id, "comments": comments}
 
 
-def marked(text: str, mark: bool) -> str:
-    if mark and not text.startswith(MARK):
-        return f"{MARK} {text}"
+def check_head(repo: str, pr: int, review: dict, expect_head: str | None = None,
+               head_lookup=gh) -> str:
+    """Refuse to post unless the PR's actual head matches what we expect.
+
+    expect_head defaults to the review's own commit_id. Passing the actual head
+    explicitly is the deliberate override for posting a review of an older
+    commit (for example a historical test review). Returns the actual head.
+    """
+    expected = expect_head or review["commit_id"]
+    actual = head_lookup(repo, f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha").strip()
+    if actual != expected:
+        raise HeadMismatch(
+            f"expected PR #{pr}'s head to be {expected}, but GitHub reports {actual}. "
+            "Nothing was posted. To review the current head, refresh the packet and re-review; "
+            f"to post this review of an older commit anyway, rerun with --expect-head {actual}."
+        )
+    if expected != review["commit_id"]:
+        print(f"warning: posting a review of commit {review['commit_id']} against PR head {actual}",
+              file=sys.stderr)
+    return actual
+
+
+def marked(text: str, marker: str | None) -> str:
+    if marker and not text.startswith(marker):
+        return f"{marker} {text}"
     return text
 
 
-def comment_payload(c: dict, mark: bool) -> dict:
-    body = marked(c["body"], mark)
+def comment_payload(c: dict, marker: str | None) -> dict:
+    body = marked(c["body"], marker)
     if c.get("subject_type") == "file":
         return {"path": c["path"], "subject_type": "file", "body": body}
-    return {"path": c["path"], "line": c["line"], "side": "RIGHT", "body": body}
+    payload = {"path": c["path"], "line": c["line"], "side": "RIGHT", "body": body}
+    if c.get("start_line") is not None:
+        payload["start_line"] = c["start_line"]
+        payload["start_side"] = "RIGHT"
+    return payload
 
 
-def review_payload(review: dict, mark: bool) -> dict:
+def review_payload(review: dict, marker: str | None) -> dict:
     return {
-        "body": marked(review["summary"], mark),
+        "body": marked(review["summary"], marker),
         "event": review["verdict"],
-        "comments": [comment_payload(c, mark) for c in review["comments"]],
+        "commit_id": review["commit_id"],
+        "comments": [comment_payload(c, marker) for c in review["comments"]],
     }
 
 
-def post_review(repo: str, pr: int, review: dict, mark: bool) -> None:
-    payload = review_payload(review, mark)
+def post_review(repo: str, pr: int, review: dict, marker: str | None) -> None:
+    payload = review_payload(review, marker)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(payload, f)
         tmp = Path(f.name)
@@ -87,12 +131,11 @@ def post_review(repo: str, pr: int, review: dict, mark: bool) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def post_per_comment(repo: str, pr: int, review: dict, mark: bool) -> None:
-    head_sha = gh(repo, f"repos/{repo}/pulls/{pr}", "--jq", ".head.sha").strip()
+def post_per_comment(repo: str, pr: int, review: dict, marker: str | None) -> None:
     posted = 0
     for c in review["comments"]:
-        payload = comment_payload(c, mark)
-        payload["commit_id"] = head_sha
+        payload = comment_payload(c, marker)
+        payload["commit_id"] = review["commit_id"]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(payload, f)
             tmp = Path(f.name)
@@ -104,7 +147,8 @@ def post_per_comment(repo: str, pr: int, review: dict, mark: bool) -> None:
         finally:
             tmp.unlink(missing_ok=True)
     print(f"posted {posted}/{len(review['comments'])} comments")
-    post_review(repo, pr, {"summary": review["summary"], "verdict": review["verdict"], "comments": []}, mark)
+    post_review(repo, pr, {"summary": review["summary"], "verdict": review["verdict"],
+                           "commit_id": review["commit_id"], "comments": []}, marker)
 
 
 def archive_previous(reviews_dir: Path, pr: int, now: str | None = None) -> Path | None:
@@ -148,8 +192,13 @@ def main():
     parser.add_argument("--event", help="override the review's verdict")
     parser.add_argument("--per-comment", action="store_true",
                         help="post each comment individually, skipping ones with bad line anchors")
+    parser.add_argument("--expect-head", metavar="SHA",
+                        help="require the PR's current head to be SHA (default: the review's commit_id); "
+                             "pass the actual head to post a review of an older commit intentionally")
+    parser.add_argument("--marker", default=MARK,
+                        help=f"marker prepended to the summary and comments (default: {MARK})")
     parser.add_argument("--no-mark", action="store_true",
-                        help=f"don't prepend '{MARK}' to the summary or posted comments")
+                        help="don't prepend any marker to the summary or posted comments")
     args = parser.parse_args()
 
     try:
@@ -159,11 +208,17 @@ def main():
         return 1
     if args.event:
         review["verdict"] = args.event.upper()
+    marker = None if args.no_mark else args.marker
+    try:
+        check_head(args.repo, args.pr, review, args.expect_head)
+    except (HeadMismatch, RuntimeError) as e:
+        print(str(e), file=sys.stderr)
+        return 1
     try:
         if args.per_comment:
-            post_per_comment(args.repo, args.pr, review, not args.no_mark)
+            post_per_comment(args.repo, args.pr, review, marker)
         else:
-            post_review(args.repo, args.pr, review, not args.no_mark)
+            post_review(args.repo, args.pr, review, marker)
     except RuntimeError as e:
         print(f"posting failed: {e}", file=sys.stderr)
         print("hint: a rejected line anchor is the usual cause; retry with --per-comment", file=sys.stderr)

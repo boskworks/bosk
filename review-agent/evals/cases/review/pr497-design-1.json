@@ -1,0 +1,59 @@
+{
+  "id": "pr497-design-1",
+  "stage": "pr-review",
+  "pr": 497,
+  "anchor": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+  "snapshot": "snapshots/pr497-a06ec99ee.json",
+  "cutoff": "2026-10-24T05:10:56Z",
+  "notes": "PR #497 at a06ec99ee; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor. Gold curated: removed the context-only \"What happened to all this?\" comment.",
+  "gold": [
+    {
+      "comment_id": 4366081415,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "line": 265,
+      "body": "Is this different from `hookExecutionQueue.size()`?"
+    },
+    {
+      "comment_id": 4366089040,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "line": 490,
+      "body": "I don't love this \"edge queue\" terminology. \"Edge\" evokes two things, neither of which are related:\n- Graph edges\n- The outside boundary of a system, as opposed to its interior\n\nLet's pick a consistent opposite of \"siege\" (maybe something along the lines of \"deliberate\", \"rigorous\", or \"pedantic\") and use it consistently."
+    },
+    {
+      "comment_id": 4366091111,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "line": 506,
+      "body": "Looks to me like maybe `siegePending` maybe wants an overload of `record` that accepts a `HookExecution`?"
+    },
+    {
+      "comment_id": 4366094177,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "line": 553,
+      "body": "This is good, but siege mode is unusual; almost like an exception handler. If we can settle on a better name for non-siege mode, I'd prefer if the mode-based if statements put non-siege mode first unless that leads to a double negative."
+    },
+    {
+      "comment_id": 4366101657,
+      "path": "bosk-core/src/main/java/works/bosk/BoskHook.java",
+      "line": 6,
+      "body": "If you find this the most natural way to explain this to a reader, maybe we should call it \"overload\" rather than \"siege\"?"
+    },
+    {
+      "comment_id": 4366107435,
+      "path": "bosk-core/src/main/java/works/bosk/BoskConfig.java",
+      "line": 18,
+      "body": "This comment just literally repeats what the code does. I'm not sure what value it adds."
+    },
+    {
+      "comment_id": 4366108986,
+      "path": "bosk-core/src/main/java/works/bosk/BoskConfig.java",
+      "line": 20,
+      "body": "Now that we have a compact constructor, we should probably null-check the other two fields."
+    },
+    {
+      "comment_id": 4366111805,
+      "path": "bosk-core/src/main/java/works/bosk/BoskConfig.java",
+      "line": 88,
+      "body": "Seems redundant? This won't survive the BoskConfig constructor anyway."
+    }
+  ]
+}

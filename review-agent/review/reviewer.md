@@ -176,7 +176,7 @@ reference. They show both the voice and the kinds of findings the maintainer mak
 
 ## Output format
 
-Produce the review as a JSON document with four fields:
+Produce the review as a JSON document with five fields:
 
 - **summary** — open with one sentence that states the review's outcome: "No blocking findings", "A
   couple of areas I'm concerned about", "A few optional nits". Only then, and only when they exist, the
@@ -196,11 +196,14 @@ Produce the review as a JSON document with four fields:
   or explain that GitHub forbids either. A clean review is a `COMMENT` with no comments and a summary that
   says there are no blocking findings.
 - **prompt** — the short hash of this prompt's contents (see Attribution).
-- **comments** — one entry per finding, each `{"path", "line", "body"}`, with `subject_type` `"line"` by
-  default or `"file"` for a point about a whole file (in which case omit `line`). Each is anchored to the
-  line it is about and addresses a single thing. A review that has findings but no comments is a failure:
-  a wall of text defeats per-comment reactions and cannot be reviewed quickly. A clean review with zero
-  comments is not a failure — don't invent comments just to avoid an empty comment list.
+- **commit_id** — the full 40-character SHA of the commit being reviewed: the snapshot's `review_head`.
+  The review is always posted against the commit it reviewed.
+- **comments** — one entry per finding, each `{"path", "line", "body"}`, optionally with `"start_line"`
+  for a contiguous multi-line range (`line` is the end line). Use `subject_type` `"line"` by default or
+  `"file"` for a point about a whole file (in which case omit `line` and `start_line`). Each addresses a
+  single thing. A review that has findings but no comments is a failure: a wall of text defeats
+  per-comment reactions and cannot be reviewed quickly. A clean review with zero comments is not a
+  failure — don't invent comments just to avoid an empty comment list.
 
 The posting script prepends `[review]` to the summary and to each comment. Do not include the marker in
 the JSON yourself.
@@ -212,6 +215,11 @@ separate step performed by the posting helper.
 
 - Anchor every finding to the line it is about, in the diff at the commit being reviewed (an added or
   context line on the right side).
+- When a finding is about a contiguous block of code, give the smallest range that shows it with
+  `"start_line"` and `"line"` (the first and last line of the block). Both ends must be lines on the right
+  side of the same diff hunk; the hunk header's `+new` count tells you where the right side starts. A
+  range that crosses a hunk boundary is invalid: pick the single most relevant line or contiguous block
+  in one hunk and describe the rest in the body. Omit `start_line` for a single-line finding.
 - For a point about a deleted line, anchor to the nearest line in the same hunk. For a point about a whole
   file, comment on the file (`subject_type` `"file"`, no `line`) rather than a line.
 - Find line numbers by reading the files at the commit being reviewed; do not switch the working tree with

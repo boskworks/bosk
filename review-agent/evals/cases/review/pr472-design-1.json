@@ -1,0 +1,41 @@
+{
+  "id": "pr472-design-1",
+  "stage": "pr-review",
+  "pr": 472,
+  "anchor": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+  "snapshot": "snapshots/pr472-e417a6799.json",
+  "cutoff": "2026-10-09T03:15:24Z",
+  "notes": "PR #472 at e417a6799; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor.",
+  "gold": [
+    {
+      "comment_id": 4226278226,
+      "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+      "line": 228,
+      "body": "How could `typeArguments` be anything but 1?"
+    },
+    {
+      "comment_id": 4226283345,
+      "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+      "line": 262,
+      "body": "This looks like a defensive fallback for a case that can't happen?"
+    },
+    {
+      "comment_id": 4226286528,
+      "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+      "line": 285,
+      "body": "Please explain all these ternaries. I'm concerned that it's runaway defensive programming for no reason."
+    },
+    {
+      "comment_id": 4226293517,
+      "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+      "line": 668,
+      "body": "I'm a bit confused. Is there ever a time when we don't know whether we want to use the declared type of the value's class? I feel like those situations are disjoint and we don't really need one method that does both."
+    },
+    {
+      "comment_id": 4226299791,
+      "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+      "line": 673,
+      "body": "Again, more defensive ternaries? Why would anyone ask for a type parameter with an index that's too big?\n\nI'm thinking we need to add CLAUDE.md advice (assuming it's not already there) that we don't do defensive programming in Bosk."
+    }
+  ]
+}
