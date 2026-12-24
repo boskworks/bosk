@@ -1,0 +1,70 @@
+{
+  "5034953368": {
+    "label": "unclear",
+    "note": "Maintainer: understands neither the javadoc nor the review comment.",
+    "reaction_semantics": "verified"
+  },
+  "5034953383": {
+    "label": "unclear",
+    "note": "Maintainer: understands neither the javadoc nor the review comment.",
+    "reaction_semantics": "verified"
+  },
+  "5034953459": {
+    "label": "unclear",
+    "note": "Maintainer: not sure the facts line up with reality; advice about yielding/onSpinWait seems unconvincing.",
+    "reaction_semantics": "verified"
+  },
+  "5034955917": {
+    "label": "accepted",
+    "note": "No reaction; reply says the comment gets a \ud83d\udc4d (valid; maintainer intentionally instructed happy-path docs).",
+    "reaction_semantics": "verified"
+  },
+  "5034955048": {
+    "label": "accepted_with_correction",
+    "note": "Maintainer agrees the example is misleading, but says making it vague is not ideal; prefers a concrete example like List instead of Foo."
+  },
+  "5034955928": {
+    "label": "accepted",
+    "note": "Maintainer: real problem, but comments are more prescriptive than they would be; suggests Perhaps/Could we phrasing."
+  },
+  "5035659125": {
+    "label": "accepted_with_correction",
+    "note": "No reaction; reply: no-op/default branches make them uneasy, rest of the switch advice is good.",
+    "reaction_semantics": "verified"
+  },
+  "5035659131": {
+    "label": "accepted_with_correction",
+    "note": "No reaction; reply: strongly avoids default branches because they defeat exhaustiveness checks; the advice to use a switch is good.",
+    "reaction_semantics": "verified"
+  },
+  "5035659179": {
+    "label": "unclear",
+    "note": "No reaction; reply: more clear than before, still cannot certify it as correct.",
+    "reaction_semantics": "verified"
+  },
+  "5035659209": {
+    "label": "accepted_with_correction",
+    "note": "No reaction; reply: more clear than before, CPU burning is bad and asking about proper synchronization is right; the timing/test digression is a misfire.",
+    "reaction_semantics": "verified"
+  },
+  "5035660251": {
+    "label": "accepted",
+    "note": "No reaction; reply: Good. Again, an assertion could be a good idea here.",
+    "reaction_semantics": "verified"
+  },
+  "5035661087": {
+    "label": "accepted",
+    "note": "No reaction; reply: on balance would give a \ud83d\udc4d (docs caveat; the deeper issue is the overload-mode concept).",
+    "reaction_semantics": "verified"
+  },
+  "5035661098": {
+    "label": "accepted",
+    "note": "No reaction; reply: Ditto to the previous docs-caveat acceptance.",
+    "reaction_semantics": "verified"
+  },
+  "5035661141": {
+    "label": "unclear",
+    "note": "No reaction; reply: \ud83d\udc4d if a caller can actually construct HookRegistration and cause the failure, otherwise \ud83d\udc4e. Premise unverified.",
+    "reaction_semantics": "verified"
+  }
+}

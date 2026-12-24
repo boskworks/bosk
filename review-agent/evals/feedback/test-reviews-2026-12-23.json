@@ -1,0 +1,2124 @@
+{
+  "repo": "boskworks/bosk",
+  "marker": "[test review]",
+  "verified_reactions_before": "2026-12-23T22:11:13Z",
+  "rounds": [
+    {
+      "pr": 435,
+      "review_id": 6482443878,
+      "commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+      "submitted_at": "2026-12-23T15:50:11Z",
+      "comments": [
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953299,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 288,
+          "original_start_line": null,
+          "original_line": 288,
+          "body": "This long instanceof chain (and the one in `renderInstruction`) would read better as a switch over `instruction` with type patterns, making the handled instruction types easy to scan.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:06:41Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953314,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 410,
+          "original_start_line": null,
+          "original_line": 410,
+          "body": "`AnnotationValue` is a sealed interface, so this chain can be a switch expression over its variants. That makes the exhaustiveness compiler-checked and removes the need for the fallback `AssertionError`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:07:12Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Also, I'm not a fan of early return \"guard style\" code because it makes conditional statements look unconditional. They are occasionally helpful if the \"else\" side is more than a few lines, but otherwise, I favour if-then-else. I prefer seeing visually that the code in the \"else\" side is conditional.\n\nIn this particular method, assuming we weren't going to use a switch (which we should!), this should be an if-else chain, including the final `throw` statement.",
+              "created_at": "2026-12-23T16:10:07Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953325,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 185,
+          "original_start_line": null,
+          "original_line": 185,
+          "body": "`bci` is only incremented in the first pass and never read; the first pass only needs `labelIndex` and `catchesByHandler`, so the `Instruction` branch can be dropped.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:05:20Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953340,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 182,
+          "original_start_line": null,
+          "original_line": 182,
+          "body": "Import `java.lang.classfile.CodeElement` rather than fully qualifying it here and in `hasFollowingInstruction`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:04:42Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953349,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 124,
+          "original_start_line": null,
+          "original_line": 124,
+          "body": "Import `org.slf4j.event.Level` instead of fully qualifying it in both `log` signatures; `Logger` is already imported.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:03:25Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "I agree with this. Often there are two `Logger` classes in play: the SLF4J one and the Logback one. But that doesn't seem to be the case in this file, so I think the review is correct.",
+              "created_at": "2026-12-23T16:04:06Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953358,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 395,
+          "original_start_line": null,
+          "original_line": 395,
+          "body": "`renderAnnotation` and `renderAnnotationInline` duplicate the same element-rendering loop. Have `renderAnnotation` append the indent and `renderAnnotationInline(annotation)` followed by a newline, so annotation formatting lives in one place.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:17:43Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953368,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 58,
+          "original_start_line": null,
+          "original_line": 58,
+          "body": "The clause \"resolved to the same label numbers\" does not apply to bootstrap methods: they are referenced as `B` numbers from `invokedynamic` and the bootstrap method table is listed at the end of the class. Separate that from the label-numbered branch targets, exception handlers, and switch tables.",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "NGL, I understand neither the javadoc nor the review comment.",
+              "created_at": "2026-12-23T16:02:46Z"
+            }
+          ],
+          "label": "unclear",
+          "note": "Maintainer: understands neither the javadoc nor the review comment.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953383,
+          "path": "codon/README.md",
+          "start_line": null,
+          "line": 11,
+          "original_start_line": null,
+          "original_line": 11,
+          "body": "Bootstrap methods are not rendered with resolved label names; they are listed per class and referenced by index (`B0`, `B1`, ...). This sentence should describe them separately from the label-resolved control flow and exception handlers.",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "Again, NGL, I understand neither the javadoc nor the review comment.",
+              "created_at": "2026-12-23T16:10:57Z"
+            }
+          ],
+          "label": "unclear",
+          "note": "Maintainer: understands neither the javadoc nor the review comment.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953416,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 145,
+          "original_start_line": null,
+          "original_line": 145,
+          "body": "The class-file API already exposes `AccessFlags.flags()` and `AccessFlag.name()`. Could this be derived from `flags.flags()` rather than repeating seven `if` statements for the flags and their names?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:04:31Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953440,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 279,
+          "original_start_line": null,
+          "original_line": 279,
+          "body": "`defaultBci` returns the bci of the switch instruction's padded body, not the default branch target, and the local variable of the same name in `renderTableSwitch`/`renderLookupSwitch` carries the same ambiguity. Something like `firstEntryBci` or `paddedBodyBci` would say what it is.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:05:44Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Agree that agents have adopted the human habit of overusing the term \"default\". In the context of a switch statement, that term should _definitely_ be reserved for the default branch and nothing else.",
+              "created_at": "2026-12-23T16:06:31Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953459,
+          "path": "lib-testing/src/main/java/works/bosk/libtesting/LogCapture.java",
+          "start_line": null,
+          "line": 54,
+          "original_start_line": null,
+          "original_line": 54,
+          "body": "How could `LoggerFactory.getILoggerFactory()` return anything other than a `LoggerContext` here? `ReplayLogsOnFailureExtension` casts it directly. If parallel test startup really can expose the SLF4J substitute factory, the comment should describe the observable state, and the loop should yield rather than spin with `Thread.onSpinWait()` for up to five seconds.",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "I'm not so sure about this review comment. It does kind of sound like me, but I'm not sure its facts really line up with reality.\n\nTests do indeed expose the SLF4J substitute factory: we've seen that happen, and the javadocs a few lines above this point essentially say so.\n\nAnd I don't understand the advice about yielding rather than `onSpinWait`. Neither seems very good to me; if we're worried about making threads spin for five seconds during SLF4J initialization, we could add some sleeps or something, but I'm not sure how `yield` is better than `onSpinWait` in this context. (That's not to say the agent is wrong. I just can't really tell; perhaps its advice could elaborate on the advantage or something.)",
+              "created_at": "2026-12-23T16:17:02Z"
+            }
+          ],
+          "label": "unclear",
+          "note": "Maintainer: not sure the facts line up with reality; advice about yielding/onSpinWait seems unconvincing.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6482443878,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T15:50:11Z",
+          "review_body": "[test review] A handful of clarity, idiom, and documentation notes, mainly around the instanceof chains, duplicated rendering code, and wording in the new documentation.",
+          "comment_id": 5034953483,
+          "path": "CLAUDE.md",
+          "start_line": null,
+          "line": 112,
+          "original_start_line": null,
+          "original_line": 112,
+          "body": "The new Logging bullets use em dashes to attach sentence fragments to their labels, which is the pattern the Writing style rule just above asks us to avoid. A colon or a rewrite as sentences would be consistent.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:18:13Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        }
+      ]
+    },
+    {
+      "pr": 435,
+      "review_id": 6483287723,
+      "commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+      "submitted_at": "2026-12-23T16:46:24Z",
+      "comments": [
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659101,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 125,
+          "original_start_line": null,
+          "original_line": 125,
+          "body": "Since SLF4J 2's `LoggingEventBuilder.log(Supplier<String>)` only evaluates the supplier when the level is enabled, could this be `logger.atLevel(level).log(() -> disassemble(classFile))`? Then the javadoc caveat about always computing the disassembly disappears, and callers cannot accidentally pay for a trace-level dump. The `ClassModel` overload has the same simplification.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:51:01Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Interesting that this review missed the static import advice. Did this agent see that the static import advice was already found by a prior run? Or did it just miss that this time around?",
+              "created_at": "2026-12-23T16:51:46Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659109,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 189,
+          "original_start_line": null,
+          "original_line": 189,
+          "body": "`bci` is declared on line 185 and incremented here, but it is never read; the rendering pass uses a separate `runningBci`. Could we drop `int bci` and this increment?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:53:16Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659119,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 192,
+          "original_start_line": null,
+          "original_line": 192,
+          "body": "`k` is unused. Call it `_`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:53:10Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659125,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": 287,
+          "line": 327,
+          "original_start_line": 287,
+          "original_line": 327,
+          "body": "This long sequence of `instanceof`s would read better as a pattern-matching switch. The first branch on line 288 does nothing except hold a comment, while the remaining branches are independent operand-rendering cases; a switch with a no-op default would let the cases stand out and remove the empty block.",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "No-op defaults make me uneasy. I wonder why we'd want that? Without the default, this would ensure we had a case for each instruction type.\n\nThe rest of the advice is good.",
+              "created_at": "2026-12-23T16:54:26Z"
+            }
+          ],
+          "label": "accepted_with_correction",
+          "note": "No reaction; reply: no-op/default branches make them uneasy, rest of the switch advice is good.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659131,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": 409,
+          "line": 450,
+          "original_start_line": 409,
+          "original_line": 450,
+          "body": "Same here: a pattern-matching switch over the `AnnotationValue` cases would read more clearly than these `if (value instanceof ...)` blocks, with the unexpected-value assertion as the default branch.",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "Again, I heavily lean away from default branches unless there's a specific reason we want one. A major benefit of modern Java switches is that they can check for completeness, and default branches break that.\n\nBut the advice to _use_ a switch is good.",
+              "created_at": "2026-12-23T16:55:21Z"
+            }
+          ],
+          "label": "accepted_with_correction",
+          "note": "No reaction; reply: strongly avoids default branches because they defeat exhaustiveness checks; the advice to use a switch is good.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659138,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": 452,
+          "line": 464,
+          "original_start_line": 452,
+          "original_line": 464,
+          "body": "`renderAnnotationInline` repeats `renderAnnotation`'s body line for line, including the element loop. Could `renderAnnotation` build the string and let its two callers add the trailing newline as needed, or both delegate to a shared helper?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:55:53Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659148,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 182,
+          "original_start_line": null,
+          "original_line": 182,
+          "body": "Could `java.lang.classfile.CodeElement` and `org.slf4j.event.Level` be imported like the file's other classfile and SLF4J types? As written they are fully qualified here, at lines 222 and 385, and in both `log` signatures.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:52:27Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659160,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 279,
+          "original_start_line": null,
+          "original_line": 279,
+          "body": "`defaultBci` reads like the bytecode index of the default branch target, but it returns the index of the default offset field after alignment. In the test's `tableswitch` at bci 1 it returns 4, while the default target is `L3` at bci 30. Could this have a name like `alignedBci` or `firstOperandBci`?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:52:43Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659170,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 173,
+          "original_start_line": null,
+          "original_line": 173,
+          "body": "I think I'd find all these `append` calls more readable on separate lines. This header, `renderField`, the field and invoke branches in `renderOperands`, and `disassemble(CodeModel)` each pack several literal pieces and expressions into one statement.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:52:03Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659179,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": 58,
+          "line": 59,
+          "original_start_line": 58,
+          "original_line": 59,
+          "body": "Invokedynamic bootstrap methods are not resolved to the same label numbers: they are numbered `B0`, `B1` and listed at the end with their arguments. Could this sentence say that exception handlers and switch tables use the label numbers, while invokedynamic instructions name their bootstrap method?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "This is a bit more clear than it was before. I still can't certify it as correct but it's an improvement in clarity.",
+              "created_at": "2026-12-23T16:56:40Z"
+            }
+          ],
+          "label": "unclear",
+          "note": "No reaction; reply: more clear than before, still cannot certify it as correct.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659183,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 98,
+          "original_start_line": null,
+          "original_line": 98,
+          "body": "`renderAnnotations` only reads `Attributes.runtimeVisibleAnnotations()`, so annotations with CLASS retention are omitted. 'including its annotations' promises more than that; could this say runtime-visible annotations, or render the runtime-invisible ones too?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:56:58Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659191,
+          "path": "codon/src/main/java/works/bosk/codon/BytecodeDisassembler.java",
+          "start_line": null,
+          "line": 499,
+          "original_start_line": null,
+          "original_line": 499,
+          "body": "CLAUDE.md puts constructors before the methods and the internal constants at the bottom, but this private constructor comes after both the methods and the constants. `LogCapture` has the same issue with its constructor after the methods. Could the constructors move up?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:57:09Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659199,
+          "path": "codon/src/main/java/works/bosk/codon/StackEffects.java",
+          "start_line": 189,
+          "line": 190,
+          "original_start_line": 189,
+          "original_line": 190,
+          "body": "`invokeNet(instruction, true)` and `invokeNet(instruction, false)` are hard to read at the call sites, and inside the method the boolean only becomes `hasReceiver ? 1 : 0`. What do you think of separate methods for static and instance invocations, or passing the receiver slot count directly? The `InvokeDynamicInstruction` overload could then share the same calculation with zero receiver slots instead of repeating it.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:57:34Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "This is a good one! Booleans are just the worst.",
+              "created_at": "2026-12-23T16:57:50Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659209,
+          "path": "lib-testing/src/main/java/works/bosk/libtesting/LogCapture.java",
+          "start_line": 54,
+          "line": 66,
+          "original_start_line": 54,
+          "original_line": 66,
+          "body": "This busy-waits with `Thread.onSpinWait()` against a five-second deadline while another test finishes initializing SLF4J, burning a CPU core for up to five seconds. Is there a way to block until initialization finishes instead, such as synchronizing on `LoggerFactory.class` around the call? CLAUDE.md asks tests not to rely on timing when they can avoid it.",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "Ok this feedback is more clear than before. Burning a CPU is bad. Asking about proper synchronization is the right inclination. I suspect the answer is \"no\" but that's ok for the coding agent to find out.\n\nThe bit about tests relying on timing is a bit of a misfire I think. This isn't a test. It's logging infrastructure code used by tests. I wouldn't say it's _wrong_ but it's a slight digression.",
+              "created_at": "2026-12-23T16:58:49Z"
+            }
+          ],
+          "label": "accepted_with_correction",
+          "note": "No reaction; reply: more clear than before, CPU burning is bad and asking about proper synchronization is right; the timing/test digression is a misfire.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659216,
+          "path": "codon/README.md",
+          "start_line": null,
+          "line": 11,
+          "original_start_line": null,
+          "original_line": 11,
+          "body": "The listing numbers labels (`L1`, `L2`) rather than giving them names, and invokedynamic bootstrap methods are numbered `B0`, `B1` rather than resolved through labels. Could this say that control flow, exception handlers, and switch tables use the same label numbers, and that invokedynamic instructions name their bootstrap method with the full list at the end of the class?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:59:57Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 435,
+          "review_id": 6483287723,
+          "review_commit_id": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+          "review_submitted_at": "2026-12-23T16:46:24Z",
+          "review_body": "[test review] A batch of clarity, naming, documentation, and convention notes, plus a PR-wide concern: the description says codon is wired into bosk-core and boson to log disassembly at trace and at warn on verification failure, but the diff has no changes to those modules and no caller of BytecodeDisassembler.log outside the codon tests.",
+          "comment_id": 5035659222,
+          "path": "codon/src/test/java/works/bosk/codon/BytecodeDisassemblerTest.java",
+          "start_line": 111,
+          "line": 119,
+          "original_start_line": 111,
+          "original_line": 119,
+          "body": "`netClass` is created with `ClassFile.of`, so its disassembly is deterministic. Could this assert the whole expected text with `disassembly(...)` as the other tests do, instead of six `contains` checks? CLAUDE.md prefers checking the complete expected structure, and whole-text assertions do not go stale when a method gains a line.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:00:07Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        }
+      ]
+    },
+    {
+      "pr": 472,
+      "review_id": 6482446002,
+      "commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+      "submitted_at": "2026-12-23T15:50:19Z",
+      "comments": [
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955038,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 264,
+          "original_start_line": null,
+          "original_line": 264,
+          "body": "`rawClass` is already statically imported here, so this reads better as `rawClass(rootType).cast(...)` rather than repeating the `ReferenceUtils` qualifier, matching the other call sites in this class.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:21:50Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955048,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 121,
+          "original_start_line": null,
+          "original_line": 121,
+          "body": "The example `Types.parameterizedType(Foo.class, String.class)` is misleading for a generic root whose parameters are bounded or plural, like `record Bounded<T extends Entity>(T value)` or a two-parameter record: `String.class` isn't a valid argument there. Since this helper doesn't know the declaration's bounds, I'd use a neutral placeholder such as `Types.parameterizedType(Foo.class, ...)` or just tell the caller to pass the type arguments without suggesting a concrete `String.class`.",
+          "maintainer_reactions": [
+            "-1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "-1",
+              "created_at": "2026-12-23T16:23:39Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Ok, I thought the metasyntactic nature of this example was clear, but the reviewer has a point. However, the advice to make the example more vague is not ideal. I'd actually move toward something more concrete, like using `List` instead of `Foo` perhaps.",
+              "created_at": "2026-12-23T16:23:34Z"
+            }
+          ],
+          "label": "accepted_with_correction",
+          "note": "Maintainer agrees the example is misleading, but says making it vague is not ideal; prefers a concrete example like List instead of Foo.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955056,
+          "path": "bosk-graphql/src/main/java/works/bosk/graphql/BoskGraphQL.java",
+          "start_line": null,
+          "line": 239,
+          "original_start_line": null,
+          "original_line": 239,
+          "body": "Each branch repeats the same shape: build a `ContainerField`, pass it to `addOptionalContainerField`, and return. This is also the same container dispatch used in `addRecordComponent`. Consider a helper that maps a `ParameterizedType` to an optional `ContainerField` (a pattern switch over `rawType` would make it compact), so `addOptionalField` computes the field once and registers it once before falling back to `resolveType(innerType)`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:24:50Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955062,
+          "path": "bosk-graphql/src/main/java/works/bosk/graphql/BoskGraphQL.java",
+          "start_line": null,
+          "line": 519,
+          "original_start_line": null,
+          "original_line": 519,
+          "body": "This ternary plus `result == null` check obscures the actual failure mode: the case type was already added to `builtTypesByName` in the loop above, so only an unknown tag can fail. Check `typeName == null` and throw there, or keep a `Map<String, GraphQLObjectType>` directly; otherwise a missing type and an unknown tag both report the same \"Unknown\" message.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:25:48Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955073,
+          "path": "bosk-graphql/src/main/java/works/bosk/graphql/BoskGraphQL.java",
+          "start_line": null,
+          "line": 546,
+          "original_start_line": null,
+          "original_line": 546,
+          "body": "The `instanceof Class<?> || instanceof ParameterizedType` guard is for a state that the callers and type validation already rule out: `ensureQueued` is only called from the record branches of `resolveType` and `addRecordComponent`, and bosks reject wildcards, arrays, and unresolved variables. I'd simplify this to `if (ReferenceUtils.rawClass(type).isRecord())` and rely on the invariant, especially since the fallback message \"Expected a record type\" would misdescribe a non-concrete type.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:26:48Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Ok. And in general, useless guards like this could turn into `assert` statements too.",
+              "created_at": "2026-12-23T16:26:43Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955079,
+          "path": "bosk-graphql/src/main/java/works/bosk/graphql/BoskGraphQL.java",
+          "start_line": null,
+          "line": 141,
+          "original_start_line": null,
+          "original_line": 141,
+          "body": "`ReferenceUtils.rawClass` and `resolveTypeVariables` are used qualified throughout this file while `parameterType` is statically imported. Static-import these two as well, as `TypeValidation`, `PathCompiler`, `BsonSerializer`, and `JacksonSerializer` do, so the new generic-type code doesn't mix both styles.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:24:35Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955086,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+          "start_line": null,
+          "line": 260,
+          "original_start_line": null,
+          "original_line": 260,
+          "body": "The comment says this fallback applies when there is no declared type argument, but the condition is `caseType == null`, which is also true when a declared case map exists and simply has no entry for `tag`. That runs a second lookup on the runtime class even though the declared map is authoritative, and reports the failure using the declared map only after that. Track whether a declared case type was available (or check `typeArguments.length == 0`) and use the fallback only in that case; otherwise throw for the unknown tag directly.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:27:32Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955092,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+          "start_line": null,
+          "line": 284,
+          "original_start_line": null,
+          "original_line": 284,
+          "body": "`caseClass` is the runtime class of a value of type `T extends TaggedUnionCase`, so `getTaggedUnionCaseMapIfAny(caseClass)` cannot return null here; the null branch is defensive for an impossible state. Use `getTaggedUnionCaseMap(caseClass)` instead (wrapping its `InvalidTypeException` as above) so a case class without a map gets that method's clear error rather than silently returning null.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:27:55Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Agree with the reviewer that coding agents tend to lean heavily on nulls and defensive-programming-style fallbacks that I don't like. Checking for an impossible situation will make the reader falsely believe that situation could occur, and that ultimately leads to code rot.",
+              "created_at": "2026-12-23T16:29:17Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955099,
+          "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/BsonSerializer.java",
+          "start_line": null,
+          "line": 689,
+          "original_start_line": null,
+          "original_line": 689,
+          "body": "`T` is no longer used by `computeAllFieldsWriterHandle` now that the class is derived from `nodeType`; only `stateTreeNodeCodec` needs the `Codec<T>` type parameter. Drop `<T extends StateTreeNode>`, make `nodeClass` a `Class<?>`, and remove the `@SuppressWarnings(\"unchecked\")` cast.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:29:33Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955113,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JsonNodeDriver.java",
+          "start_line": null,
+          "line": 138,
+          "original_start_line": null,
+          "original_line": 138,
+          "body": "The repository's Jackson convention is that serialization is value-driven and main code should not set a declared write type with `writerFor`; doing so can resolve a type variable to `Object` and serialize a generic record as an empty object. Rather than forcing the type here, the Jackson serializer should be able to resolve the runtime record type with its enclosing type information from the value. `SqlDriverImpl.initialState` has the same `writerFor` call at line 278.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:29:43Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955123,
+          "path": "bosk-sql/src/main/java/works/bosk/drivers/sql/SqlDriverImpl.java",
+          "start_line": null,
+          "line": 278,
+          "original_start_line": null,
+          "original_line": 278,
+          "body": "Setting a declared write type with `writerFor` goes against the value-driven Jackson serialization used elsewhere in the codebase and is the same workaround as `JsonNodeDriver.toJsonNode`. Consider fixing the serializer lookup for parameterized root values instead, so this can stay `mapper.writeValueAsString(result)`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:29:57Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6482446002,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T15:50:19Z",
+          "review_body": "[test review] A few clarity and consistency notes: the new parameterized-type paths duplicate container dispatch and carry some fallback logic whose conditions don't match its comments, and the Jackson write-type workarounds should use the codebase's value-driven serialization.",
+          "comment_id": 5034955140,
+          "path": "bosk-testing/src/main/java/works/bosk/testing/drivers/state/TestEntity.java",
+          "start_line": null,
+          "line": 44,
+          "original_start_line": null,
+          "original_line": 44,
+          "body": "`VARIANT_CASE_MAP` still uses the old vocabulary while the annotation and the user guide now use `@TaggedUnionCaseMap`/case maps. Rename it to `CASE_MAP` (or `TAGGED_UNION_CASE_MAP`) to complete the terminology change.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:30:05Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        }
+      ]
+    },
+    {
+      "pr": 472,
+      "review_id": 6483288961,
+      "commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+      "submitted_at": "2026-12-23T16:46:30Z",
+      "comments": [
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660239,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+          "start_line": null,
+          "line": 228,
+          "original_start_line": null,
+          "original_line": 228,
+          "body": "How could `typeArguments` be anything but 1? `taggedUnionType` is a `TaggedUnion` type, so `findTypeParameters(TaggedUnion.class)` should give us the single case-supertype type argument. If there really is a bare-union case that reaches this method with no type argument, could you explain how it gets here? Otherwise the conditional and the `Map.of()` fallback below look like handling for a case that cannot happen.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:03:52Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "This probably could recommend an assertion.",
+              "created_at": "2026-12-23T17:04:06Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660251,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+          "start_line": 259,
+          "line": 262,
+          "original_start_line": 259,
+          "original_line": 262,
+          "body": "This looks like a defensive fallback for a case that cannot happen. If the declared case map is always available, every valid tag is already in `finalCaseTypesByTag`, and a value whose tag is missing is broken and should fail with the error below. Could we drop `caseTypeForTag` and this fallback, and just look up `finalCaseTypesByTag.get(tag)`, reporting the declared map's keys when it is null?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "Good. Again, an assertion could be a good idea here.",
+              "created_at": "2026-12-23T17:04:36Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "No reaction; reply: Good. Again, an assertion could be a good idea here.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660255,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+          "start_line": 284,
+          "line": 285,
+          "original_start_line": 284,
+          "original_line": 285,
+          "body": "Please explain all these ternaries. Here `caseMap == null ? null : caseMap.get(tag)` and `caseType == null ? null : typeFactory.constructType(caseType)` turn every missing value into null in a row, and line 266 does the same with `finalCaseMap == null ? \"none\" : finalCaseMap.keySet()`. I am concerned this is runaway defensive programming for no reason. If each null really can occur, say how; otherwise simplify it and let an impossible case fail.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:04:46Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660265,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+          "start_line": 662,
+          "line": 668,
+          "original_start_line": 662,
+          "original_line": 668,
+          "body": "I am a bit confused. Is there ever a time when we do not know whether we want to use the declared type or the value's class? The callers always pass a declared type from `typeParameter`, and the only reason it can be null is that `typeParameter` returns null. I feel those situations are disjoint and we do not need one method that does both. Could the caller pick the serializer, or could `elementSerializer` require a non-null declared type?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:05:00Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Also, the if statement should be flipped, assuming we were keeping it. I personally have a lot of trouble with double-negatives:\n\n```\nif (a != b) {\n} else {\n  // a is not not equal to b. Confusing!\n}\n```",
+              "created_at": "2026-12-23T17:06:03Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660286,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JacksonSerializer.java",
+          "start_line": 670,
+          "line": 673,
+          "original_start_line": 670,
+          "original_line": 673,
+          "body": "Again, more defensive ternaries? Why would anyone ask for a type parameter with an index that is too big? Every caller passes a fixed index for a known container class, so `index < typeParameters.length` should always hold. Would an assertion or direct indexing be better than returning null and pushing that possibility onto `elementSerializer`?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:06:16Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660296,
+          "path": "bosk-jackson/src/main/java/works/bosk/jackson/JsonNodeDriver.java",
+          "start_line": null,
+          "line": 138,
+          "original_start_line": null,
+          "original_line": 138,
+          "body": "`mapper.writerFor(type)` makes serialization follow the declared `JavaType` instead of the value's runtime type. That is unusual for the Jackson integration, and if `type` ever contains a type variable or is a raw generic type, Jackson can resolve it to `Object` and write an empty object. Could we serialize the value directly and let the module choose the serializer? `SqlDriverImpl.initialState` line 278 does the same thing with `mapper.writerFor(typeFactory.constructType(rootType))`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:06:31Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "In fact, in the latest code, `writerFor` is a forbidden API.",
+              "created_at": "2026-12-23T17:07:01Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660305,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": 120,
+          "line": 122,
+          "original_start_line": 120,
+          "original_line": 122,
+          "body": "This example always hard-codes one `String.class` type argument. For a record with two type parameters like `GenericPair<A, B>`, it tells the caller to write `Types.parameterizedType(GenericPair.class, String.class)`, which still does not match the declaration. Could we build the example from `rootClass.getTypeParameters()` or leave the type arguments generic so it is right for any arity?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:07:47Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660315,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 264,
+          "original_start_line": null,
+          "original_line": 264,
+          "body": "`rawClass` is already statically imported at the top of this file and used unqualified elsewhere, so this `ReferenceUtils.rawClass` qualifier is redundant. I would just call `rawClass(rootType)`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:08:23Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660326,
+          "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/BsonSerializer.java",
+          "start_line": null,
+          "line": 486,
+          "original_start_line": null,
+          "original_line": 486,
+          "body": "The codec already resolves each case type at construction time to build `codecs`, but both `encode` here and `decode` at line 509 call `resolveTypeVariables` and `rawClass` again for every value. Could we keep a map from tag to case class alongside `codecs` so all the reflection happens once when the codec is built?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:08:49Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660338,
+          "path": "bosk-boson/src/main/java/works/bosk/bosonSerializer/BosonSerializer.java",
+          "start_line": 491,
+          "line": 527,
+          "original_start_line": 491,
+          "original_line": 527,
+          "body": "`componentAccessor` and `recordFinisher` are near-copies of `TypedHandles.componentAccessor` and `TypedHandles.canonicalConstructor`; the real difference is that they carry the substituted component and record types instead of deriving them from the raw class. Could we add overloads to `TypedHandles` that take those declared types, so we do not keep two copies of the constructor and accessor lookup logic in sync?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:09:03Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660346,
+          "path": "bosk-graphql/src/main/java/works/bosk/graphql/BoskGraphQL.java",
+          "start_line": 236,
+          "line": 256,
+          "original_start_line": 236,
+          "original_line": 256,
+          "body": "These six container cases (`Reference`, `MapValue`, `Catalog`, `SideTable`, `Listing`, `TaggedUnion`) repeat the same checks and type-argument indices as `addRecordComponent` at lines 179-192, only in a different order. Could a helper turn a `ParameterizedType` into a `ContainerField` and let both callers use it, so adding a new container type only needs to be done in one place?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:09:20Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660352,
+          "path": "bosk-graphql/src/main/java/works/bosk/graphql/BoskGraphQL.java",
+          "start_line": null,
+          "line": 515,
+          "original_start_line": null,
+          "original_line": 515,
+          "body": "`interfaceType` is already in scope from line 494; looking it up again from `builtTypesByName` by name makes the reader check that the map still holds the same value. Could this pass `interfaceType` directly?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [],
+          "label": "unlabeled",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "none"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660358,
+          "path": "bosk-boson/src/test/java/works/bosk/bosonSerializer/BosonSerializerTest.java",
+          "start_line": null,
+          "line": 150,
+          "original_start_line": null,
+          "original_line": 150,
+          "body": "The test was renamed to `taggedUnionCaseSelfReference_includesTagPath`, but the comment still says \"A variant case\". The same comment is still in `JacksonSerializerTest.taggedUnionCaseSelfReference_includesTagPath` at line 296, and `DereferencerRuntime.throwCannotReplaceTaggedUnionCase` still tells users \"Cannot replace TaggedUnionCase inside TaggedUnion\". Could these all use the new tagged union case vocabulary?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [],
+          "label": "unlabeled",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "none"
+        },
+        {
+          "pr": 472,
+          "review_id": 6483288961,
+          "review_commit_id": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+          "review_submitted_at": "2026-12-23T16:46:30Z",
+          "review_body": "[test review] A few clarity, consistency and defensive-programming notes, mainly in the new tagged-union serializer in JacksonSerializer.",
+          "comment_id": 5035660372,
+          "path": "bosk-core/src/main/java/works/bosk/dereferencers/PathCompiler.java",
+          "start_line": 259,
+          "line": 263,
+          "original_start_line": 259,
+          "original_line": 263,
+          "body": "This branch gets the case map by its new name, but it still takes the raw map value as the step's target type. For `TaggedUnion<GenericVariant<String>>` whose map names `GenericCase<T>`, a reference to `/variant/caseA` would get target type `GenericCase<T>`, while GraphQL, BSON, Boson and Jackson all resolve the same case type against the case supertype. Should `PathCompiler` substitute here too?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [],
+          "label": "unlabeled",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "none"
+        }
+      ]
+    },
+    {
+      "pr": 497,
+      "review_id": 6482447052,
+      "commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+      "submitted_at": "2026-12-23T15:50:23Z",
+      "comments": [
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955897,
+          "path": "bosk-core/src/main/java/works/bosk/SiegePendingSet.java",
+          "start_line": null,
+          "line": 8,
+          "original_start_line": null,
+          "original_line": 8,
+          "body": "The PR title, description, and the hook javadocs call this overload mode, but this class and its users call it siege mode (`siegeMode`, `siegePending`, `SiegePendingSet`, `SiegeModeTest`, the `BoskConfig` javadocs, and `docs/USERS.md`). Please pick one term and use it throughout; overload is already the public name, so rename these to match, for example `OverloadPendingSet` and `overloadMode`.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:31:24Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955906,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 494,
+          "original_start_line": null,
+          "original_line": 494,
+          "body": "`collapseEdgeQueue` collapses the whole `hookExecutionQueue`, not an edge of it, and \"edge\" is not used anywhere else except the test name `subThresholdTailKeepsEdgeSemantics`. A name like `collapseHookQueue` describes what it does; reword the test to say it keeps per-event or standard-mode semantics.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:31:36Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955917,
+          "path": "bosk-core/src/main/java/works/bosk/HookRegistrar.java",
+          "start_line": null,
+          "line": 20,
+          "original_start_line": null,
+          "original_line": 20,
+          "body": "With this qualification added, the paragraph above still promises unconditionally that the hook's read session captures the state immediately after the update. Say \"In normal operation\" or \"In standard mode\" there as `docs/USERS.md` does, so the interface contract does not contradict itself.",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "This is a tough one. This review comment is valid, but in this case, I instructed the agent to focus documentation on the happy path rather than pepper caveats all over the place. Overload mode is deliberately a degraded operating mode and I didn't want to complicate all the docs everywhere with considerations for unusual circumstances.\n\nIs that a good approach? I'm not sure. I think on the whole I'd say this review comment gets a \ud83d\udc4d.",
+              "created_at": "2026-12-23T16:33:53Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "No reaction; reply says the comment gets a \ud83d\udc4d (valid; maintainer intentionally instructed happy-path docs).",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955928,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 568,
+          "original_start_line": null,
+          "original_line": 568,
+          "body": "This comment still says the catch delivers the interrupt to the running hook and awaits its termination, but that now happens in `runHookTask`; all this catch does is restore the interrupt flag, log, and return. Move the structured-concurrency explanation to the `InterruptedException` catch in `runHookTask`, and describe here that the hook task has already terminated and the remaining hook work is deferred.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:34:17Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "This comment identifies a real problem, but by and large, I find the review comments to be a little more prescriptive about fixes than I would be. I'd tend to couch suggestions in \"Perhaps...\" or \"Could we...\" or similar.\n\nThis might not be necessary if we empower the coding agent to overrule these prescriptions if it has a better idea. I'm just worried it will slavishly follow the prescriptions even if they don't make a lot of sense.",
+              "created_at": "2026-12-23T16:36:08Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "Maintainer: real problem, but comments are more prescriptive than they would be; suggests Perhaps/Could we phrasing.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955941,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 640,
+          "original_start_line": null,
+          "original_line": 640,
+          "body": "`requeueSiegeBatch` is only called from a running batch, which started while `siegeMode` was true, and the only code that clears `siegeMode` is the empty-pending path of `runSiegeBatch`, which cannot run while this drainer holds the permit. So assigning `siegeMode = true` here looks like a fallback for a case that cannot happen; remove it, or if there is a reachable case, say why in a comment.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:36:30Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Rather than \"remove it\" I might suggest \"replace it with an assertion\".",
+              "created_at": "2026-12-23T16:36:50Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955955,
+          "path": "bosk-core/src/main/java/works/bosk/BoskConfig.java",
+          "start_line": null,
+          "line": 86,
+          "original_start_line": null,
+          "original_line": 86,
+          "body": "The builder repeats the compact constructor's `hookQueueMaxSize < 1` check and message. Every `BoskConfig` still goes through the record constructor, so the record can enforce the invariant on its own; drop the builder check and keep the `@throws` documentation on the record.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:37:14Z"
+            }
+          ],
+          "maintainer_replies": [
+            {
+              "body": "Agreed that a record's invariants should be enforced in its constructor. ",
+              "created_at": "2026-12-23T16:37:56Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955961,
+          "path": "bosk-core/src/main/java/works/bosk/SiegePendingSet.java",
+          "start_line": null,
+          "line": 56,
+          "original_start_line": null,
+          "original_line": 56,
+          "body": "`merge` also runs when `runSiegeBatch` catches `RuntimeException` or `Error`, not only when a batch is interrupted. Say something like \"when a batch is abandoned before all its hooks have run\" so the javadoc covers every caller.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:38:08Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6482447052,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T15:50:23Z",
+          "review_body": "[test review] A few clarity and consistency notes; the main PR-wide concern is that the description describes a later design than this diff (probation, probe multiplier, ingress registrar) and calls the mode overload where the code and user guide still say siege.",
+          "comment_id": 5034955965,
+          "path": "bosk-core/src/test/java/works/bosk/SiegePendingSetTest.java",
+          "start_line": null,
+          "line": 34,
+          "original_start_line": null,
+          "original_line": 34,
+          "body": "The test names mix `situation_outcome` with plain camelCase (`creationThenDeletion_cancels` and `detach_clearsPendingSet` alongside `firstBaselineIsKeptAcrossLaterChanges` and `mergeRestoresUnrunNotificationsWithEarlierBaseline`). The rest of the suite mostly uses the `situation_outcome` form; make this class consistent.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T16:38:31Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        }
+      ]
+    },
+    {
+      "pr": 497,
+      "review_id": 6483289969,
+      "commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+      "submitted_at": "2026-12-23T16:46:34Z",
+      "comments": [
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661068,
+          "path": "docs/USERS.md",
+          "start_line": null,
+          "line": 570,
+          "original_start_line": null,
+          "original_line": 570,
+          "body": "This sentence uses two different names for the same mode: \"overload\" and \"siege mode\". The PR title and the javadocs in `BoskHook` and `HookRegistrar` say \"overload\", while the heading below, the code (`siegeMode`, `SiegePendingSet`) and the log messages say \"siege mode\". Could we pick one name and use it consistently in the user guide, javadocs, messages and class names?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:20:40Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661075,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 494,
+          "original_start_line": null,
+          "original_line": 494,
+          "body": "The method name and the tests (`subThresholdTailKeepsEdgeSemantics`, \"drained edge-wise\") use \"edge\" for the non-siege mode, but nothing else in the code or docs calls it that; the new javadoc and the user guide say \"normal mode\" and \"normal operation\". Could we pick one term for the two modes and use it consistently?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:21:46Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661087,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": 244,
+          "line": 249,
+          "original_start_line": 244,
+          "original_line": 249,
+          "body": "The list above says the driver provides three guarantees, and item 3 is breadth-first ordering. This new paragraph then says breadth-first ordering only describes normal mode. Could item 3 be qualified as normal-mode-only too, instead of being listed as a guarantee and taken back below?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "This is another case where I had guided the agent away from peppering \"only in normal mode\" all over the docs. I'd say on balance I'd give this comment a \ud83d\udc4d. I think the problem lies with the fact that overload mode is a flawed concept (my bad) rather than the agent striving for complete and accurate docs.",
+              "created_at": "2026-12-23T17:22:55Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "No reaction; reply: on balance would give a \ud83d\udc4d (docs caveat; the deeper issue is the overload-mode concept).",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661098,
+          "path": "bosk-core/src/main/java/works/bosk/HookRegistrar.java",
+          "start_line": null,
+          "line": 20,
+          "original_start_line": null,
+          "original_line": 20,
+          "body": "The new caveat only qualifies the registration-order sentence. The earlier sentence (lines 14-15) still promises a read session that captures the state immediately after the update, and the sentences after this paragraph still promise breadth-first hook cascades unconditionally. Both change under coalescing, as `docs/USERS.md` now acknowledges; could this javadoc say \"normally\" in those places too?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "Ditto",
+              "created_at": "2026-12-23T17:23:12Z"
+            }
+          ],
+          "label": "accepted",
+          "note": "No reaction; reply: Ditto to the previous docs-caveat acceptance.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661105,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": 568,
+          "line": 572,
+          "original_start_line": 568,
+          "original_line": 572,
+          "body": "This comment says the catch delivers the interrupt to the running hook and waits for it to terminate, but that now happens in `runHookTask` (which interrupts `hookThread` and calls `awaitTermination`). Here we only re-set the interrupt flag and log. Could the explanation move next to `runHookTask`, leaving a comment here that says this catch defers the remaining work?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:23:22Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661114,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 574,
+          "original_start_line": null,
+          "original_line": 574,
+          "body": "In siege mode, `runPendingBatch` can throw `InterruptedException` from its loop check before any hook starts, so this message's \"the running hook was interrupted and terminated\" may describe a hook that never ran. Could the message say the drain was interrupted and the remaining work deferred, without claiming a running hook was terminated?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:23:37Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661122,
+          "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+          "start_line": null,
+          "line": 276,
+          "original_start_line": null,
+          "original_line": 276,
+          "body": "The same root snapshot has three names: `afterState` in `HookExecution`, `rootForHook` in `enqueueHookExecution` and `runHook`, and `snapshot` in `runSiegeBatch` and `runPendingHook`. Could we use one consistent name?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:23:46Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661128,
+          "path": "bosk-core/src/main/java/works/bosk/BoskConfig.java",
+          "start_line": 81,
+          "line": 88,
+          "original_start_line": 81,
+          "original_line": 88,
+          "body": "The record's compact constructor already rejects `hookQueueMaxSize < 1`, so this check duplicates it. Is failing early at the builder setter worth keeping? If so, the method's javadoc should document the `@throws IllegalArgumentException` that the constructor documents; otherwise the record constructor can be the only place enforcing the invariant.",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:24:32Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661141,
+          "path": "bosk-core/src/main/java/works/bosk/Bosk.java",
+          "start_line": null,
+          "line": 235,
+          "original_start_line": null,
+          "original_line": 235,
+          "body": "`index` is internal bookkeeping: `localRegisterHook` sets it to the current position in `hooks`. Making the public constructor ask for it means a caller can create a registration with the wrong index, which then fails `hookAt`'s assertion. Could this constructor be package-private, or take the index from somewhere it can't be wrong?",
+          "maintainer_reactions": [],
+          "maintainer_reaction_events": [],
+          "maintainer_replies": [
+            {
+              "body": "Huh, can the caller actually construct `HookRegistration` objects and then hand them to `Bosk` where they would cause a failure like this? If so, I'd give this a \ud83d\udc4d but if not, it would be a \ud83d\udc4e .",
+              "created_at": "2026-12-23T17:25:25Z"
+            }
+          ],
+          "label": "unclear",
+          "note": "No reaction; reply: \ud83d\udc4d if a caller can actually construct HookRegistration and cause the failure, otherwise \ud83d\udc4e. Premise unverified.",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661152,
+          "path": "bosk-core/src/main/java/works/bosk/SiegePendingSet.java",
+          "start_line": null,
+          "line": 56,
+          "original_start_line": null,
+          "original_line": 56,
+          "body": "`runSiegeBatch` calls `merge` for `InterruptedException`, `RuntimeException` and `Error`, so this isn't only for interrupted batches. Could the javadoc say \"abandoned before all its hooks have run\" (or mention both interruption and errors)?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:25:36Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        },
+        {
+          "pr": 497,
+          "review_id": 6483289969,
+          "review_commit_id": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+          "review_submitted_at": "2026-12-23T16:46:34Z",
+          "review_body": "[test review] A few clarity and consistency notes, mostly about terminology and about documentation of normal versus siege mode.",
+          "comment_id": 5035661164,
+          "path": "bosk-core/src/main/java/works/bosk/SiegePendingSet.java",
+          "start_line": null,
+          "line": 83,
+          "original_start_line": null,
+          "original_line": 83,
+          "body": "`present` sounds like whether the reference currently exists, especially next to `existedBefore` and the class javadoc's \"existed before\". It actually means this hook has a pending notification. Could we call it `pending`?",
+          "maintainer_reactions": [
+            "+1"
+          ],
+          "maintainer_reaction_events": [
+            {
+              "content": "+1",
+              "created_at": "2026-12-23T17:25:49Z"
+            }
+          ],
+          "maintainer_replies": [],
+          "label": "accepted",
+          "note": "",
+          "accuracy": "unchecked",
+          "reaction_semantics": "verified"
+        }
+      ]
+    }
+  ]
+}
