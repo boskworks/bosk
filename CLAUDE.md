@@ -47,6 +47,9 @@ The usual Gradle commands, plus:
 ./gradlew spotlessApply  # Apply code formatting
 ```
 
+- **Per-commit check command:** `./gradlew spotlessCheck test`. Every commit in a final
+  series should pass it. If budget requires a narrower scope (for example, compiling and
+  testing only the affected modules), report which scope you ran.
 - **Testcontainers tests**: Requires Docker Desktop to be running (used by bosk-mongo, bosk-sql, etc.). Do not configure a remote Docker host. If Docker isn't running, the agent should ask the user to start it.
 - Agents have trouble using PowerShell; use cmd instead.
 
@@ -184,6 +187,8 @@ Wrangler interfaces (e.g. `OneMemberWrangler`, `MemberWrangler`, `Gatherer`) mus
 
 ### Commits
 
+These are the repository's commit conventions for shaping and tidying a branch.
+
 - Commits in a PR should ideally be rebased and massaged to follow these guidelines prior to committing, to give a clean history:
 
 - A PR is just a request to merge a body of work; it doesn't need a single theme, and work done at the same time can go in one PR. What matters is that each commit is a small, self-contained logical change.
@@ -208,6 +213,8 @@ Wrangler interfaces (e.g. `OneMemberWrangler`, `MemberWrangler`, `Gatherer`) mus
 - Single-line commit messages should not end with a period.
 
 ### Pull request descriptions
+
+These are the repository's PR description conventions.
 
 - Write PR descriptions in plain, informal language. Say what the change is and why, and which modules it touches; don't restate what's obvious from the diff. Use section headings when they help a reader navigate a long description, but don't include boilerplate sections that may not apply, like a "Test plan", just because PRs often have them.
 - Don't list the commits in the description: readers can browse the commits themselves.
