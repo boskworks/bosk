@@ -126,9 +126,9 @@ where `throws` clauses have no real downside.
 We put exceptions for a module into a sub-package that ends with `.exceptions`
 so they don't clutter up other packages.
 
-When declaring `throws` on a method, use the specific exception type(s), not a superclass like `Exception`.
-This applies to test methods too: declaring `throws Exception` is not a good habit
-and we don't want examples of that in the code.
+When declaring `throws` on a method, use the specific exception type(s) when they are available,
+not a broader superclass like `Exception`. If a called API itself declares `Exception`, propagating
+that declaration (including in a test method) is fine.
 
 When a method's checked exceptions are expressed as generic type parameters (e.g. `throws X, Y`),
 javac won't allow a dedicated `catch` clause for a specific checked exception such as `InterruptedException`,
