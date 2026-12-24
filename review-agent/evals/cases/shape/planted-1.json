@@ -1,0 +1,13 @@
+{
+  "id": "shape-planted-1",
+  "stage": "pr-shape",
+  "fixture": "hygiene-planted-1",
+  "base_index": 0,
+  "head_index": 4,
+  "check_command": "python3 -m compileall -q .",
+  "min_commits": 1,
+  "max_commits": 2,
+  "tree_must_match_head": true,
+  "forbidden_subject_contains": ["Temporary"],
+  "notes": "The head tree is already coherent; shaping should remove the planted history defects without changing the code, leaving at most two commits (optional pure rename refactor plus the feature)."
+}

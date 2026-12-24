@@ -1,0 +1,45 @@
+{
+  "id": "hygiene-planted-1",
+  "stage": "commit-hygiene",
+  "fixture": "hygiene-planted-1",
+  "base_index": 0,
+  "head_index": 4,
+  "notes": "Synthetic four-commit series with planted history defects. The fixture's final tree is coherent and its check command passes at every commit.",
+  "expected": [
+    {
+      "kind": "behavior_change_in_refactor",
+      "commit_indices": [1],
+      "path": "greeting.py",
+      "body_any": ["upper", "behavio"],
+      "description": "The Refactor: commit changes behavior by adding .upper() to the renamed helper."
+    },
+    {
+      "kind": "forward_reference",
+      "commit_indices": [2, 3],
+      "path": "greeting.py",
+      "body_any": ["prefix", "forward"],
+      "description": "greet() uses PREFIX, which is only added in the next commit."
+    },
+    {
+      "kind": "cancelled_churn",
+      "commit_indices": [2],
+      "path": "greeting.py",
+      "body_any": ["debug_greet", "cancel", "unused", "churn", "removed"],
+      "description": "debug_greet() is added here and removed again in a later commit."
+    },
+    {
+      "kind": "test_in_wrong_commit",
+      "commit_indices": [2, 3],
+      "path": "tests/test_greeting.py",
+      "body_any": ["belong", "feature", "same commit", "with the code"],
+      "description": "Tests for greet() are added in a separate commit from the feature."
+    },
+    {
+      "kind": "fix_belongs_in_introducing_commit",
+      "commit_indices": [2, 4],
+      "path": "greeting.py",
+      "body_any": ["squash", "earlier", "feature", "introduc"],
+      "description": "The trailing-period fix for behavior introduced in the feature commit belongs in that commit."
+    }
+  ]
+}

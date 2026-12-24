@@ -1,0 +1,17 @@
+{
+  "id": "hygiene-behavior-in-refactor-1",
+  "stage": "commit-hygiene",
+  "fixture": "hygiene-behavior-in-refactor-1",
+  "base_index": 0,
+  "head_index": 2,
+  "notes": "Single planted defect: the Refactor: commit also changes behavior.",
+  "expected": [
+    {
+      "kind": "behavior_change_in_refactor",
+      "commit_indices": [1],
+      "path": "widget.py",
+      "body_any": ["behavio", "twice", "* 2", "*2", "multipl", "upper"],
+      "description": "Refactor: rename also changes width's return value to value * 2."
+    }
+  ]
+}

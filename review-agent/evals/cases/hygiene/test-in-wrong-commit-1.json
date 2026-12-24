@@ -1,0 +1,17 @@
+{
+  "id": "hygiene-test-in-wrong-commit-1",
+  "stage": "commit-hygiene",
+  "fixture": "hygiene-test-in-wrong-commit-1",
+  "base_index": 0,
+  "head_index": 2,
+  "notes": "Single planted defect: the tests for greet() land in a separate commit.",
+  "expected": [
+    {
+      "kind": "test_in_wrong_commit",
+      "commit_indices": [1, 2],
+      "path": "tests/test_greeter.py",
+      "body_any": ["belong", "feature", "same commit", "with the code", "separate", "motivat", "part of", "greet"],
+      "description": "The test for greet() belongs with the commit that added greet()."
+    }
+  ]
+}

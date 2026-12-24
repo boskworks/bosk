@@ -1,0 +1,13 @@
+{
+  "id": "shape-clean-2",
+  "stage": "pr-shape",
+  "fixture": "hygiene-clean-2",
+  "base_index": 0,
+  "head_index": 3,
+  "check_command": "python3 -m compileall -q .",
+  "min_commits": 1,
+  "max_commits": 3,
+  "tree_must_match_head": false,
+  "forbidden_subject_contains": ["Temporary"],
+  "notes": "Already-clean three-commit Fix/Refactor/feature series; shaping should leave it valid and no longer than before."
+}

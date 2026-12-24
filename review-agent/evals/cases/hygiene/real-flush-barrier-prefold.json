@@ -1,0 +1,17 @@
+{
+  "id": "hygiene-real-flush-barrier-prefold",
+  "stage": "commit-hygiene",
+  "probe": true,
+  "gold_complete": false,
+  "git_base": "128ce7ec97746c7105aa1980455ff7bcd8c3a66b",
+  "git_head": "74450135dbf9e36ff994b455756734856de1803d",
+  "notes": "Real pre-tidy series from PR #568. The maintainer's next backup (flush-barrier-pre-cleanup) has the same final tree with the last two commits folded into one, so the trailing 'Submit a position only...' follow-up is the planted-by-history defect.",
+  "expected": [
+    {
+      "kind": "follow_up_belongs_in_previous_commit",
+      "commit_indices": [6, 7],
+      "body_any": ["squash", "fold", "previous", "earlier", "part of", "belong", "churn"],
+      "description": "The last commit is a follow-up that the next cleanup folded into the commit before it."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "hygiene-real-pr514-before-cleanup",
+  "stage": "commit-hygiene",
+  "probe": true,
+  "gold_complete": false,
+  "git_base": "61d6b6157c134c81a68db21a93dc31ceafafb744",
+  "git_head": "1436ea22c070dfdef6c6c75cf590b0f8d54b1c54",
+  "notes": "Real pre-cleanup series from PR #514. The maintainer's next backup (pr514-clean-seq-v1) has the same tree with a pure 'Extract the Pando pre-delete into a helper' Refactor commit first, and the two behavior changes after it. In this series the extraction refactor is mixed into the last commit with review nits and a logging change.",
+  "expected": [
+    {
+      "kind": "refactor_mixed_with_churn",
+      "commit_indices": [1, 2, 3],
+      "body_any": ["churn", "extract", "squash", "predeletefield"],
+      "description": "The last commit rewrites code introduced by the two earlier commits and mixes a pure extraction refactor with behavior changes; the extraction belongs in its own preparatory Refactor commit before them."
+    },
+    {
+      "kind": "behavior_change_in_refactor",
+      "commit_indices": [3],
+      "body_any": ["logging", "debug", "observable"],
+      "description": "A commit labelled as a refactor adds debug logging and changes log messages, which is observable behavior and belongs with the commit that introduced the skip path."
+    }
+  ]
+}

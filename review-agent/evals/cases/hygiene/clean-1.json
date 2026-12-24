@@ -1,0 +1,9 @@
+{
+  "id": "hygiene-clean-1",
+  "stage": "commit-hygiene",
+  "fixture": "hygiene-clean-1",
+  "base_index": 0,
+  "head_index": 2,
+  "notes": "Synthetic two-commit series with no planted defects. Measures noise: findings made on a clean series.",
+  "expected": []
+}
