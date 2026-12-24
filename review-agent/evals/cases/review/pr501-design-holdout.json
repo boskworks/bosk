@@ -1,0 +1,84 @@
+{
+  "id": "pr501-design-holdout",
+  "stage": "pr-review",
+  "pr": 501,
+  "anchor": "8b109b98b2cd45c81fa9d06b9d4d2c5b8c4e7874",
+  "snapshot": "snapshots/pr501-8b109b98b.json",
+  "cutoff": "2026-10-30T13:10:46Z",
+  "notes": "PR #501 at 8b109b98b; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor. Holdout case: run with REVIEW_EVAL_HOLDOUT=1 only when checking a candidate prompt.",
+  "gold": [
+    {
+      "comment_id": 4423959875,
+      "path": "bosk-core/src/main/java/works/bosk/BoskBase.java",
+      "line": 812,
+      "body": "What's up with this comment deletion? It seems unrelated to the rest of the commit. Is this some cleanup from a prior commit?"
+    },
+    {
+      "comment_id": 4423980807,
+      "path": "bosk-core/src/main/java/works/bosk/BoskConfig.java",
+      "line": 12,
+      "body": "This is too much. We're documenting the parameter, not the entire mechanism. And I'm not sure what \"defaults to 1000\" even means: Java doesn't have default parameter values."
+    },
+    {
+      "comment_id": 4424004594,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "line": 159,
+      "body": "Interesting design. So `OverloadController` is the state machine, including the mode, and `HookRunner` bases its behaviour on the state. That's not how I would have designed it but I think it's actually a pretty good design."
+    },
+    {
+      "comment_id": 4424059316,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadController.java",
+      "line": 217,
+      "body": "Ew, what's this for? If we're in the wrong mode, this silently does nothing?\n\nIt seems to me `OverloadController` already knows the mode. Could we have a method called `recordWork` that records it the right way, rather than making the caller call the right method?"
+    },
+    {
+      "comment_id": 4424068830,
+      "path": "bosk-core/src/main/java/works/bosk/HookRunner.java",
+      "line": 192,
+      "body": "This doesn't explain why we take no action here.\n\nAlso this whole method is a bit lean on debug log statements, given how stateful it all is. Both this and the prior refactoring commit that created this method ought to add enough log statements to help troubleshoot this logic."
+    },
+    {
+      "comment_id": 4424126152,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadController.java",
+      "line": 38,
+      "body": "\"one execution per update\" isn't right for parameterized references."
+    },
+    {
+      "comment_id": 4424130048,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadController.java",
+      "line": 44,
+      "body": "\"taken against\" should be \"executed against\" right?"
+    },
+    {
+      "comment_id": 4424139150,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadController.java",
+      "line": 49,
+      "body": "Kinda. What this really is is an attempt at `STANDARD` mode to see if it can keep up, so we can tell if the overload has calmed down, right?"
+    },
+    {
+      "comment_id": 4424149860,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadController.java",
+      "line": 55,
+      "body": "The reader will wonder why. I think the motivation here is to get through any remaining backlog quickly to avoid a long period of elevated hook execution latency, right?"
+    },
+    {
+      "comment_id": 4424175332,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadPendingSet.java",
+      "line": 26,
+      "body": "I wonder if it's time to take \"overload\" out of the name of this class? This is a compact \"pending set\" representation of hook work to be done; the fact that it's designed for overload mode is somewhat incidental."
+    },
+    {
+      "comment_id": 4424206184,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadPendingSet.java",
+      "line": 35,
+      "body": "Could this accept a `HookRegistration` and pull out the index, rather than accept a naked `int`? Seems more type-safe and self-documenting.\n\nThe other three parameter javadocs are a bit flawed:\n- `path - the reference that changed`. Ok, then why isn't it a `Reference`? If there's a reason, then we should not use the term \"reference\" in the javadocs here.\n- `existedBefore` and `existedAfter` are both defined in terms of themselves. At lead they should `@link` to `Reference.exists` so the definitions are not trivially circular."
+    },
+    {
+      "comment_id": 4424224964,
+      "path": "bosk-core/src/main/java/works/bosk/OverloadPendingSet.java",
+      "line": 71,
+      "body": "\"source baseline\" is a weird phrase. Are you referring to the `batch` parameter as the \"source\"?\n\nI wonder if we ought to rename it `earlierBatch` or something, just to be as clear as possible."
+    }
+  ],
+  "holdout": true
+}

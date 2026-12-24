@@ -1,0 +1,60 @@
+{
+  "id": "pr568-design-holdout",
+  "stage": "pr-review",
+  "pr": 568,
+  "anchor": "084bb59b574001836d3e292c6f7074355082d487",
+  "snapshot": "snapshots/pr568-084bb59b5.json",
+  "cutoff": "2026-11-22T14:52:25Z",
+  "notes": "PR #568 at 084bb59b5; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor. Holdout case: run with REVIEW_EVAL_HOLDOUT=1 only when checking a candidate prompt.",
+  "gold": [
+    {
+      "comment_id": 4658585513,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/AbstractFormatDriver.java",
+      "line": 70,
+      "body": "What is `differentialFlush`? Is it verifying that the two flush techniques are consistent somehow? Maybe we can pick a more evocative name?"
+    },
+    {
+      "comment_id": 4658595185,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "line": 16,
+      "body": "\"this driver\" makes no sense. `this` is a `FlushBarrier`, not a driver.\n\nAlso \"submitted change events\" could probably add \"downstream\" for clarity."
+    },
+    {
+      "comment_id": 4658600891,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "line": 18,
+      "body": "What precisely does \"publishes a cluster time\" mean? Are you talking about `markSubmitted`? If so, we shouldn't be using different jargon for the same concept."
+    },
+    {
+      "comment_id": 4658603464,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "line": 20,
+      "body": "Eek, \"is trivially submitted through\". Could we achieve this by saying \"changes, if any\" in the prior sentence?"
+    },
+    {
+      "comment_id": 4658606305,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "line": 29,
+      "body": "I'd remove this paragraph break. The bit about shards is directly related to the previous sentence."
+    },
+    {
+      "comment_id": 4658607558,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "line": 37,
+      "body": "Whenever you use `Nullable`, which is unusual in this codebase, please describe the conditions under which it can be null."
+    },
+    {
+      "comment_id": 4658633199,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "line": 51,
+      "body": "Wow, I find this really difficult to understand. The jargon is flying fast here. \"install\", \"promote\", \"applied\". I don't think any of these are being used in a normal Bosk manner."
+    },
+    {
+      "comment_id": 4658635532,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FormatDriver.java",
+      "line": 58,
+      "body": "I'm not sure \"install barrier\" is the right jargon here."
+    }
+  ],
+  "holdout": true
+}

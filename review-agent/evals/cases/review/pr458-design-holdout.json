@@ -1,0 +1,126 @@
+{
+  "id": "pr458-design-holdout",
+  "stage": "pr-review",
+  "pr": 458,
+  "anchor": "d3c2ba64935d7f09ac39c2eca9842fc1f437d9f1",
+  "snapshot": "snapshots/pr458-d3c2ba649.json",
+  "cutoff": "2026-09-29T12:30:45Z",
+  "notes": "PR #458 at d3c2ba649; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor. Holdout case: run with REVIEW_EVAL_HOLDOUT=1 only when checking a candidate prompt.",
+  "gold": [
+    {
+      "comment_id": 4133458978,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/AuthorityMaintenanceAuthorization.java",
+      "line": 19,
+      "body": "Is this simply describing how Spring Security works, or is there some bosk-specific choices you're trying to convey? If it's the former, let's delete it; if it's the latter, let's clarify the bosk-specific aspects."
+    },
+    {
+      "comment_id": 4133480802,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskAutoConfiguration.java",
+      "line": 15,
+      "body": "Why did this line get deleted?"
+    },
+    {
+      "comment_id": 4133502572,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskAutoConfiguration.java",
+      "line": 38,
+      "body": "I wonder if it's cleaner (assuming it's even possible) to put this in `BoskMaintenanceAutoConfiguration` rather than the main `BoskAutoConfiguration`? What do you think?"
+    },
+    {
+      "comment_id": 4133506526,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskMaintenanceAutoConfiguration.java",
+      "line": 32,
+      "body": "Could we make this suppression unnecessary by making this class package-private? Or does that not work?"
+    },
+    {
+      "comment_id": 4133519273,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskMaintenanceAutoConfiguration.java",
+      "line": 99,
+      "body": "Why are these necessary? `UNSECURED` only works if Spring Security is disabled, so I wasn't expecting to see any security configuration related to `UNSECURED` mode."
+    },
+    {
+      "comment_id": 4133602418,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenanceEndpoints.java",
+      "line": 46,
+      "body": "This paragraph seems unnecessary. Vaguely telling developers that they are responsible for their app's security, without any specific advice on how to achieve that or on specific risks, isn't all that useful.\n\nIf you must keep this paragraph, I'd boil it down to the gist: to bear in mind that PUT and DELETE can not only change bosk state, but can run corresponding hooks. I'm not sure even this is necessary."
+    },
+    {
+      "comment_id": 4133611406,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenanceEndpoints.java",
+      "line": 49,
+      "body": "Can this use a static import to make it more readable?"
+    },
+    {
+      "comment_id": 4133620637,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenanceEndpoints.java",
+      "line": 73,
+      "body": "Is this the normal idiom for checking authorization in Spring Boot? I imagined there'd be some declarative way using annotations or something, but this is fine if it's the idiomatic way."
+    },
+    {
+      "comment_id": 4133637186,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenancePropertiesValidator.java",
+      "line": 32,
+      "body": "This triple-negative is melting my brain. If not disabled, then not misconfigured? In other words, if it's not-not enabled then it's not-not correctly configured.\n\nCan we rework this so there aren't so many double-negatives here?"
+    },
+    {
+      "comment_id": 4133653084,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenancePropertiesValidator.java",
+      "line": 26,
+      "body": "This expansive logger message is quite a lot to infer from the boolean \"isMisconfigured\" result. I think what we have here is the illusion of abstraction in `isMisconfigured`: it looks like a simple clean boolean, but actually the caller knows _exactly_ how it's implemented.\n\nMaybe let's just inline `isMisconfigured` so the message matches the logic that guards it."
+    },
+    {
+      "comment_id": 4133669274,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/MaintenancePropertiesValidator.java",
+      "line": 12,
+      "body": "I'm surprised to see this fairly simple validation requires its own entire class. What's the value of making this its own class instead of a few lines of logic at the point where the properties are used?"
+    },
+    {
+      "comment_id": 4133676862,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/PermitAllMaintenanceAuthorization.java",
+      "line": 9,
+      "body": "Again, I wonder why we need any `Authorization` at all when Spring Security is absent? I'd hope `UNSECURED` would be implemented by a _lack_ of code."
+    },
+    {
+      "comment_id": 4133686077,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/WebApiProperties.java",
+      "line": 42,
+      "body": "Why does all this code tolerate nulls?"
+    },
+    {
+      "comment_id": 4133693554,
+      "path": "bosk-spring-boot/src/main/java/module-info.java",
+      "line": 62,
+      "body": "(Ah, good reminder! I forgot this bit.)"
+    },
+    {
+      "comment_id": 4133707595,
+      "path": "bosk-spring-boot/src/test/java/works/bosk/spring/boot/MaintenanceEndpointsTest.java",
+      "line": 47,
+      "body": "What's this exclude line for?"
+    },
+    {
+      "comment_id": 4133718214,
+      "path": "bosk-spring-boot/build.gradle",
+      "line": 21,
+      "body": "\ud83d\udc4d "
+    },
+    {
+      "comment_id": 4133756281,
+      "path": "docs/USERS.md",
+      "line": 976,
+      "body": "Hmm, this has been separated from the earlier reference to `bosk:state` so it's not obvious they're referring to the same thing."
+    },
+    {
+      "comment_id": 4133769132,
+      "path": "example-hello/src/main/java/works/bosk/hello/HelloSecurityConfig.java",
+      "line": 65,
+      "body": "(Note to self: we probably should illustrate how the user would establish CSRF protection unless it's amply clear from the Spring Boot docs already.)"
+    },
+    {
+      "comment_id": 4133797692,
+      "path": "example-hello/src/main/resources/application.properties",
+      "line": 9,
+      "body": "Interesting that the string `example-bearer-token` appears nowhere else in this PR. Does this mean we have no automated tests that make HTTP requests to the example app?"
+    }
+  ],
+  "holdout": true
+}

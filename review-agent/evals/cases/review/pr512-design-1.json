@@ -1,0 +1,41 @@
+{
+  "id": "pr512-design-1",
+  "stage": "pr-review",
+  "pr": 512,
+  "anchor": "2d5afd0d77d05cd97a238539b8e0390f424b737b",
+  "snapshot": "snapshots/pr512-2d5afd0d7.json",
+  "cutoff": "2026-11-03T03:16:33Z",
+  "notes": "PR #512 at 2d5afd0d7; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor.",
+  "gold": [
+    {
+      "comment_id": 4450557587,
+      "path": "bosk-core/src/main/java/works/bosk/IntSet.java",
+      "line": 122,
+      "body": "This could use a comment; something like:\n\n```\n// Non-negative index means the value's already in the tail\n```"
+    },
+    {
+      "comment_id": 4450563981,
+      "path": "bosk-core/src/main/java/works/bosk/IntSet.java",
+      "line": 126,
+      "body": "Hmm. To my eye, `ensureCapacity` followed by `arraycopy` looks odd, since `ensureCapacity` ends with an `Arrays.copy`. This could use a one-liner comment saying what it's doing."
+    },
+    {
+      "comment_id": 4450571004,
+      "path": "bosk-core/src/main/java/works/bosk/IntSet.java",
+      "line": 57,
+      "body": "If this field were something like `bitVectorPopulation` then `size()` would still be O(1) but the variable wouldn't have to change as often."
+    },
+    {
+      "comment_id": 4450583770,
+      "path": "bosk-core/src/main/java/works/bosk/IntSet.java",
+      "line": 165,
+      "body": "The JIT might have a little trouble optimizing this because `data[wordIndex]` is not a local variable. It could end up getting read twice and written once. Let's start with `var word = data[wordIndex];` and go from there."
+    },
+    {
+      "comment_id": 4450587189,
+      "path": "bosk-core/src/main/java/works/bosk/IntSet.java",
+      "line": 218,
+      "body": "Again, this looks like two methods: `forEachBit` and `forEachTail`."
+    }
+  ]
+}

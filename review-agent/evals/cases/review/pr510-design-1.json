@@ -1,0 +1,35 @@
+{
+  "id": "pr510-design-1",
+  "stage": "pr-review",
+  "pr": 510,
+  "anchor": "4b80073f6bb74db4d47a0d84150999bfb05efe03",
+  "snapshot": "snapshots/pr510-4b80073f6.json",
+  "cutoff": "2026-11-01T16:35:41Z",
+  "notes": "PR #510 at 4b80073f6; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor. Gold curated: removed two context-only \"Ditto.\" comments and one self-correction non-finding.",
+  "gold": [
+    {
+      "comment_id": 4436455044,
+      "path": "bosk-logback/src/main/java/works/bosk/logback/BoskLogFilter.java",
+      "line": 66,
+      "body": "If all this logic needs to be in terms of the logback levels, maybe we made a mistake switching to SLF4J levels? What do you think?"
+    },
+    {
+      "comment_id": 4436458011,
+      "path": "bosk-logback/src/main/java/works/bosk/logback/BoskLogFilter.java",
+      "line": 80,
+      "body": "This \"suppressed through\" terminology reads oddly to me. Maybe we can just call these things the \"suppressed level\"?"
+    },
+    {
+      "comment_id": 4436462179,
+      "path": "bosk-logback/src/main/java/works/bosk/logback/BoskLogFilter.java",
+      "line": 92,
+      "body": "Why was this required?"
+    },
+    {
+      "comment_id": 4436471488,
+      "path": "bosk-mongo/src/test/java/works/bosk/drivers/mongo/internal/InitializationFailureTest.java",
+      "line": 47,
+      "body": "Why did this stay at `ERROR`? Does it cause an `ERROR` log?"
+    }
+  ]
+}

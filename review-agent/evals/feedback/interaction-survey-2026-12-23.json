@@ -1,0 +1,1131 @@
+{
+  "date": "2026-12-23",
+  "scope": "PRs in boskworks/bosk created since 2026-08-01 with a comment from prdoyle-agent; test-review comments excluded",
+  "prs": 105,
+  "totals": {
+    "maintainer_top_comments": 933,
+    "old_review_comments": 446,
+    "maintainer_plus": 90,
+    "maintainer_minus": 1,
+    "maintainer_replies": 100
+  },
+  "per_pr": [
+    {
+      "pr": 380,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 6,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 381,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 4,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 383,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 6,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 411,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 4,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 413,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 4,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 414,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 415,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 417,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 420,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 423,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 424,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 425,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 427,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 428,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 429,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 430,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 433,
+      "maintainer_top_comments": 4,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 435,
+      "maintainer_top_comments": 16,
+      "old_review_comments": 2,
+      "maintainer_plus": 2,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 436,
+      "maintainer_top_comments": 18,
+      "old_review_comments": 8,
+      "maintainer_plus": 8,
+      "maintainer_minus": 0,
+      "maintainer_replies": 1
+    },
+    {
+      "pr": 439,
+      "maintainer_top_comments": 29,
+      "old_review_comments": 8,
+      "maintainer_plus": 5,
+      "maintainer_minus": 1,
+      "maintainer_replies": 7
+    },
+    {
+      "pr": 440,
+      "maintainer_top_comments": 21,
+      "old_review_comments": 8,
+      "maintainer_plus": 5,
+      "maintainer_minus": 0,
+      "maintainer_replies": 5
+    },
+    {
+      "pr": 443,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 3,
+      "maintainer_plus": 2,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 444,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 1,
+      "maintainer_plus": 1,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 452,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 13,
+      "maintainer_plus": 7,
+      "maintainer_minus": 0,
+      "maintainer_replies": 5
+    },
+    {
+      "pr": 458,
+      "maintainer_top_comments": 19,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 459,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 6,
+      "maintainer_plus": 5,
+      "maintainer_minus": 0,
+      "maintainer_replies": 4
+    },
+    {
+      "pr": 460,
+      "maintainer_top_comments": 6,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 461,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 2,
+      "maintainer_plus": 2,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 462,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 463,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 464,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 3,
+      "maintainer_plus": 3,
+      "maintainer_minus": 0,
+      "maintainer_replies": 2
+    },
+    {
+      "pr": 465,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 5,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 467,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 4,
+      "maintainer_plus": 3,
+      "maintainer_minus": 0,
+      "maintainer_replies": 3
+    },
+    {
+      "pr": 472,
+      "maintainer_top_comments": 14,
+      "old_review_comments": 10,
+      "maintainer_plus": 6,
+      "maintainer_minus": 0,
+      "maintainer_replies": 6
+    },
+    {
+      "pr": 473,
+      "maintainer_top_comments": 26,
+      "old_review_comments": 6,
+      "maintainer_plus": 4,
+      "maintainer_minus": 0,
+      "maintainer_replies": 2
+    },
+    {
+      "pr": 477,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 4,
+      "maintainer_plus": 2,
+      "maintainer_minus": 0,
+      "maintainer_replies": 3
+    },
+    {
+      "pr": 479,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 480,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 481,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 484,
+      "maintainer_top_comments": 7,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 489,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 7,
+      "maintainer_plus": 3,
+      "maintainer_minus": 0,
+      "maintainer_replies": 5
+    },
+    {
+      "pr": 490,
+      "maintainer_top_comments": 9,
+      "old_review_comments": 7,
+      "maintainer_plus": 5,
+      "maintainer_minus": 0,
+      "maintainer_replies": 5
+    },
+    {
+      "pr": 491,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 492,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 497,
+      "maintainer_top_comments": 42,
+      "old_review_comments": 22,
+      "maintainer_plus": 5,
+      "maintainer_minus": 0,
+      "maintainer_replies": 2
+    },
+    {
+      "pr": 501,
+      "maintainer_top_comments": 58,
+      "old_review_comments": 16,
+      "maintainer_plus": 4,
+      "maintainer_minus": 0,
+      "maintainer_replies": 7
+    },
+    {
+      "pr": 502,
+      "maintainer_top_comments": 14,
+      "old_review_comments": 8,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 506,
+      "maintainer_top_comments": 4,
+      "old_review_comments": 6,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 508,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 510,
+      "maintainer_top_comments": 14,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 512,
+      "maintainer_top_comments": 17,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 513,
+      "maintainer_top_comments": 6,
+      "old_review_comments": 4,
+      "maintainer_plus": 3,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 514,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 515,
+      "maintainer_top_comments": 38,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 517,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 519,
+      "maintainer_top_comments": 25,
+      "old_review_comments": 9,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 6
+    },
+    {
+      "pr": 523,
+      "maintainer_top_comments": 4,
+      "old_review_comments": 3,
+      "maintainer_plus": 2,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 525,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 6,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 526,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 531,
+      "maintainer_top_comments": 11,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 532,
+      "maintainer_top_comments": 7,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 533,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 534,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 535,
+      "maintainer_top_comments": 59,
+      "old_review_comments": 6,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 2
+    },
+    {
+      "pr": 537,
+      "maintainer_top_comments": 12,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 541,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 543,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 545,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 546,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 548,
+      "maintainer_top_comments": 10,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 549,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 550,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 551,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 554,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 557,
+      "maintainer_top_comments": 11,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 559,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 561,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 562,
+      "maintainer_top_comments": 6,
+      "old_review_comments": 4,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 563,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 3,
+      "maintainer_plus": 2,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 564,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 3,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 565,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 2,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 568,
+      "maintainer_top_comments": 115,
+      "old_review_comments": 91,
+      "maintainer_plus": 9,
+      "maintainer_minus": 0,
+      "maintainer_replies": 25
+    },
+    {
+      "pr": 572,
+      "maintainer_top_comments": 6,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 575,
+      "maintainer_top_comments": 31,
+      "old_review_comments": 41,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 4
+    },
+    {
+      "pr": 581,
+      "maintainer_top_comments": 4,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 582,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 584,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 585,
+      "maintainer_top_comments": 4,
+      "old_review_comments": 13,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 589,
+      "maintainer_top_comments": 8,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 590,
+      "maintainer_top_comments": 16,
+      "old_review_comments": 9,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 591,
+      "maintainer_top_comments": 6,
+      "old_review_comments": 12,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 598,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 602,
+      "maintainer_top_comments": 27,
+      "old_review_comments": 9,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 603,
+      "maintainer_top_comments": 0,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 605,
+      "maintainer_top_comments": 23,
+      "old_review_comments": 24,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 609,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 611,
+      "maintainer_top_comments": 43,
+      "old_review_comments": 15,
+      "maintainer_plus": 2,
+      "maintainer_minus": 0,
+      "maintainer_replies": 3
+    },
+    {
+      "pr": 614,
+      "maintainer_top_comments": 5,
+      "old_review_comments": 2,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 615,
+      "maintainer_top_comments": 26,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 617,
+      "maintainer_top_comments": 6,
+      "old_review_comments": 6,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 619,
+      "maintainer_top_comments": 2,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 620,
+      "maintainer_top_comments": 8,
+      "old_review_comments": 11,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 3
+    },
+    {
+      "pr": 625,
+      "maintainer_top_comments": 1,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 626,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    },
+    {
+      "pr": 628,
+      "maintainer_top_comments": 3,
+      "old_review_comments": 0,
+      "maintainer_plus": 0,
+      "maintainer_minus": 0,
+      "maintainer_replies": 0
+    }
+  ],
+  "anchors_with_at_least_4_maintainer_comments": [
+    {
+      "pr": 458,
+      "anchor": "d3c2ba64935d7f09ac39c2eca9842fc1f437d9f1",
+      "maintainer_comments": 19
+    },
+    {
+      "pr": 435,
+      "anchor": "3c6d80f749ead590e6c6c99a023c5e7fcad0d0ee",
+      "maintainer_comments": 12
+    },
+    {
+      "pr": 501,
+      "anchor": "8b109b98b2cd45c81fa9d06b9d4d2c5b8c4e7874",
+      "maintainer_comments": 12
+    },
+    {
+      "pr": 501,
+      "anchor": "2249335be0fea5155efe006fa79c88cbde236783",
+      "maintainer_comments": 11
+    },
+    {
+      "pr": 497,
+      "anchor": "a06ec99eeba2cc5d491706a138cf63c7dbb791ed",
+      "maintainer_comments": 9
+    },
+    {
+      "pr": 440,
+      "anchor": "f5980fa1010c12dc5dda86de208410583ebecacb",
+      "maintainer_comments": 8
+    },
+    {
+      "pr": 568,
+      "anchor": "084bb59b574001836d3e292c6f7074355082d487",
+      "maintainer_comments": 8
+    },
+    {
+      "pr": 568,
+      "anchor": "cff777483315ec128aa6a6a45f14f6aae2fb5b09",
+      "maintainer_comments": 8
+    },
+    {
+      "pr": 510,
+      "anchor": "4b80073f6bb74db4d47a0d84150999bfb05efe03",
+      "maintainer_comments": 7
+    },
+    {
+      "pr": 568,
+      "anchor": "27320d204dd1a45061c3fce1a555c3c3953082e8",
+      "maintainer_comments": 7
+    },
+    {
+      "pr": 440,
+      "anchor": "fb37b4c05554874de377eb9641d3c18c232f5c13",
+      "maintainer_comments": 6
+    },
+    {
+      "pr": 497,
+      "anchor": "e698e393563e7f061d4129ddb5ad6d2bc4dfd123",
+      "maintainer_comments": 6
+    },
+    {
+      "pr": 501,
+      "anchor": "b092a04ccea73fb6d0d4ec0dea6a1dee917a9b11",
+      "maintainer_comments": 6
+    },
+    {
+      "pr": 515,
+      "anchor": "56b3587af8e3f59a1cfc9eecd4199c1ec27bd077",
+      "maintainer_comments": 6
+    },
+    {
+      "pr": 568,
+      "anchor": "405b2d545c342dfaab8d62d55c80c785752b858c",
+      "maintainer_comments": 6
+    },
+    {
+      "pr": 568,
+      "anchor": "b232298367651bb1826badc950dd4826aeda1514",
+      "maintainer_comments": 6
+    },
+    {
+      "pr": 615,
+      "anchor": "592d5a904bd2a784941febac18a59874857f940e",
+      "maintainer_comments": 6
+    },
+    {
+      "pr": 472,
+      "anchor": "e417a6799a04a4f8f5bb588c059ce94d3e2ea8e7",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 490,
+      "anchor": "43ea0172df1c68b6b390fb7430da8c1dbfcb1bc0",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 512,
+      "anchor": "cef443ff0e92f2a11fe5f3c7370883a4e0457db9",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 512,
+      "anchor": "2d5afd0d77d05cd97a238539b8e0390f424b737b",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 519,
+      "anchor": "31f26ac8d9de608f337c734eb157810733c26eae",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 535,
+      "anchor": "af054b00792117bd6b1f10efe6a6ad4f46ab72f1",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 535,
+      "anchor": "2a542d2320da7e5d467990bd602594d4106faa01",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 537,
+      "anchor": "fa49be0b5e791eb1024a1b7600056d64f86a02fa",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 537,
+      "anchor": "8560504b3e4c894cca99706543ca4ad4855dd5af",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 557,
+      "anchor": "5182b6b04fe72f575edae0887ad556dbb81ffc6b",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 557,
+      "anchor": "18e64aba73b867edfd50d326f2e42870617263e8",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 568,
+      "anchor": "90e49134dcbaf7f1d64bc639d6098f4765caccb8",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 568,
+      "anchor": "b900cb22cbb8240a9e60249b01303650e62d3f06",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 568,
+      "anchor": "7d5b90147b83c398402fea58147f42dce7c753f0",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 568,
+      "anchor": "97b05fde56099be5b603250c58c3e022f423215e",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 575,
+      "anchor": "b2fb571a7f0ccfcec1396d5f1767ca7514b829a6",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 575,
+      "anchor": "80990c5607fba1b31d009f878db610dcf9973c28",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 615,
+      "anchor": "93276183a1f58c9b38f07bc4974d652711f973dc",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 617,
+      "anchor": "dc4801cf2002a940a6c1cda2186e235aa58bfd53",
+      "maintainer_comments": 5
+    },
+    {
+      "pr": 436,
+      "anchor": "fca1f681c7162bb62e674c3ab45d683391675d92",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 473,
+      "anchor": "1901e99189c2e358173a96248562bcaccb1e8a2e",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 501,
+      "anchor": "d2855e61246a86a5a722677ee77e35be0fec68ba",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 501,
+      "anchor": "0a4bef1cbd32d41ee94df2651d5f8f055e58cb16",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 501,
+      "anchor": "fadc153f37ee74bfb660e38f649f00614752a254",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 502,
+      "anchor": "55aa18a556423ecf5395d30a24e660767590f215",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 514,
+      "anchor": "89b144a9187a6c2f7d2f53552083ae0fbcdaf597",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 531,
+      "anchor": "a29f0ac160cfca9730a97d5ed742643c4ac2a0a2",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 535,
+      "anchor": "67a1811ba65018b1ee0ec47f261f28b88edd3379",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 535,
+      "anchor": "f13a7e3b69f8f527e8647b5a99b2d209a42ac6e1",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 535,
+      "anchor": "1e6765b8b97c0f8cfdf13f9f481e0238e2311c1b",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 568,
+      "anchor": "b36ba573fdf6ede536fe19ed56b7f77e6b09014f",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 568,
+      "anchor": "8e7eb77714a86b45dee14618768a6482619b2643",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 568,
+      "anchor": "2b44779dbbac86e9d47cdf0b5b903d6bd5c475c1",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 568,
+      "anchor": "d05cb64c51e7e1338baeb442c6d7381fabf1d7d0",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 581,
+      "anchor": "0ec9d563f2288563123584796650fab9b72fb1cf",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 602,
+      "anchor": "343699b7e57269947f06dbaf93710d70d3a7e098",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 602,
+      "anchor": "225771f2d8fa7523037931f8efe7fbed1125f318",
+      "maintainer_comments": 4
+    },
+    {
+      "pr": 611,
+      "anchor": "5e747ec87fca0d65285065ae41b15dcbfba0a864",
+      "maintainer_comments": 4
+    }
+  ]
+}

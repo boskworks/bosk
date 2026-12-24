@@ -1,0 +1,60 @@
+{
+  "id": "pr568-design-holdout-2",
+  "stage": "pr-review",
+  "pr": 568,
+  "anchor": "cff777483315ec128aa6a6a45f14f6aae2fb5b09",
+  "snapshot": "snapshots/pr568-cff777483.json",
+  "cutoff": "2026-11-23T18:51:34Z",
+  "notes": "PR #568 at cff777483; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor. Holdout case: run with REVIEW_EVAL_HOLDOUT=1 only when checking a candidate prompt.",
+  "gold": [
+    {
+      "comment_id": 4670439569,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/BsonFormatter.java",
+      "line": 367,
+      "body": "Would it make sense to have a `@see` link pointing to the role enumeration?"
+    },
+    {
+      "comment_id": 4670446448,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushBarrier.java",
+      "line": 20,
+      "body": "* submitted downstream. Otherwise this is ambiguous."
+    },
+    {
+      "comment_id": 4670449509,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FlushTimeoutException.java",
+      "line": 6,
+      "body": "Again... downstream."
+    },
+    {
+      "comment_id": 4670456131,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/FormatDriver.java",
+      "line": 51,
+      "body": "This wording is weird. What are you trying to convey?"
+    },
+    {
+      "comment_id": 4670513942,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/PandoFormatDriver.java",
+      "line": 490,
+      "body": "Just put the validation inside `writeRoleOf`. Then these three lines become one."
+    },
+    {
+      "comment_id": 4670531024,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/PandoFormatDriver.java",
+      "line": 611,
+      "body": "I'm not loving these comments. I think they over-explain things, now that we have adopted the discipline that flush waits only for `top:` events. All we care about is that timestamps of `top:` events are distinct and monotonically increasing. The rest doesn't matter."
+    },
+    {
+      "comment_id": 4670538178,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/PandoFormatDriver.java",
+      "line": 913,
+      "body": "I don't understand what this is conveying."
+    },
+    {
+      "comment_id": 4670555814,
+      "path": "bosk-mongo/src/main/java/works/bosk/drivers/mongo/internal/PandoFormatDriver.java",
+      "line": 949,
+      "body": "I didn't think this was possible. Doesn't a delete always change a stub in the parent? How can a delete be topmost?"
+    }
+  ],
+  "holdout": true
+}

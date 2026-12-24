@@ -1,0 +1,60 @@
+{
+  "id": "pr440-design-holdout",
+  "stage": "pr-review",
+  "pr": 440,
+  "anchor": "f5980fa1010c12dc5dda86de208410583ebecacb",
+  "snapshot": "snapshots/pr440-f5980fa10.json",
+  "cutoff": "2026-08-28T22:10:42Z",
+  "notes": "PR #440 at f5980fa10; snapshot frozen before the earliest gold comment; gold findings are the maintainer's top-level comments on this anchor. Holdout case: run with REVIEW_EVAL_HOLDOUT=1 only when checking a candidate prompt.",
+  "gold": [
+    {
+      "comment_id": 3884369521,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskMongoProperties.java",
+      "line": 32,
+      "body": "This could be more readable with a static import."
+    },
+    {
+      "comment_id": 3884378543,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskMongoProperties.java",
+      "line": 30,
+      "body": "Good idea! Makes perfect sense to expose the timescale."
+    },
+    {
+      "comment_id": 3884388629,
+      "path": "bosk-spring-boot/src/main/java/works/bosk/spring/boot/BoskMongoProperties.java",
+      "line": 28,
+      "body": "\"on purpose\" is vague; can we very briefly say why, so that maintainers know the conditions under which it would make sense to change this?"
+    },
+    {
+      "comment_id": 3884397410,
+      "path": "bosk-spring-boot/src/main/java/module-info.java",
+      "line": 62,
+      "body": "What does \"optional\" mean here?"
+    },
+    {
+      "comment_id": 3884400598,
+      "path": "bosk-spring-boot/build.gradle",
+      "line": 15,
+      "body": "Again with the word \"optional\". That could mean a lot of things. Can we clarify without making this overly verbose?"
+    },
+    {
+      "comment_id": 3884403125,
+      "path": "docs/USERS.md",
+      "line": 770,
+      "body": "Another very good idea! We had no Spring Boot section before this??\n\nIt seems to be somewhat missing the headlines here: the automatic `ReadSession` and the maintenance endpoints.\n\nI feel like this is already documented someplace though. Can you locate those docs and decide whether we want to fold them in here, or reference them from here, or some combination?"
+    },
+    {
+      "comment_id": 3884417941,
+      "path": "docs/USERS.md",
+      "line": 801,
+      "body": "In examples, I prefer to use the word `Example`, so this would be `ExampleBosk` etc."
+    },
+    {
+      "comment_id": 3884421331,
+      "path": "bosk-spring-boot/src/main/java/module-info.java",
+      "line": 42,
+      "body": "If spring uses `spring.mongodb`, then should we use `bosk.mongodb`?"
+    }
+  ],
+  "holdout": true
+}
