@@ -63,6 +63,7 @@ import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.DO
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.NOTHING_CHANGED;
 import static works.bosk.drivers.mongo.internal.BsonFormatter.docBsonPath;
 import static works.bosk.drivers.mongo.internal.BsonFormatter.dottedFieldNameOf;
+import static works.bosk.drivers.mongo.internal.MongoFilters.startsWithFilter;
 import static works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Outcome.ABORT;
 import static works.bosk.drivers.mongo.internal.TransactionalUpdateOperation.Outcome.COMMIT;
 import static works.bosk.util.Classes.enumerableByIdentifier;
@@ -455,7 +456,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 		// Only state documents can complete a Bosk change. The last write ends a
 		// transaction, so it is the one that submits the transaction downstream.
 		return and(
-			regex("documentKey._id", "^[|]"),
+			startsWithFilter("documentKey._id", "|"),
 			lastWriteFilter());
 	}
 

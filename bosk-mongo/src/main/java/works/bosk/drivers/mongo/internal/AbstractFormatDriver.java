@@ -41,7 +41,6 @@ import static com.mongodb.client.model.Aggregates.project;
 import static com.mongodb.client.model.Filters.and;
 import static com.mongodb.client.model.Filters.gte;
 import static com.mongodb.client.model.Filters.or;
-import static com.mongodb.client.model.Filters.regex;
 import static com.mongodb.client.model.Projections.fields;
 import static com.mongodb.client.model.Projections.include;
 import static com.mongodb.client.model.changestream.OperationType.INSERT;
@@ -58,6 +57,7 @@ import static works.bosk.drivers.mongo.internal.DocumentFieldTracker.TrackedFiel
 import static works.bosk.drivers.mongo.internal.FlushBarrier.Frontier;
 import static works.bosk.drivers.mongo.internal.MainDriver.MANIFEST_ID;
 import static works.bosk.drivers.mongo.internal.MongoFailures.CHANGE_STREAM_HISTORY_LOST;
+import static works.bosk.drivers.mongo.internal.MongoFilters.startsWithFilter;
 
 abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implements FormatDriver<R> {
 	final RootReference<R> rootRef;
@@ -557,8 +557,8 @@ abstract non-sealed class AbstractFormatDriver<R extends StateTreeNode> implemen
 	 */
 	protected static Bson lastWriteFilter() {
 		return or(
-			regex("fullDocument." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix()),
-			regex("updateDescription.updatedFields." + DocumentFields.writeId.name(), "^" + WriteRole.LAST.prefix()));
+			startsWithFilter("fullDocument." + DocumentFields.writeId.name(), WriteRole.LAST.prefix()),
+			startsWithFilter("updateDescription.updatedFields." + DocumentFields.writeId.name(), WriteRole.LAST.prefix()));
 	}
 
 	/**
