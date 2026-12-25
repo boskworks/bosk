@@ -193,7 +193,8 @@ These are the repository's commit conventions for shaping and tidying a branch.
 
 - A PR is just a request to merge a body of work; it doesn't need a single theme, and work done at the same time can go in one PR. What matters is that each commit is a small, self-contained logical change.
 
-- **Exception while a PR is under review:** respond to review comments with new commits, one per logical change, and leave the existing commits alone. Don't squash review fixes into the commits that introduced the bugs, and don't rebase the branch, until the maintainer explicitly says it's time to tidy up the history. The guidelines below describe that final tidy-up, not the review process itself.
+- **While a human is actively reviewing the PR:** respond to review comments with new commits, one per logical change, and leave the existing commits alone. Don't squash review fixes into the commits that introduced the bugs, and don't rebase the branch, until the maintainer says it's time to tidy up the history.
+- **When the maintainer has asked for a clean commit sequence, or the review is being run by an automated PR review loop:** fixes may be amended, reordered, or rebased into the logical commits they belong to and force-pushed with lease instead. Reply to each thread with the new head or commit and what changed.
 
 - Each **logical change** gets its own commit: one commit per bug fix (fix + test), one per refactoring, one per feature.
 - Preparatory refactoring commits should start their summary with `Refactor: `, which is reserved for pure code rearrangements: a refactoring must never change behaviour. If a commit changes behaviour, even as a step toward the goal, it is a feature or a bug fix, not a refactor.
