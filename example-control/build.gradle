@@ -1,0 +1,45 @@
+plugins {
+	id 'java'
+}
+
+group = 'works.bosk'
+version = '0.0.1-SNAPSHOT'
+description = 'Bosk control-plane proof of concept'
+
+def jdkVersion = providers.gradleProperty("jdkVersion").get().toInteger()
+def minSupportedJavaVersion = providers.gradleProperty("minSupportedJavaVersion").get().toInteger()
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(jdkVersion)
+	}
+}
+
+compileJava {
+	options.release = minSupportedJavaVersion
+}
+
+compileTestJava {
+	options.release = null
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation project(':bosk-core')
+
+	testImplementation project(':bosk-testing')
+	testImplementation libs.junit.api
+	testImplementation libs.junit.params
+	testImplementation(platform(libs.junit.bom))
+	testRuntimeOnly libs.junit.launcher
+	testRuntimeOnly libs.junit.engine
+	testImplementation libs.logback.classic
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	enableAssertions = true
+}
