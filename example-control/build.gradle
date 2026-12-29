@@ -1,10 +1,12 @@
 plugins {
 	id 'java'
+	id 'org.springframework.boot' version '4.2.0'
+	id 'io.spring.dependency-management' version '1.1.7'
 }
 
 group = 'works.bosk'
 version = '0.0.1-SNAPSHOT'
-description = 'Bosk control-plane proof of concept'
+description = 'Bosk control-plane proof of concept: controller cluster driving a Spring Data REST child'
 
 def jdkVersion = providers.gradleProperty("jdkVersion").get().toInteger()
 def minSupportedJavaVersion = providers.gradleProperty("minSupportedJavaVersion").get().toInteger()
@@ -23,20 +25,34 @@ compileTestJava {
 	options.release = null
 }
 
+configurations {
+	testImplementation {
+		exclude group: 'org.mockito'
+	}
+}
+
 repositories {
 	mavenCentral()
 }
 
 dependencies {
 	implementation project(':bosk-core')
+	implementation 'org.springframework.boot:spring-boot-starter-data-rest'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	runtimeOnly 'com.h2database:h2'
 
 	testImplementation project(':bosk-testing')
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation libs.junit.api
 	testImplementation libs.junit.params
 	testImplementation(platform(libs.junit.bom))
 	testRuntimeOnly libs.junit.launcher
 	testRuntimeOnly libs.junit.engine
 	testImplementation libs.logback.classic
+}
+
+springBoot {
+	mainClass = 'works.bosk.example.control.sdr.SdrChildApplication'
 }
 
 tasks.named('test') {
