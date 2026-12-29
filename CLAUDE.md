@@ -84,6 +84,8 @@ The usual Gradle commands, plus:
   rather than `value.getClass()`. For a bosk node, that is its `Reference`'s `targetType()`.
   Runtime-class handling silently drops type arguments, and because it only misbehaves for generic
   types, the mistake is easy to miss.
+- Name methods so that calls read like English phrases (`runWorkDueBy(now)`,
+  `takeNextChildDueBy(now)`), not terse noun stacks.
 
 ### Code ordering
 - Generally, in a class, instance fields come first, followed by shared mutable state (i.e. static fields, even if the reference is final), then constructors, then methods in use-before-declaration order
@@ -289,6 +291,7 @@ These are the repository's PR description conventions.
 
 ## Notes
 
+- When writing Bosk hooks, references, or state-tree code, follow [`.agents/skills/bosk-hooks/SKILL.md`](.agents/skills/bosk-hooks/SKILL.md).
 - We use spotbugs for shipped code
 - Published to Maven Central via GitHub actions, by creating a new release in GitHub
 - We use GitHub Dependabot to keep dependencies up to date
