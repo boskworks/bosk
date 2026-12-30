@@ -22,8 +22,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import works.bosk.BoskDriver;
 import works.bosk.Catalog;
-import works.bosk.Entity;
-import works.bosk.Identifier;
 import works.bosk.Listing;
 import works.bosk.ListingEntry;
 import works.bosk.Path;
@@ -34,7 +32,6 @@ import works.bosk.SideTable;
 import works.bosk.StateTreeNode;
 import works.bosk.StateTreeSerializer;
 import works.bosk.TaggedUnion;
-import works.bosk.TaggedUnionCase;
 import works.bosk.bytecode.Codegen;
 import works.bosk.bytecode.GeneratedClass;
 import works.bosk.bytecode.LocalVariable;
@@ -58,6 +55,25 @@ import static works.bosk.bytecode.Codegen.autoUnbox;
 import static works.bosk.bytecode.Codegen.invokeExact;
 import static works.bosk.bytecode.Codegen.popToLocal;
 import static works.bosk.bytecode.GeneratedClass.here;
+import static works.bosk.dereferencers.DereferencerMethods.CATALOG_GET;
+import static works.bosk.dereferencers.DereferencerMethods.CATALOG_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.CATALOG_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.INVALID_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.LISTING_GET;
+import static works.bosk.dereferencers.DereferencerMethods.LISTING_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.LISTING_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_EMPTY;
+import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_OF;
+import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_OR_THROW;
+import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_GET;
+import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.TAGGED_UNION_VALUE;
+import static works.bosk.dereferencers.DereferencerMethods.TAGGED_UNION_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.TAG_CHECK;
+import static works.bosk.dereferencers.DereferencerMethods.THROW_CANNOT_DELETE_TAGGED_UNION_CASE;
+import static works.bosk.dereferencers.DereferencerMethods.THROW_CANNOT_REPLACE_PHANTOM;
+import static works.bosk.dereferencers.DereferencerMethods.THROW_NONEXISTENT_ENTRY;
 import static works.bosk.util.ReflectionHelpers.boxedClass;
 
 /**
@@ -874,44 +890,6 @@ public final class PathCompiler {
 			return new RootDereferencer();
 		}
 	};
-
-	//
-	// Reflection performed once during initialization
-	//
-
-	static final Method CATALOG_GET, CATALOG_WITH, CATALOG_WITHOUT;
-	static final Method LISTING_GET, LISTING_WITH, LISTING_WITHOUT;
-	static final Method SIDE_TABLE_GET, SIDE_TABLE_WITH, SIDE_TABLE_WITHOUT;
-	static final Method OPTIONAL_OF, OPTIONAL_OR_THROW, OPTIONAL_EMPTY;
-	static final Method TAGGED_UNION_VALUE, TAGGED_UNION_WITH, TAG_CHECK;
-	static final Method THROW_NONEXISTENT_ENTRY, THROW_CANNOT_REPLACE_PHANTOM, THROW_CANNOT_DELETE_TAGGED_UNION_CASE;
-	static final Method INVALID_WITHOUT;
-
-	static {
-		try {
-			CATALOG_GET = DereferencerRuntime.class.getDeclaredMethod("catalogEntryOrThrow", Catalog.class, Identifier.class, Reference.class);
-			CATALOG_WITH = Catalog.class.getDeclaredMethod("with", Entity.class);
-			CATALOG_WITHOUT = Catalog.class.getDeclaredMethod("without", Identifier.class);
-			LISTING_GET = DereferencerRuntime.class.getDeclaredMethod("listingEntryOrThrow", Listing.class, Identifier.class, Reference.class);
-			LISTING_WITH = DereferencerRuntime.class.getDeclaredMethod("listingWith", Listing.class, Identifier.class, Object.class);
-			LISTING_WITHOUT = Listing.class.getDeclaredMethod("withoutID", Identifier.class);
-			SIDE_TABLE_GET = DereferencerRuntime.class.getDeclaredMethod("sideTableEntryOrThrow", SideTable.class, Identifier.class, Reference.class);
-			SIDE_TABLE_WITH = SideTable.class.getDeclaredMethod("with", Identifier.class, Object.class);
-			SIDE_TABLE_WITHOUT = SideTable.class.getDeclaredMethod("without", Identifier.class);
-			OPTIONAL_OF = Optional.class.getDeclaredMethod("ofNullable", Object.class);
-			OPTIONAL_OR_THROW = DereferencerRuntime.class.getDeclaredMethod("optionalOrThrow", Optional.class, Reference.class);
-			OPTIONAL_EMPTY = Optional.class.getDeclaredMethod("empty");
-			TAGGED_UNION_VALUE = TaggedUnion.class.getDeclaredMethod("value");
-			TAGGED_UNION_WITH = DereferencerRuntime.class.getDeclaredMethod("taggedUnionWith", Object.class, TaggedUnionCase.class, String.class, Reference.class);
-			TAG_CHECK = DereferencerRuntime.class.getDeclaredMethod("tagCheck", TaggedUnionCase.class, String.class, Reference.class);
-			THROW_NONEXISTENT_ENTRY = DereferencerRuntime.class.getDeclaredMethod("throwNonexistentEntry", Reference.class);
-			THROW_CANNOT_REPLACE_PHANTOM = DereferencerRuntime.class.getDeclaredMethod("throwCannotReplacePhantom", Reference.class);
-			THROW_CANNOT_DELETE_TAGGED_UNION_CASE = DereferencerRuntime.class.getDeclaredMethod("throwCannotDeleteTaggedUnionCase", Reference.class);
-			INVALID_WITHOUT = DereferencerRuntime.class.getDeclaredMethod("invalidWithout", Object.class, Reference.class);
-		} catch (NoSuchMethodException e) {
-			throw new AssertionError(e);
-		}
-	}
 
 	private static List<Path> pathList() {
 		List<Path> result = synchronizedList(new ArrayList<>());
