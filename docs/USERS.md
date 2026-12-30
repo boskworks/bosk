@@ -75,7 +75,7 @@ They can be created in three ways:
 For example, the following three `Path` objects are identical:
 - `Path.parse("/media/films/Star%20Wars")`
 - `Path.of("media", "films", "Star Wars")`
-- `Path.of("media", films").then("Star Wars")`
+- `Path.of("media", "films").then("Star Wars")`
 
 Percent-encoding follows RFC 3986: a space is `%20`, and a `+` in a path segment is a literal plus sign.
 
