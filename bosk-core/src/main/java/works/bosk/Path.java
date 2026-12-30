@@ -54,6 +54,8 @@ public abstract class Path implements Iterable<String> {
 	public final boolean isEmpty() { return length() == 0; }
 
 	/**
+	 * Returns the Path represented by a URL-encoded string.
+	 *
 	 * @param urlEncoded A string representation of the path with the segments
 	 * URLEncoded and separated by slashes. Percent-encoding follows RFC 3986:
 	 * a space is {@code %20}, and a {@code +} is a literal plus sign.
@@ -65,20 +67,20 @@ public abstract class Path implements Iterable<String> {
 	 *
 	 * @throws MalformedPathException if the given string does not begin with
 	 * a slash, or if it contains any segments that are invalid according to
-	 * {@link #validParsedSegment(String)}.
+	 * {@link #validPathStringSegment(String)}.
 	 */
-	public static Path parse(String urlEncoded) {
-		return parseAndValidateSegments(urlEncoded, Path::validParsedSegment);
+	public static Path from(String urlEncoded) {
+		return fromAndValidateSegments(urlEncoded, Path::validPathStringSegment);
 	}
 
 	/**
-	 * Like {@link #parse} but permits parameter segments.
+	 * Like {@link #from} but permits parameter segments.
 	 */
-	public static Path parseParameterized(String urlEncoded) {
-		return parseAndValidateSegments(urlEncoded, Path::validSegment);
+	public static Path fromParameterized(String urlEncoded) {
+		return fromAndValidateSegments(urlEncoded, Path::validSegment);
 	}
 
-	private static Path parseAndValidateSegments(String urlEncoded, Function<String, String> validityChecker) {
+	private static Path fromAndValidateSegments(String urlEncoded, Function<String, String> validityChecker) {
 		if ("/".equals(urlEncoded)) {
 			return ROOT_PATH;
 		} else if (urlEncoded.startsWith("/")) {
@@ -122,7 +124,7 @@ public abstract class Path implements Iterable<String> {
 	/**
 	 * @deprecated This method is ambiguous.
 	 * Call {@link #just} if you want a path with just one segment.
-	 * Call {@link #parse} if you want to supply a full URL-encoded path string.
+	 * Call {@link #from} if you want to supply a full URL-encoded path string.
 	 */
 	@Deprecated
 	@SuppressWarnings("unused")
@@ -363,11 +365,16 @@ public abstract class Path implements Iterable<String> {
 	}
 
 	/**
-	 * Parsing has slightly stronger rules than Paths created programmatically from separate segment strings.
+	 * Validates a decoded segment for use in a path string, rejecting parameter segments.
+	 * Path strings have slightly stronger rules than paths created programmatically from separate segment strings.
+	 *
+	 * @param segment a decoded path segment
+	 * @return {@code segment} if it is valid
+	 * @throws MalformedPathException if {@code segment} is a parameter segment or is otherwise invalid
 	 */
-	public static String validParsedSegment(String segment) {
+	public static String validPathStringSegment(String segment) {
 		if (isParameterSegment(segment)) {
-			throw new MalformedPathException("Parameter segment not permitted in parsed path string: \"" + segment + "\"");
+			throw new MalformedPathException("Parameter segment not permitted in path string: \"" + segment + "\"");
 		} else {
 			return validSegment(segment);
 		}

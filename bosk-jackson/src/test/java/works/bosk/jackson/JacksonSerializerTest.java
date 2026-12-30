@@ -355,17 +355,17 @@ class JacksonSerializerTest extends AbstractBoskTest {
 			.addModule(serializer.moduleFor(variantBosk))
 			.build();
 
-		HasSelfVariant original = new HasSelfVariant(TaggedUnion.of(new SelfTaggedUnionCase(variantBosk.rootReference().then(SelfTaggedUnionCase.class, Path.parse("/variant/case1")), "hello")));
+		HasSelfVariant original = new HasSelfVariant(TaggedUnion.of(new SelfTaggedUnionCase(variantBosk.rootReference().then(SelfTaggedUnionCase.class, Path.from("/variant/case1")), "hello")));
 		String json = mapper.writeValueAsString(original);
 		HasSelfVariant result;
 		try (var _ = serializer.newDeserializationScope(Path.empty())) {
 			result = mapper.readerFor(HasSelfVariant.class).readValue(json);
 		}
-		assertEquals(Path.parse("/variant/case1"), ((SelfTaggedUnionCase) result.variant().value()).self().path());
+		assertEquals(Path.from("/variant/case1"), ((SelfTaggedUnionCase) result.variant().value()).self().path());
 	}
 
 	private HasSelfVariant initialHasSelfVariant(Bosk<HasSelfVariant> bosk) throws InvalidTypeException {
-		return new HasSelfVariant(TaggedUnion.of(new SelfTaggedUnionCase(bosk.rootReference().then(SelfTaggedUnionCase.class, Path.parse("/variant/case1")), "hello")));
+		return new HasSelfVariant(TaggedUnion.of(new SelfTaggedUnionCase(bosk.rootReference().then(SelfTaggedUnionCase.class, Path.from("/variant/case1")), "hello")));
 	}
 
 	public record HasSelfVariant(TaggedUnion<SelfVariant> variant) implements StateTreeNode { }
@@ -404,7 +404,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 	}
 
 	private EnclosingRoot initialEnclosingRoot(Bosk<EnclosingRoot> bosk) throws InvalidTypeException {
-		Reference<EnclosingNode> nodeRef = bosk.rootReference().then(EnclosingNode.class, Path.parse("/node"));
+		Reference<EnclosingNode> nodeRef = bosk.rootReference().then(EnclosingNode.class, Path.from("/node"));
 		return new EnclosingRoot(new EnclosingNode(Identifier.from("node"), new EnclosingRefWithTypeVariable<>(nodeRef)));
 	}
 
@@ -559,7 +559,7 @@ class JacksonSerializerTest extends AbstractBoskTest {
 		assertEquals(child1ID.toString(), removed, "Expected to remove the ID");
 
 		// Make sure it comes back when deserialized
-		Object actual = boskObjectFor(plain, new TypeReference<TestEntity>() {}, Path.parse("/entities/" + expected.id()));
+		Object actual = boskObjectFor(plain, new TypeReference<TestEntity>() {}, Path.from("/entities/" + expected.id()));
 		assertEquals(expected, actual);
 	}
 

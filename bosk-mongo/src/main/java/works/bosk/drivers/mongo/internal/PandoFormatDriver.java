@@ -56,7 +56,7 @@ import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toList;
 import static org.bson.BsonBoolean.TRUE;
-import static works.bosk.Path.parseParameterized;
+import static works.bosk.Path.fromParameterized;
 import static works.bosk.ReferenceUtils.isTaggedUnionCase;
 import static works.bosk.drivers.mongo.MongoDriverSettings.OrphanDocumentMode.HASTY;
 import static works.bosk.drivers.mongo.internal.AtomicUpdateOperation.Outcome.DONE;
@@ -115,7 +115,7 @@ final class PandoFormatDriver<R extends StateTreeNode> extends AbstractFormatDri
 
 	private static Reference<EnumerableByIdentifier<Entity>> referenceTo(String pathString, RootReference<?> rootRef) {
 		try {
-			return rootRef.then(enumerableByIdentifier(Entity.class), parseParameterized(pathString));
+			return rootRef.then(enumerableByIdentifier(Entity.class), fromParameterized(pathString));
 		} catch (InvalidTypeException e) {
 			throw new FormatMisconfigurationException("Path does not point to a Catalog or SideTable: " + pathString, e);
 		}

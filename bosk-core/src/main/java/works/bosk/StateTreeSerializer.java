@@ -119,7 +119,7 @@ public abstract class StateTreeSerializer {
 		} else {
 			try {
 				Path path = Path
-					.parseParameterized(annotation.value())
+					.fromParameterized(annotation.value())
 					.boundBy(outerScope.bindingEnvironment());
 				if (path.numParameters() == 0) {
 					DeserializationScope newScope = new PathScope(

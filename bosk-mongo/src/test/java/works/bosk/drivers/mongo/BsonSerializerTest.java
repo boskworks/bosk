@@ -103,7 +103,7 @@ class BsonSerializerTest {
 		BsonDocument document = new BsonDocument();
 		codec.encode(new BsonDocumentWriter(document), original, EncoderContext.builder().build());
 		VariantRoot decoded = codec.decode(new BsonDocumentReader(document), DecoderContext.builder().build());
-		assertEquals(Path.parse("/variant/case1"), ((TaggedUnionCase1) decoded.variant().value()).self().path());
+		assertEquals(Path.from("/variant/case1"), ((TaggedUnionCase1) decoded.variant().value()).self().path());
 	}
 
 	@Test
@@ -222,7 +222,7 @@ class BsonSerializerTest {
 	}
 
 	private VariantRoot initialVariantRoot(Bosk<VariantRoot> bosk) throws InvalidTypeException {
-		return new VariantRoot(TaggedUnion.of(new TaggedUnionCase1(bosk.rootReference().then(TaggedUnionCase1.class, Path.parse("/variant/case1")), "hello")));
+		return new VariantRoot(TaggedUnion.of(new TaggedUnionCase1(bosk.rootReference().then(TaggedUnionCase1.class, Path.from("/variant/case1")), "hello")));
 	}
 
 	private Root initialState(Bosk<Root> bosk) throws InvalidTypeException {

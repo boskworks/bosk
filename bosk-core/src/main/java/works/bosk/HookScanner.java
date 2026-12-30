@@ -51,7 +51,7 @@ final class HookScanner {
 		int hookCounter = 0;
 		for (HookMethod hookMethod : hookMethodsBySignature.values()) {
 			try {
-				registerOneHookMethod(receiverObject, hookMethod.method, Path.parseParameterized(hookMethod.scope), rootReference, hookRegistrar, lookup);
+				registerOneHookMethod(receiverObject, hookMethod.method, Path.fromParameterized(hookMethod.scope), rootReference, hookRegistrar, lookup);
 				hookCounter++;
 			} catch (InvalidTypeException e) {
 				throw new InvalidTypeException("Unable to register hook method " + hookMethod.receiverClass.getSimpleName() + "." + hookMethod.method.getName() + ": " + e.getMessage(), e);

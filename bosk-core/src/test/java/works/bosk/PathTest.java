@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static works.bosk.BindingEnvironment.empty;
 import static works.bosk.PathTest.ValidityKind.ALWAYS;
 import static works.bosk.PathTest.ValidityKind.NEVER;
-import static works.bosk.PathTest.ValidityKind.NOT_IF_PARSED;
+import static works.bosk.PathTest.ValidityKind.NOT_FROM_PATH_STRING;
 
 @SuppressWarnings("Convert2MethodRef") // We use lambda syntax for consistency in here
 class PathTest {
@@ -77,10 +77,10 @@ class PathTest {
 
 	@ParameterizedTest
 	@MethodSource("validSegments")
-	void validSegments_parseRoundTrip_matches(String... segments) {
+	void validSegments_fromParameterizedRoundTrip_matches(String... segments) {
 		Path path = Path.of(segments);
 		assertEquals(path,
-			Path.parseParameterized(path.urlEncoded()));
+			Path.fromParameterized(path.urlEncoded()));
 	}
 
 	@ParameterizedTest
@@ -139,51 +139,51 @@ class PathTest {
 	}
 
 	@Test
-	void parse_slash() {
-		assertEquals(Path.empty(), Path.parse("/"));
+	void from_slash() {
+		assertEquals(Path.empty(), Path.from("/"));
 	}
 
 	@Test
 	void noLeadingSlash_throws() {
 		assertThrows(MalformedPathException.class, () ->
-			Path.parse("x"));
+			Path.from("x"));
 		assertThrows(MalformedPathException.class, () ->
-			Path.parse("%2F")); // Not a slash! Literally percent-2-F
+			Path.from("%2F")); // Not a slash! Literally percent-2-F
 	}
 
 	@Test
-	void parse_A() {
-		assertEquals(Path.just("a"), Path.parse("/a"));
+	void from_A() {
+		assertEquals(Path.just("a"), Path.from("/a"));
 	}
 
 	@Test
-	void parse_AB() {
-		assertEquals(Path.of("a","b"), Path.parse("/a/b"));
+	void from_AB() {
+		assertEquals(Path.of("a","b"), Path.from("/a/b"));
 	}
 
 	@Test
-	void parse_AslashB() {
-		assertEquals(Path.just("a/b"), Path.parse("/a%2Fb"));
+	void from_AslashB() {
+		assertEquals(Path.just("a/b"), Path.from("/a%2Fb"));
 	}
 
 	@Test
-	void parse_plusIsLiteral() {
-		assertEquals(Path.just("a+b"), Path.parse("/a+b"));
-		assertEquals(Path.just("a+b"), Path.parse("/a%2Bb"));
-		assertEquals(Path.just("a+b"), Path.parseParameterized("/a+b"));
-		assertEquals(Path.just("a b"), Path.parse("/a%20b"));
+	void from_plusIsLiteral() {
+		assertEquals(Path.just("a+b"), Path.from("/a+b"));
+		assertEquals(Path.just("a+b"), Path.from("/a%2Bb"));
+		assertEquals(Path.just("a+b"), Path.fromParameterized("/a+b"));
+		assertEquals(Path.just("a b"), Path.from("/a%20b"));
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"", "//", "/a//", "/a/", "//a",
-
-		// For safety, parsed paths can't have parameters; they're only to be used programmatically
-		"/a/-/b", "/a/-p1-/b"
+		// For safety, a string passed to `Path.from` can't contain parameter segments; use `Path.fromParameterized` when parameters are allowed.
+		"/a/-/b",
+		"/a/-p1-/b"
 	})
-	void parse_invalid_throws(String urlEncoded) {
+	void from_invalid_throws(String urlEncoded) {
 		assertThrows(MalformedPathException.class, ()->
-			Path.parse(urlEncoded));
+			Path.from(urlEncoded));
 	}
 
 	@ParameterizedTest
@@ -192,14 +192,14 @@ class PathTest {
 		// A percent-encoded slash is a literal slash segment, not a path separator
 		"/a%2Fb"
 	})
-	void parse_malformedPercentEscape_throwsMalformedPathException(String urlEncoded) {
+	void from_malformedPercentEscape_throwsMalformedPathException(String urlEncoded) {
 		// Bad percent-escapes must produce the documented exception type,
 		// not leak IllegalArgumentException from URLDecoder.
 		if (urlEncoded.contains("%2F")) {
-			assertEquals(Path.just("a/b"), Path.parse(urlEncoded));
+			assertEquals(Path.just("a/b"), Path.from(urlEncoded));
 		} else {
 			assertThrows(MalformedPathException.class, () ->
-				Path.parse(urlEncoded));
+				Path.from(urlEncoded));
 		}
 	}
 
@@ -427,7 +427,7 @@ class PathTest {
 
 	static Stream<Arguments> parameterCases() {
 		return Stream.of(
-			Arguments.of(0, null, Path.parse("/a/b")),
+			Arguments.of(0, null, Path.from("/a/b")),
 			Arguments.of(1, 1, Path.of("a", "-p-")),
 			Arguments.of(0, null, Path.of("a","-p-").boundBy(singletonBinding("p","b"))),
 			Arguments.of(1, 0, Path.just("-p1-")),
@@ -445,8 +445,8 @@ class PathTest {
 	@ParameterizedTest
 	@MethodSource("parametersFromPathCases")
 	void testParametersFromPath(BindingEnvironment expected, String parameterized, String concrete) {
-		Path concretePath = Path.parse(concrete);
-		Path parameterizedPath = Path.parseParameterized(parameterized);
+		Path concretePath = Path.from(concrete);
+		Path parameterizedPath = Path.fromParameterized(parameterized);
 		if (expected == null) {
 			assertThrows(AssertionError.class, () ->
 				parameterizedPath.parametersFrom(concretePath));
@@ -479,7 +479,7 @@ class PathTest {
 	@MethodSource("parametersFromListCases")
 	void testParametersFromPath(BindingEnvironment expected, String parameterized, Collection<String> idStrings) {
 		Collection<Identifier> ids = idStrings.stream().map(Identifier::from).collect(toList());
-		Path parameterizedPath = Path.parseParameterized(parameterized);
+		Path parameterizedPath = Path.fromParameterized(parameterized);
 		if (expected == null) {
 			assertThrows(IllegalArgumentException.class, () ->
 				parameterizedPath.parametersFrom(ids));
@@ -565,19 +565,19 @@ class PathTest {
 				assertThrows(IllegalArgumentException.class, () ->
 					Path.validSegment(segment));
 				assertThrows(IllegalArgumentException.class, () ->
-					Path.validParsedSegment(segment));
+					Path.validPathStringSegment(segment));
 				break;
 			case ALWAYS:
 				assertEquals(segment,
 					Path.validSegment(segment));
 				assertEquals(segment,
-					Path.validParsedSegment(segment));
+					Path.validPathStringSegment(segment));
 				break;
-			case NOT_IF_PARSED:
+			case NOT_FROM_PATH_STRING:
 				assertEquals(segment,
 					Path.validSegment(segment));
 				assertThrows(IllegalArgumentException.class, () ->
-					Path.validParsedSegment(segment));
+					Path.validPathStringSegment(segment));
 				break;
 		}
 	}
@@ -593,14 +593,14 @@ class PathTest {
 			Arguments.of(NEVER, "-123"),
 			Arguments.of(NEVER, "-123-"),
 			Arguments.of(NEVER, "-💩-"),
-			Arguments.of(NOT_IF_PARSED, "-p1-")
+			Arguments.of(NOT_FROM_PATH_STRING, "-p1-")
 		);
 	}
 
 	enum ValidityKind {
 		NEVER,
 		ALWAYS,
-		NOT_IF_PARSED
+		NOT_FROM_PATH_STRING
 	}
 
 	@ParameterizedTest
@@ -708,7 +708,7 @@ class PathTest {
 		}
 
 		for (Path p: paths) {
-			assertSame(p, Path.parse(p.urlEncoded()));
+			assertSame(p, Path.from(p.urlEncoded()));
 		}
 	}
 

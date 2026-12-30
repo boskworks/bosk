@@ -71,7 +71,7 @@ public class PathCompilerTest extends AbstractBoskTest {
 	@TestFactory
 	Stream<DynamicTest> compiler_shouldThrow_withBadPath() {
 		return Stream.of(
-			assertThrowsInvalidTypeException(Path.parse("/no/such/thing")),
+			assertThrowsInvalidTypeException(Path.from("/no/such/thing")),
 			assertThrowsInvalidTypeException(Path.just("-p-")),
 			assertThrowsInvalidTypeException(Path.of(TestRoot.Fields.entities, "parent", "-p-"))
 		).flatMap(x->x);
@@ -89,7 +89,7 @@ public class PathCompilerTest extends AbstractBoskTest {
 	 */
 	@Test
 	void noseyPath_throws() {
-		assertThrows(InvalidTypeException.class, () -> pathCompiler.compiled(Path.parse("/entities/parent/string/length")));
+		assertThrows(InvalidTypeException.class, () -> pathCompiler.compiled(Path.from("/entities/parent/string/length")));
 	}
 
 	@TestFactory
@@ -310,7 +310,7 @@ public class PathCompilerTest extends AbstractBoskTest {
 			differentRootClass,
 			_ -> initialRoot,
 			BoskConfig.simple());
-		Reference<Identifier> idRef = differentBosk.rootReference().then(Identifier.class, Path.parse(
+		Reference<Identifier> idRef = differentBosk.rootReference().then(Identifier.class, Path.from(
 			"/id" ));
 
 		try (Bosk<?>.ReadSession _ = differentBosk.readSession()) {
@@ -412,7 +412,7 @@ public class PathCompilerTest extends AbstractBoskTest {
 
 	private List<DynamicTest> standardEquivalenceTests(Dereferencer expected, String pathString, Object exampleValue) {
 		String description = '[' + pathString + ']';
-		Path path = Path.parse(pathString);
+		Path path = Path.from(pathString);
 
 		Reference<?> ref;
 		Dereferencer actual;

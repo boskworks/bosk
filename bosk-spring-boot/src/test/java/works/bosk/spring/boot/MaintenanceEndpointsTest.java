@@ -230,7 +230,7 @@ class MaintenanceEndpointsTest {
 	@Test
 	void getEntity_identifierContainingSlash_percentEncoded() throws Exception {
 		// The id "a/b" is one path segment; its slash must be percent-encoded in the URL.
-		// Spring must not split it into two segments before Path.parse sees it.
+		// Spring must not split it into two segments before Path.from sees it.
 		mockMvc.perform(get("/bosk/targets/a%2Fb")
 				.with(user("tester")))
 			.andExpect(status().isOk())

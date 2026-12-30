@@ -163,7 +163,7 @@ public class BosonSerializerTest {
 			""".toCharArray()
 		));
 
-		assertEquals(Path.parse("/variant/case1"), ((TaggedUnionCase1) parsed.variant().value()).self().path());
+		assertEquals(Path.from("/variant/case1"), ((TaggedUnionCase1) parsed.variant().value()).self().path());
 	}
 
 	@Test
@@ -205,7 +205,7 @@ public class BosonSerializerTest {
 	}
 
 	private static @NonNull VariantRoot initialVariantRoot(Bosk<VariantRoot> bosk) throws InvalidTypeException {
-		return new VariantRoot(TaggedUnion.of(new TaggedUnionCase1(bosk.rootReference().then(TaggedUnionCase1.class, Path.parse("/variant/case1")), "hello")));
+		return new VariantRoot(TaggedUnion.of(new TaggedUnionCase1(bosk.rootReference().then(TaggedUnionCase1.class, Path.from("/variant/case1")), "hello")));
 	}
 
 	public record VariantRoot(TaggedUnion<Variant> variant) implements StateTreeNode { }

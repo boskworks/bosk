@@ -192,7 +192,7 @@ class SqlDriverImpl implements SqlDriver {
 						try (
 							var _ = context.withOnly(diagnosticAttributes)
 						) {
-							Reference<Object> target = rootRef.then(Object.class, Path.parse(ref));
+							Reference<Object> target = rootRef.then(Object.class, Path.from(ref));
 							Object newValue;
 							if (newState == null) {
 								newValue = null;

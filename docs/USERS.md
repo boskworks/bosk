@@ -66,14 +66,14 @@ All paths start with a slash.
 
 ##### Path objects
 
-A `Path` object is the parsed form of a path string.
+A `Path` object is a sequence of decoded path segments.
 They can be created in three ways:
-1. The `Path.parse` method accepts a slash-delimited path string. The segments of the path must be URL-encoded.
+1. The `Path.from` method accepts a slash-delimited path string. The segments of the path must be URL-encoded.
 2. The `Path.of` method accepts a sequence of segment strings. The segments are not URL-encoded.
 3. The `Path.then` method extends a path with additional trailing segments, also not URL-encoded.
 
 For example, the following three `Path` objects are identical:
-- `Path.parse("/media/films/Star%20Wars")`
+- `Path.from("/media/films/Star%20Wars")`
 - `Path.of("media", "films", "Star Wars")`
 - `Path.of("media", "films").then("Star Wars")`
 
@@ -392,7 +392,7 @@ Parameters are delimited by a hyphen character `-`, chosen because it survives U
 An example:
 
 ``` java
-Reference<City> anyCity = bosk.reference(City.class, Path.parseParameterized(
+Reference<City> anyCity = bosk.reference(City.class, Path.fromParameterized(
 	"/planets/-planet-/cities/-city-"));
 ```
 
@@ -571,7 +571,7 @@ A hook's scope can be a parameterized reference, in which case it will be called
 Suppose your bosk has a field declared as follows:
 
 ``` java
-final Reference<ExampleWidget> anyWidget = reference(ExampleWidget.class, Path.parseParameterized(
+final Reference<ExampleWidget> anyWidget = reference(ExampleWidget.class, Path.fromParameterized(
 	"/widgets/-widget-"));
 ```
 

@@ -40,7 +40,7 @@ class ReferenceBuilder {
 			Type targetType = parameterType(returnType, Reference.class, 0);
 			Reference<?> result;
 			try {
-				Path path = Path.parseParameterized(referencePath.value());
+				Path path = Path.fromParameterized(referencePath.value());
 				if (returnClass.equals(CatalogReference.class)) {
 					Type entryType = parameterType(returnType, CatalogReference.class, 0);
 					result = bosk.rootReference().thenCatalog((Class) rawClass(entryType), path);
