@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static works.bosk.BoskConfig.simpleDriver;
 import static works.bosk.ListingEntry.LISTING_ENTRY;
@@ -394,6 +395,43 @@ public class PathCompilerTest extends AbstractBoskTest {
 	}
 
 	public record SimpleEntity(Identifier id) implements Entity { }
+
+	public record ExtraMethodRoot(Identifier id, String value) implements StateTreeNode {
+		public String computed() {
+			return value + "!";
+		}
+
+		public static String staticMethod() {
+			return "static";
+		}
+	}
+
+	@Test
+	void nonRecordComponent_throwsInvalidTypeException() {
+		assertInvalidRecordComponent(PathCompiler.withSourceType(ExtraMethodRoot.class), "computed");
+	}
+
+	@Test
+	void staticMethod_throwsInvalidTypeException() {
+		assertInvalidRecordComponent(PathCompiler.withSourceType(ExtraMethodRoot.class), "staticMethod");
+	}
+
+	@Test
+	void missingComponent_throwsInvalidTypeException() {
+		assertInvalidRecordComponent(PathCompiler.withSourceType(ExtraMethodRoot.class), "missing");
+	}
+
+	private static void assertInvalidRecordComponent(PathCompiler compiler, String segment) {
+		Path path = Path.just(segment);
+		InvalidTypeException targetTypeException = assertThrows(InvalidTypeException.class,
+			() -> compiler.targetTypeOf(path));
+		assertTrue(targetTypeException.getMessage().contains(segment),
+			"Exception message must mention the invalid record component name");
+		InvalidTypeException compiledException = assertThrows(InvalidTypeException.class,
+			() -> compiler.compiled(path));
+		assertTrue(compiledException.getMessage().contains(segment),
+			"Exception message must mention the invalid record component name");
+	}
 
 	private byte[] classBytes(Class<?> c) {
 		InputStream inputStream = c.getClassLoader().getResourceAsStream(

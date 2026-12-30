@@ -40,7 +40,6 @@ import static java.util.Collections.synchronizedList;
 import static java.util.Collections.synchronizedMap;
 import static java.util.stream.Collectors.joining;
 import static works.bosk.Path.isParameterSegment;
-import static works.bosk.ReferenceUtils.getterMethod;
 import static works.bosk.ReferenceUtils.gettersForConstructorParameters;
 import static works.bosk.ReferenceUtils.parameterType;
 import static works.bosk.ReferenceUtils.rawClass;
@@ -278,11 +277,9 @@ public final class PathCompiler {
 					throw new InvalidTypeException("Invalid parameter location: expected a field of " + currentClass.getSimpleName());
 				}
 				Map<String, Method> getters = gettersForConstructorParameters(currentClass);
-				// We currently support getters that are not constructor parameters. Useful for
-				// "transient" fields that are actually computed dynamically, but they're also
-				// a bit complicated and problematic. If we drop support, we should throw
-				// InvalidTypeException here instead of adding the getter to the map. -pdoyle
-				getters.put(segment, getterMethod(currentClass, segment));
+				if (!getters.containsKey(segment)) {
+					throw new InvalidTypeException("No record component \"" + segment + "\" in type " + currentClass.getSimpleName());
+				}
 
 				ComponentEdge componentEdge = newComponentEdge(segment, getters, ReferenceUtils.getCanonicalConstructor(currentClass), currentType);
 				Class<?> targetClass = rawClass(componentEdge.targetType());
