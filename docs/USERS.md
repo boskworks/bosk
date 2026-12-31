@@ -74,14 +74,12 @@ They can be created in three ways:
 2. The `Path.of` method accepts a sequence of segment strings. The segments are not URL-encoded.
 3. The `Path.then` method extends a path with additional trailing segments, also not URL-encoded.
 
-For example, the following three `Path` objects are identical:
+For example, the following three `Path` objects are equal:
 - `Path.from("/media/films/Star%20Wars")`
 - `Path.of("media", "films", "Star Wars")`
 - `Path.of("media", "films").then("Star Wars")`
 
 Percent-encoding follows RFC 3986: a space is `%20`, and a `+` in a path segment is a literal plus sign.
-
-Path objects are always _interned_, meaning that two identical paths are always represented by the same `Path` object.
 
 Paths are validated upon creation to make sure they are properly formatted;
 otherwise, a `MalformedPathException` is thrown.
