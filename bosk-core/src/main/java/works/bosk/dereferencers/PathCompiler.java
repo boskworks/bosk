@@ -224,9 +224,7 @@ public final class PathCompiler {
 	 * {@link PathEdge}s and generating the {@link Dereferencer} methods from them.
 	 */
 	private final class PathIR implements DereferencerBuilder {
-		private final List<PathEdge> edges;
-		private final Path fullyParameterizedPath;
-		private final Type targetType;
+		private final PathInfo pathInfo;
 		private final StackWalker.StackFrame sourceFileOrigin;
 
 		//
@@ -236,7 +234,7 @@ public final class PathCompiler {
 		public PathIR(Path path, StackWalker.StackFrame sourceFileOrigin) throws InvalidTypeException {
 			assert !path.isEmpty();
 			this.sourceFileOrigin = sourceFileOrigin;
-			edges = new ArrayList<>();
+			List<PathEdge> edges = new ArrayList<>();
 			Type currentType = sourceType;
 			for (int i = 0; i < path.length(); i++) {
 				PathEdge edge = typeDescriptorFor(currentType).edgeFor(path.segment(i));
@@ -244,37 +242,36 @@ public final class PathCompiler {
 				currentType = edge.targetType();
 			}
 			LOGGER.debug("Steps for {}: {}", path, edges);
-			this.fullyParameterizedPath = computeFullyParameterizedPath();
-			this.targetType = edges.getLast().targetType();
+			this.pathInfo = pathInfo(edges);
 		}
 
-		@Override
-		public Type targetType() {
-			return targetType;
-		}
-
-		@Override
-		public Path fullyParameterizedPath() {
-			return fullyParameterizedPath;
-		}
-
-		private Path computeFullyParameterizedPath() {
+		private PathInfo pathInfo(List<PathEdge> edges) {
 			String[] segments =
 				edges.stream()
 					.map(PathEdge::fullyParameterizedPathSegment)
 					.toArray(String[]::new);
 			disambiguateDuplicateParameters(segments);
-			return Path.of(segments);
+			return new PathInfo(List.of(segments), edges, edges.getLast().targetType());
+		}
+
+		@Override
+		public Type targetType() {
+			return pathInfo.targetType();
+		}
+
+		@Override
+		public Path fullyParameterizedPath() {
+			return pathInfo.fullyParameterizedPath();
 		}
 
 		@Override
 		public boolean isDeletable() {
-			return !edges.isEmpty() && edges.getLast() instanceof DeletableEdge;
+			return pathInfo.isDeletable();
 		}
 
 		@Override
 		public Dereferencer buildInstance() {
-			return new PathCompilation(this, sourceFileOrigin).compile();
+			return new PathCompilation(pathInfo, sourceFileOrigin).compile();
 		}
 	}
 
@@ -294,8 +291,8 @@ public final class PathCompiler {
 		private final StackWalker.StackFrame sourceFileOrigin;
 		private final Currier currier = new Currier();
 
-		PathCompilation(PathIR pathIR, StackWalker.StackFrame sourceFileOrigin) {
-			this.edges = pathIR.edges;
+		PathCompilation(PathInfo pathInfo, StackWalker.StackFrame sourceFileOrigin) {
+			this.edges = pathInfo.edges();
 			this.sourceFileOrigin = sourceFileOrigin;
 		}
 
