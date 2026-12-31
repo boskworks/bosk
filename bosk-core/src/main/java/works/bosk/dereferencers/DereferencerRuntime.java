@@ -99,14 +99,6 @@ public abstract class DereferencerRuntime implements Dereferencer {
 		}
 	}
 
-	protected static Object instanceofOrNonexistent(Object object, Class<?> desiredClass, Reference<?> ref) throws NonexistentEntryException {
-		if (desiredClass.isInstance(object)) {
-			return object;
-		} else {
-			throw new NonexistentEntryException(ref.path());
-		}
-	}
-
 	protected static Object tagCheck(TaggedUnionCase taggedUnionCase, String desiredTag, Reference<?> ref) throws NonexistentEntryException {
 		if (desiredTag.equals(taggedUnionCase.tag())) {
 			return taggedUnionCase;

@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link Reference#isDeletable()} is a structural property of the path, matching
- * the {@code DeletableStep} rule in the path compiler.
+ * {@link Reference#isDeletable()} is a structural property of the path,
+ * independent of whether the target currently exists.
  */
 class ReferenceIsDeletableTest extends AbstractBoskTest {
 	private final Bosk<TestRoot> bosk = new Bosk<>(

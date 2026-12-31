@@ -1,99 +1,83 @@
 package works.bosk.dereferencers;
 
 import java.lang.classfile.CodeBuilder;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
-import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import lombok.Value;
-import org.jspecify.annotations.NonNull;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import works.bosk.BoskDriver;
-import works.bosk.Catalog;
-import works.bosk.Entity;
-import works.bosk.Identifier;
-import works.bosk.Listing;
-import works.bosk.ListingEntry;
 import works.bosk.Path;
-import works.bosk.Phantom;
 import works.bosk.Reference;
-import works.bosk.ReferenceUtils;
-import works.bosk.SideTable;
-import works.bosk.StateTreeNode;
-import works.bosk.StateTreeSerializer;
-import works.bosk.TaggedUnion;
-import works.bosk.TaggedUnionCase;
-import works.bosk.bytecode.Codegen;
+import works.bosk.bytecode.Currier;
 import works.bosk.bytecode.GeneratedClass;
-import works.bosk.bytecode.LocalVariable;
 import works.bosk.exceptions.InvalidTypeException;
 
 import static java.lang.classfile.TypeKind.REFERENCE;
-import static java.lang.invoke.MethodHandles.collectArguments;
-import static java.lang.invoke.MethodHandles.permuteArguments;
-import static java.util.Collections.synchronizedList;
-import static java.util.Collections.synchronizedMap;
-import static java.util.Locale.ROOT;
-import static java.util.stream.Collectors.joining;
+import static java.lang.reflect.AccessFlag.PUBLIC;
 import static works.bosk.Path.isParameterSegment;
-import static works.bosk.ReferenceUtils.getterMethod;
-import static works.bosk.ReferenceUtils.gettersForConstructorParameters;
-import static works.bosk.ReferenceUtils.parameterType;
 import static works.bosk.ReferenceUtils.rawClass;
-import static works.bosk.ReferenceUtils.resolveTypeVariables;
 import static works.bosk.bytecode.Codegen.autoBox;
 import static works.bosk.bytecode.Codegen.autoUnbox;
+import static works.bosk.bytecode.Codegen.castTo;
+import static works.bosk.bytecode.Codegen.invoke;
 import static works.bosk.bytecode.Codegen.invokeExact;
-import static works.bosk.bytecode.Codegen.popToLocal;
+import static works.bosk.bytecode.Codegen.lineInfo;
 import static works.bosk.bytecode.GeneratedClass.here;
-import static works.bosk.util.ReflectionHelpers.boxedClass;
+import static works.bosk.dereferencers.DereferencerMethods.CATALOG_GET;
+import static works.bosk.dereferencers.DereferencerMethods.CATALOG_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.CATALOG_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.INVALID_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.LISTING_GET;
+import static works.bosk.dereferencers.DereferencerMethods.LISTING_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.LISTING_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_EMPTY;
+import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_OF;
+import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_OR_THROW;
+import static works.bosk.dereferencers.DereferencerMethods.REFERENCE_ID_AT;
+import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_GET;
+import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_WITHOUT;
+import static works.bosk.dereferencers.DereferencerMethods.TAGGED_UNION_VALUE;
+import static works.bosk.dereferencers.DereferencerMethods.TAGGED_UNION_WITH;
+import static works.bosk.dereferencers.DereferencerMethods.TAG_CHECK;
+import static works.bosk.dereferencers.DereferencerMethods.THROW_CANNOT_DELETE_TAGGED_UNION_CASE;
+import static works.bosk.dereferencers.DereferencerMethods.THROW_CANNOT_REPLACE_PHANTOM;
+import static works.bosk.dereferencers.DereferencerMethods.THROW_NONEXISTENT_ENTRY;
+import static works.bosk.dereferencers.PathEdge.CatalogEntryEdge;
+import static works.bosk.dereferencers.PathEdge.ComponentEdge;
+import static works.bosk.dereferencers.PathEdge.DeletableEdge;
+import static works.bosk.dereferencers.PathEdge.ListingEntryEdge;
+import static works.bosk.dereferencers.PathEdge.OptionalEdge;
+import static works.bosk.dereferencers.PathEdge.PhantomEdge;
+import static works.bosk.dereferencers.PathEdge.SideTableEntryEdge;
+import static works.bosk.dereferencers.PathEdge.TaggedUnionCaseEdge;
 
 /**
  * Compiles {@link Path} objects into {@link Dereferencer}s for a given source {@link Type}.
- *
  * <p>
- * <em>Implementation note:</em> This class has some pretty deep inner-class nesting, because
- * a lot of these classes need context from their outer class. Some could be written another way;
- * others really can't. Whether you find this objectionable depends on your level of distaste
- * for inner classes.
+ * Path analysis is handled by the lazily initialized type descriptor graph.
+ * This class memoizes type descriptors by {@link Type},
+ * raw-class descriptors in a {@link ClassValue},
+ * and compiled dereferencers by {@link PathInfo}.
  */
 public final class PathCompiler {
 	private final Type sourceType;
-	private final Map<Path, DereferencerBuilder> memoizedBuilders = synchronizedMap(new WeakHashMap<>());
-	private final Map<DereferencerBuilder, Dereferencer> memoizedDereferencers = synchronizedMap(new WeakHashMap<>());
+	private final Map<Type, TypeDescriptor> typeDescriptors = new ConcurrentHashMap<>();
+	private final ClassValue<ClassDescriptor> classDescriptors = new ClassValue<>() {
+		@Override
+		protected ClassDescriptor computeValue(Class<?> rawClass) {
+			return new ClassDescriptor(rawClass);
+		}
+	};
+	private final Map<PathInfo, Dereferencer> compiledDereferencers = new ConcurrentHashMap<>();
+
+	private static final Map<Type, PathCompiler> compilersByType = new ConcurrentHashMap<>();
 
 	private PathCompiler(Type sourceType) {
 		this.sourceType = sourceType;
 	}
-
-	/**
-	 * The weak hashmaps are a bit too weak. We can't use normal maps because there
-	 * could be an unlimited number of different Paths, so that would be a memory leak.
-	 * But if the builders for parameterized paths get collected, then they won't be
-	 * reused as they should be, and performance could suffer dramatically due to
-	 * unnecessary compilation and class loading overhead.
-	 *
-	 * <p>
-	 * As a compromise, we keep alive all fully parameterized paths here to make
-	 * sure their dereferencers don't get collected. In the absence of recursive
-	 * data structures, any one bosk has only a finite variety of possible fully
-	 * parameterized paths, so this list has a bounded size.
-	 */
-	private final List<Path> keepAliveFullyParameterizedPaths = pathList();
-
-	private static final Map<Type, PathCompiler> compilersByType = new ConcurrentHashMap<>();
 
 	public static PathCompiler withSourceType(Type sourceType) {
 		/* We instantiate just one PathCompiler per sourceType.
@@ -109,298 +93,169 @@ public final class PathCompiler {
 	}
 
 	public Dereferencer compiled(Path path) throws InvalidTypeException {
-		return memoizedDereferencers.computeIfAbsent(builderFor(path), DereferencerBuilder::buildInstance);
-	}
-
-	public Path fullyParameterizedPathOf(Path path) throws InvalidTypeException {
-		return builderFor(path).fullyParameterizedPath();
-	}
-
-	public Type targetTypeOf(Path path) throws InvalidTypeException {
-		return builderFor(path).targetType();
+		return compiled(analyze(path));
 	}
 
 	/**
-	 * @return true if a reference with the given {@code path} is deletable,
-	 * independent of whether the target exists
+	 * Resolves the path against this compiler's source type without compiling a dereferencer.
+	 *
+	 * @return the analyzed path information, including its target type and whether the path is deletable
+	 * @throws InvalidTypeException if the path is not valid for this source type
 	 */
-	public boolean isDeletable(Path path) {
-		try {
-			return builderFor(path).isDeletable();
-		} catch (InvalidTypeException e) {
-			return false;
+	public PathInfo analyze(Path path) throws InvalidTypeException {
+		Type currentType = sourceType;
+		List<PathEdge> edges = new ArrayList<>(path.length());
+		String[] segments = new String[path.length()];
+		for (int i = 0; i < path.length(); i++) {
+			PathEdge edge = typeDescriptorFor(currentType).edgeFor(path.segment(i));
+			edges.add(edge);
+			segments[i] = edge.fullyParameterizedPathSegment();
+			currentType = edge.targetType();
 		}
+		disambiguateDuplicateParameters(segments);
+		return new PathInfo(sourceType, List.of(segments), edges, currentType);
 	}
 
-	private DereferencerBuilder builderFor(Path path) throws InvalidTypeException {
-		// We'd like to use computeIfAbsent for this, but we can't,
-		// because in some cases we need to add two entries to the map
-		// (for the given path and the fully parameterized one)
-		// and computeIfAbsent can't do that.
-		DereferencerBuilder result = memoizedBuilders.get(path);
+	/**
+	 * @return the dereferencer for the given analyzed path, compiling and memoizing it
+	 * if no dereferencer for that {@link PathInfo} exists yet
+	 * @throws IllegalArgumentException if {@code pathInfo} was analyzed for a different source type
+	 */
+	public Dereferencer compiled(PathInfo pathInfo) {
+		if (!sourceType.equals(pathInfo.sourceType())) {
+			throw new IllegalArgumentException("PathInfo was analyzed for source type "
+				+ pathInfo.sourceType() + ", not " + sourceType);
+		}
+		return compiledDereferencers.computeIfAbsent(pathInfo, _ -> new PathCompilation(pathInfo, here()).compile());
+	}
+
+	public Path fullyParameterizedPathOf(Path path) throws InvalidTypeException {
+		return analyze(path).fullyParameterizedPath();
+	}
+
+	public Type targetTypeOf(Path path) throws InvalidTypeException {
+		return analyze(path).targetType();
+	}
+
+	private TypeDescriptor typeDescriptorFor(Type type) throws InvalidTypeException {
+		// computeIfAbsent cannot propagate TypeDescriptor.of's checked InvalidTypeException,
+		// so build a candidate first and memoize it only if no other thread won the race.
+		TypeDescriptor result = typeDescriptors.get(type);
 		if (result == null) {
-			result = getOrCreateBuilder(path);
-			DereferencerBuilder previous = memoizedBuilders.putIfAbsent(path, result);
+			result = TypeDescriptor.of(type, classDescriptors);
+			TypeDescriptor previous = typeDescriptors.putIfAbsent(type, result);
 			if (previous != null) {
-				// Must not switch to a new DereferencerBuilder, even if it's equivalent.
-				// We guarantee that we'll always use the same one.
-				return previous;
+				result = previous;
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * Note: also memoizes the resulting builder under the fully parameterized path
-	 * if different from the given path.
+	 * Ensures that all parameter names are unique in the given array of segments
+	 * suffixing them with a number if necessary.
 	 */
-	private DereferencerBuilder getOrCreateBuilder(Path path) throws InvalidTypeException {
-		if (path.isEmpty()) {
-			return ROOT_BUILDER;
-		} else {
-			StepwiseDereferencerBuilder candidate = new StepwiseDereferencerBuilder(path, here());
+	private static void disambiguateDuplicateParameters(String[] segments) {
+		Set<String> parametersAlreadyUsed = new HashSet<>();
+		for (int i = 0; i < segments.length; i++) {
+			String initialSegment = segments[i];
+			if (isParameterSegment(initialSegment)) {
+				String segment = initialSegment;
 
-			// If there's already an equivalent one filed under
-			// the fully parameterized path, reuse that instead;
-			// else, file our candidate under that path.
-			Path fullyParameterizedPath = candidate.fullyParameterizedPath();
-			DereferencerBuilder result = memoizedBuilders.computeIfAbsent(fullyParameterizedPath, x -> candidate);
-			if (result == candidate) {
-				// Keep this dereferencer from being collected, so it can be reused
-				keepAliveFullyParameterizedPaths.add(fullyParameterizedPath);
+				// As long as the segment is a dup, keep incrementing the suffix
+				for (
+					int suffix = 2;
+					!parametersAlreadyUsed.add(segment);
+					suffix++
+				) {
+					segment = initialSegment.substring(0, initialSegment.length() - 1) + "_" + suffix + "-";
+				}
+
+				segments[i] = segment;
 			}
-			return result;
 		}
 	}
 
 	/**
-	 * Contains code generation logic representing the actions relating to a single segment within a Path.
+	 * Generates a {@link Dereferencer} from the resolved edges of a {@link PathInfo}.
+	 * <p>
+	 * The {@code generate_<method>} methods generate the bodies of the corresponding methods
+	 * in the generated {@link Dereferencer}:
+	 * {@link #generate_get} generates {@link Dereferencer#get},
+	 * {@link #generate_with} generates {@link Dereferencer#with},
+	 * and {@link #generate_without} generates {@link Dereferencer#without}.
+	 * The {@code generateEdge_<method>} methods generate the code for one edge
+	 * within the method named {@code <method>}.
 	 */
-	private interface Step {
-		/**
-		 * @return the {@link Type} that would be returned by a reference ending with the {@link Path} segment that this Step corresponds to.
-		 * This is the type of the object that would be returned by the dereferencer.
-		 * For primitives, this is the boxed type.
-		 */
-		Type targetType();
+	private final class PathCompilation {
+		private final List<PathEdge> edges;
+		private final StackWalker.StackFrame sourceFileOrigin;
+		private final Currier currier = new Currier();
 
-		/**
-		 * @return the segment this step contributes to {@link StepwiseDereferencerBuilder#fullyParameterizedPath()}.
-		 * Note that if the returned string is a segment name (of the form "<code>-name-</code>")
-		 * then it is not guaranteed to be unique within the path.
-		 * @see StepwiseDereferencerBuilder#disambiguateDuplicateParameters
-		 */
-		String fullyParameterizedPathSegment();
-
-		/**
-		 * <dl>
-		 *     <dt>Initial stack</dt><dd>penultimateObject</dd>
-		 *     <dt>Final stack</dt><dd>targetObject</dd>
-		 * </dl>
-		 */
-		void generate_get(CodeBuilder codeBuilder);
-
-		/**
-		 * <dl>
-		 *     <dt>Initial stack</dt><dd>penultimateObject newTargetObject</dd>
-		 *     <dt>Final stack</dt><dd>newPenultimateObject</dd>
-		 * </dl>
-		 */
-		void generate_with(CodeBuilder codeBuilder);
-
-		default Class<?> targetClass() {
-			return rawClass(targetType());
+		PathCompilation(PathInfo pathInfo, StackWalker.StackFrame sourceFileOrigin) {
+			this.edges = pathInfo.edges();
+			this.sourceFileOrigin = sourceFileOrigin;
 		}
-	}
 
-	/**
-	 * A {@link Step} leading to an object for which {@link BoskDriver#submitDeletion} is allowed.
-	 */
-	private interface DeletableStep extends Step {
-		/**
-		 * <dl>
-		 *     <dt>Initial stack</dt><dd>penultimateObject</dd>
-		 *     <dt>Final stack</dt><dd>newPenultimateObject</dd>
-		 * </dl>
-		 */
-		void generate_without(CodeBuilder codeBuilder);
-	}
-
-	/**
-	 * Implements {@link SkeletonDereferencerBuilder} by generating the {@link Dereferencer}
-	 * methods from a list of {@link Step} objects (which sort of serve as the "intermediate
-	 * representation" for this compiler).
-	 */
-	private final class StepwiseDereferencerBuilder extends SkeletonDereferencerBuilder {
-		final List<Step> steps;
-
-		//
-		// Construction
-		//
-
-		public StepwiseDereferencerBuilder(Path path, StackWalker.StackFrame sourceFileOrigin) throws InvalidTypeException {
-			super("DEREFERENCER", rawClass(sourceType).getClassLoader(), sourceFileOrigin);
-			assert !path.isEmpty();
-			steps = new ArrayList<>();
-			Type currentType = sourceType;
-			for (int i = 0; i < path.length(); i++) {
-				Step step = newSegmentStep(currentType, path.segment(i), i);
-				steps.add(step);
-				currentType = step.targetType();
+		private Dereferencer compile() {
+			if (edges.isEmpty()) {
+				return new RootDereferencer();
 			}
-			LOGGER.debug("Steps for {}: {}", path, steps);
+			return GeneratedClass.instantiate("DEREFERENCER", DereferencerRuntime.class, rawClass(sourceType).getClassLoader(), sourceFileOrigin, currier, cb -> {
+				cb.withMethodBody("get", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder, sourceFileOrigin);
+					generate_get(codeBuilder);
+					codeBuilder.areturn();
+				});
+				cb.withMethodBody("with", GeneratedClass.mtd(Object.class, Object.class, Reference.class, Object.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder, sourceFileOrigin);
+					generate_with(codeBuilder);
+					codeBuilder.areturn();
+				});
+				cb.withMethodBody("without", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder, sourceFileOrigin);
+					generate_without(codeBuilder);
+					codeBuilder.areturn();
+				});
+			});
 		}
 
-		/**
-		 * @param currentType the type within which {@code segment} is defined
-		 */
-		private Step newSegmentStep(Type currentType, String segment, int segmentNum) throws InvalidTypeException {
-			Class<?> currentClass = rawClass(currentType);
-			if (Catalog.class.isAssignableFrom(currentClass)) {
-				return new CatalogEntryStep(parameterType(currentType, Catalog.class, 0), segmentNum);
-			} else if (Listing.class.isAssignableFrom(currentClass)) {
-				return new ListingEntryStep(parameterType(currentType, Listing.class, 0), segmentNum);
-			} else if (SideTable.class.isAssignableFrom(currentClass)) {
-				Type keyType = parameterType(currentType, SideTable.class, 0);
-				Type targetType = parameterType(currentType, SideTable.class, 1);
-				return new SideTableEntryStep(keyType, targetType, segmentNum);
-			} else if (TaggedUnion.class.isAssignableFrom(currentClass)) {
-				Type caseSupertype = parameterType(currentType, TaggedUnion.class, 0);
-				Class<?> caseStaticClass = rawClass(caseSupertype);
-				Map<String, Type> typeMap = StateTreeSerializer.getTaggedUnionCaseMap(caseStaticClass);
-				Type targetType = typeMap.get(segment);
-				if (targetType == null) {
-					throw new InvalidTypeException("Invalid tag \"" + segment + "\" for TaggedUnion<" + caseStaticClass.getSimpleName() + ">: expected one of " + typeMap.keySet());
-				} else {
-					// The case's declared type may mention the case supertype's type variables.
-					return new TaggedUnionCaseStep(segment, resolveTypeVariables(targetType, caseSupertype));
-				}
-			} else if (StateTreeNode.class.isAssignableFrom(currentClass)) {
-				if (isParameterSegment(segment)) {
-					throw new InvalidTypeException("Invalid parameter location: expected a field of " + currentClass.getSimpleName());
-				}
-				Map<String, Method> getters = gettersForConstructorParameters(currentClass);
-
-				// We currently support getters that are not constructor parameters. Useful for
-				// "transient" fields that are actually computed dynamically, but they're also
-				// a bit complicated and problematic. If we drop support, we should throw
-				// InvalidTypeException here instead of adding the getter to the map. -pdoyle
-				getters.put(segment, getterMethod(currentClass, segment));
-
-				Step fieldStep = newFieldStep(segment, getters, ReferenceUtils.getCanonicalConstructor(currentClass), currentType);
-				Class<?> targetClass = rawClass(fieldStep.targetType());
-				if (Optional.class.isAssignableFrom(targetClass)) {
-					return new OptionalValueStep(parameterType(fieldStep.targetType(), Optional.class, 0), fieldStep);
-				} else if (Phantom.class.isAssignableFrom(targetClass)) {
-					return new PhantomValueStep(parameterType(fieldStep.targetType(), Phantom.class, 0), segment);
-				} else {
-					return fieldStep;
-				}
-			} else {
-				throw new InvalidTypeException("Can't reference contents of " + currentClass.getSimpleName());
-			}
-		}
-
-		@NonNull
-		private Step newFieldStep(String segment, Map<String, Method> getters, Constructor<?> constructor, Type containingType) {
-			if (USE_FIELD_STEP) {
-				return new FieldStep(segment, getters, constructor, containingType);
-			} else {
-				// FieldStep is technically redundant if we have CustomStep,
-				// though TBH the former is more understandable.
-				Method getter = getters.get(segment);
-				Type targetType = resolveTypeVariables(getter.getGenericReturnType(), containingType);
-				MethodHandle methodHandle_get;
-				MethodHandle methodHandle_with;
-				try {
-					methodHandle_get = MethodHandles.lookup().unreflect(getter);
-					methodHandle_with = methodHandle_with(segment, getters, constructor);
-				} catch (IllegalAccessException e) {
-					throw new IllegalStateException("Unable to access getter for " + segment, e);
-				}
-				return new CustomStep(
-					targetType,
-					segment,
-					methodHandle_get,
-					methodHandle_with
-				);
-			}
-		}
-
-		private MethodHandle methodHandle_with(String segment, Map<String, Method> getters, Constructor<?> constructor) throws IllegalAccessException {
-			MethodHandle result = MethodHandles.lookup().unreflectConstructor(constructor);
-			Parameter[] parameters = constructor.getParameters();
-			int[] permutation = new int[parameters.length]; // Note: all but one parameter will be left as zero
-			for (int i = 0; i < parameters.length; i++) {
-				Parameter p = parameters[i];
-				if (segment.equals(p.getName())) {
-					// This is the one parameter we just pass through
-					permutation[i] = 1;
-				} else {
-					MethodHandle getter = MethodHandles.lookup().unreflect(getters.get(p.getName()));
-					result = collectArguments(result, i, getter);
-				}
-			}
-			MethodType resultType = MethodType.methodType(
-				constructor.getDeclaringClass(),
-				constructor.getDeclaringClass(),
-				getters.get(segment).getReturnType());
-			return permuteArguments(result, resultType, permutation);
-		}
-
-		//
-		// Skeleton "generate" methods
-		//
-
-		@Override
-		protected void generate_get(CodeBuilder codeBuilder) {
+		private void generate_get(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
-			for (Step step : steps) {
-				step.generate_get(codeBuilder);
-				castTo(codeBuilder, step.targetClass());
+			for (int i = 0; i < edges.size(); i++) {
+				PathEdge edge = edges.get(i);
+				generateEdge_get(edge, codeBuilder, i);
+				castTo(codeBuilder, edge.targetClass());
 			}
 		}
 
-		@Override
-		protected void generate_with(CodeBuilder codeBuilder) {
+		private void generate_with(CodeBuilder codeBuilder) {
 			pushSegmentStack(codeBuilder);
-			pushNewValueObject(codeBuilder, lastStep().targetClass());
-			lastStep().generate_with(codeBuilder);
+			int lastIndex = edges.size() - 1;
+			PathEdge lastEdge = edges.get(lastIndex);
+			pushNewValueObject(codeBuilder, lastEdge.targetClass());
+			generateEdge_with(lastEdge, codeBuilder, lastIndex);
 			generateVineFoldingSequence(codeBuilder);
 		}
 
-		@Override
-		protected void generate_without(CodeBuilder codeBuilder) {
-			if (lastStep() instanceof DeletableStep d) {
-				pushSegmentStack(codeBuilder);
-				d.generate_without(codeBuilder);
-				generateVineFoldingSequence(codeBuilder);
-			} else if (lastStep() instanceof TaggedUnionCaseStep) {
-				pushReference(codeBuilder);
-				invoke(codeBuilder, THROW_CANNOT_DELETE_TAGGED_UNION_CASE);
-			} else {
-				pushSourceObject(codeBuilder, rawClass(sourceType));
-				pushReference(codeBuilder);
-				invoke(codeBuilder, INVALID_WITHOUT);
+		private void generate_without(CodeBuilder codeBuilder) {
+			int lastIndex = edges.size() - 1;
+			switch (edges.get(lastIndex)) {
+				case DeletableEdge deletable -> {
+					pushSegmentStack(codeBuilder);
+					generateEdge_without(deletable, codeBuilder, lastIndex);
+					generateVineFoldingSequence(codeBuilder);
+				}
+				case TaggedUnionCaseEdge _ -> {
+					pushReference(codeBuilder);
+					invoke(codeBuilder, THROW_CANNOT_DELETE_TAGGED_UNION_CASE);
+				}
+				case ComponentEdge _ -> {
+					pushSourceObject(codeBuilder, rawClass(sourceType));
+					pushReference(codeBuilder);
+					invoke(codeBuilder, INVALID_WITHOUT);
+				}
 			}
-		}
-
-		@Override
-		public Type targetType() {
-			return lastStep().targetType();
-		}
-
-		@Override
-		public boolean isDeletable() {
-			return lastStep() instanceof DeletableStep;
-		}
-
-		//
-		// Helpers called by the "build" methods
-		//
-
-		private Step lastStep() {
-			return steps.getLast();
 		}
 
 		/**
@@ -413,10 +268,10 @@ public final class PathCompiler {
 		 */
 		private void pushSegmentStack(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
-			for (Step step : steps.subList(0, steps.size() - 1)) {
-				dup(codeBuilder);
-				step.generate_get(codeBuilder);
-				castTo(codeBuilder, step.targetClass());
+			for (int i = 0; i < edges.size() - 1; i++) {
+				codeBuilder.dup();
+				generateEdge_get(edges.get(i), codeBuilder, i);
+				castTo(codeBuilder, edges.get(i).targetClass());
 			}
 		}
 
@@ -429,412 +284,133 @@ public final class PathCompiler {
 		 * Final stack: newSourceObject
 		 */
 		private void generateVineFoldingSequence(CodeBuilder codeBuilder) {
-			for (int i = steps.size() - 2; i >= 0; i--) {
-				Step step = steps.get(i);
-				castTo(codeBuilder, step.targetClass());
-				step.generate_with(codeBuilder);
+			for (int i = edges.size() - 2; i >= 0; i--) {
+				PathEdge edge = edges.get(i);
+				castTo(codeBuilder, edge.targetClass());
+				generateEdge_with(edge, codeBuilder, i);
 			}
 		}
 
-		//
-		// Fully-parameterized path calculation
-		//
-
-		@Override
-		public Path fullyParameterizedPath() {
-			String[] segments =
-				steps.stream()
-					.map(Step::fullyParameterizedPathSegment)
-					.toArray(String[]::new);
-			disambiguateDuplicateParameters(segments);
-			return Path.of(segments);
-		}
-
-		/**
-		 * Ensures that all parameter names are unique in the given array of segments
-		 * suffixing them with a number if necessary.
-		 */
-		private void disambiguateDuplicateParameters(String[] segments) {
-			Set<String> parametersAlreadyUsed = new HashSet<>();
-			for (int i = 0; i < segments.length; i++) {
-				String initialSegment = segments[i];
-				if (isParameterSegment(initialSegment)) {
-					String segment = initialSegment;
-
-					// As long as the segment is a dup, keep incrementing the suffix
-					for (
-						int suffix = 2;
-						!parametersAlreadyUsed.add(segment);
-						suffix++
-					) {
-						segment = initialSegment.substring(0, initialSegment.length() - 1) + "_" + suffix + "-";
-					}
-
-					segments[i] = segment;
+		private void generateEdge_without(DeletableEdge edge, CodeBuilder codeBuilder, int segmentNum) {
+			switch (edge) {
+				case OptionalEdge optional -> {
+					invoke(codeBuilder, OPTIONAL_EMPTY);
+					generateEdge_with(optional.componentEdge(), codeBuilder, segmentNum);
+				}
+				case PhantomEdge _ -> { }
+				case CatalogEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					invoke(codeBuilder, CATALOG_WITHOUT);
+				}
+				case ListingEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					invoke(codeBuilder, LISTING_WITHOUT);
+				}
+				case SideTableEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					invoke(codeBuilder, SIDE_TABLE_WITHOUT);
 				}
 			}
 		}
 
-		/**
-		 * @return the conventional name to use for a parameter of the given type
-		 */
-		private String pathParameterName(Type targetType) {
-			String name = rawClass(targetType).getSimpleName();
-			return "-"
-				+ name.substring(0, 1).toLowerCase(ROOT)
-				+ name.substring(1)
-				+ "-";
-		}
-
-
-		//
-		// Step implementations for the possible varieties of objects in the tree
-		//
-
-		@Value
-		class FieldStep implements Step {
-			String name;
-			Map<String, Method> gettersByName;
-			Constructor<?> constructor;
-			Type containingType;
-
-			private Method getter() { return gettersByName.get(name); }
-
-			@Override
-			public Type targetType() {
-				// The getter's return type may mention the enclosing type's variables.
-				var targetType = resolveTypeVariables(valueType(), containingType);
-				if (targetType instanceof Class<?> c) {
-					return boxedClass(c);
-				} else {
-					return targetType;
+		private void generateEdge_with(PathEdge edge, CodeBuilder codeBuilder, int segmentNum) {
+			switch (edge) {
+				case ComponentEdge component -> {
+					autoUnbox(codeBuilder, component.accessorReturnType());
+					invokeExact(codeBuilder, currier, component.methodHandle_with(), "with");
+				}
+				case OptionalEdge optional -> {
+					invoke(codeBuilder, OPTIONAL_OF);
+					generateEdge_with(optional.componentEdge(), codeBuilder, segmentNum);
+				}
+				case PhantomEdge _ -> {
+					codeBuilder.pop();
+					codeBuilder.pop();
+					pushReference(codeBuilder);
+					invoke(codeBuilder, THROW_CANNOT_REPLACE_PHANTOM);
+				}
+				case CatalogEntryEdge _ -> invoke(codeBuilder, CATALOG_WITH);
+				case ListingEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					codeBuilder.swap();
+					invoke(codeBuilder, LISTING_WITH);
+				}
+				case SideTableEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					codeBuilder.swap();
+					invoke(codeBuilder, SIDE_TABLE_WITH);
+				}
+				case TaggedUnionCaseEdge taggedUnionCase -> {
+					codeBuilder.loadConstant(taggedUnionCase.tag());
+					pushReference(codeBuilder);
+					invoke(codeBuilder, TAGGED_UNION_WITH);
 				}
 			}
+		}
 
-			public Type valueType() { return getter().getGenericReturnType(); }
-
-			@Override public String fullyParameterizedPathSegment() { return name; }
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				invoke(codeBuilder, getter());
-				autoBox(codeBuilder, valueType());
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				autoUnbox(codeBuilder, valueType());
-
-				// This is too complex to do on the stack. Put what we need in local variables.
-				LocalVariable newValue = popToLocal(codeBuilder);
-				LocalVariable originalObject = popToLocal(codeBuilder);
-
-				// Create a blank instance of the class
-				codeBuilder.new_(GeneratedClass.cd(constructor.getDeclaringClass()));
-
-				// Make a copy of the object reference to pass to the constructor;
-				// the original will be the result we're returning.
-				codeBuilder.dup();
-
-				// Push constructor parameters and invoke
-				for (Parameter parameter : constructor.getParameters()) {
-					if (parameter.getName().equals(name)) {
-						// This is the parameter we're substituting
-						codeBuilder.loadLocal(REFERENCE, newValue.slot());
-					} else {
-						// All other parameter values come from originalObject
-						codeBuilder.loadLocal(REFERENCE, originalObject.slot());
-						invoke(codeBuilder, gettersByName.get(parameter.getName()));
-					}
+		private void generateEdge_get(PathEdge edge, CodeBuilder codeBuilder, int segmentNum) {
+			switch (edge) {
+				case ComponentEdge component -> {
+					invokeExact(codeBuilder, currier, component.methodHandle_get(), "get");
+					autoBox(codeBuilder, component.accessorReturnType());
 				}
-				Codegen.invoke(codeBuilder, constructor);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + name + ")";
-			}
-		}
-
-		@Value
-		class CatalogEntryStep implements DeletableStep {
-			Type targetType;
-			int segmentNum;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return pathParameterName(targetType);
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, CATALOG_GET);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				invoke(codeBuilder, CATALOG_WITH);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				invoke(codeBuilder, CATALOG_WITHOUT);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + segmentNum + ")";
-			}
-		}
-
-		@Value
-		class ListingEntryStep implements DeletableStep {
-			Type entryType;
-			int segmentNum;
-
-			/**
-			 * A reference to a listing entry points at a {@link ListingEntry},
-			 * not the Listing's entry type.
-			 */
-			@Override
-			public Type targetType() {
-				return ListingEntry.class;
-			}
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return pathParameterName(entryType);
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, LISTING_GET);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				swap(codeBuilder);
-				invoke(codeBuilder, LISTING_WITH);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				invoke(codeBuilder, LISTING_WITHOUT);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + segmentNum + ")";
-			}
-		}
-
-		@Value
-		class SideTableEntryStep implements DeletableStep {
-			Type keyType;
-			Type targetType;
-			int segmentNum;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return pathParameterName(keyType);
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, SIDE_TABLE_GET);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				swap(codeBuilder);
-				invoke(codeBuilder, SIDE_TABLE_WITH);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
-				pushIdAt(codeBuilder, segmentNum);
-				invoke(codeBuilder, SIDE_TABLE_WITHOUT);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + segmentNum + ")";
-			}
-		}
-
-		@Value
-		class OptionalValueStep implements DeletableStep {
-			Type targetType;
-			Step fieldStep;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return fieldStep.fullyParameterizedPathSegment();
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				fieldStep.generate_get(codeBuilder);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, OPTIONAL_OR_THROW);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				invoke(codeBuilder, OPTIONAL_OF);
-				fieldStep.generate_with(codeBuilder);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
-				invoke(codeBuilder, OPTIONAL_EMPTY);
-				fieldStep.generate_with(codeBuilder);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + fieldStep + ")";
-			}
-		}
-
-		@Value
-		class PhantomValueStep implements DeletableStep {
-			Type targetType;
-			String name;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return name;
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				pop(codeBuilder);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, THROW_NONEXISTENT_ENTRY);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				pop(codeBuilder);
-				pop(codeBuilder);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, THROW_CANNOT_REPLACE_PHANTOM);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder) { /* No effect */ }
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + name + ")";
-			}
-		}
-
-		/**
-		 * A path segment naming a case of a {@link TaggedUnion}.
-		 * <p>
-		 * Not a {@link DeletableStep}: a union must always have exactly one case, so
-		 * deleting the case itself is rejected. Its contents are ordinary nodes, and
-		 * the steps beyond this one handle them normally.
-		 */
-		@Value
-		class TaggedUnionCaseStep implements Step {
-			String name;
-			Type targetType;
-
-			@Override
-			public Type targetType() {
-				return targetType;
-			}
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return name;
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				// Regardless of which case we select from a {@link works.bosk.TaggedUnion},
-				// we always just call {@link TaggedUnion#value()}.
-				Codegen.invoke(codeBuilder, TAGGED_UNION_VALUE);
-
-				// On a tag mismatch, report nonexistent
-				codeBuilder.loadConstant(name);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, TAG_CHECK);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				// Stack: the old TaggedUnion, then the new case value.
-				// The helper verifies the tag and supplies a new TaggedUnion.
-				codeBuilder.loadConstant(name);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, TAGGED_UNION_WITH);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + name + ")";
-			}
-		}
-
-		@Value
-		class CustomStep implements Step {
-			Type valueType;
-			String fullyParameterizedPathSegment;
-			MethodHandle handle_get;
-			MethodHandle handle_with;
-
-			@Override
-			public Type targetType() {
-				if (valueType instanceof Class<?> c) {
-					return boxedClass(c);
-				} else {
-					return valueType;
+				case OptionalEdge optional -> {
+					generateEdge_get(optional.componentEdge(), codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, OPTIONAL_OR_THROW);
+				}
+				case PhantomEdge _ -> {
+					codeBuilder.pop();
+					pushReference(codeBuilder);
+					invoke(codeBuilder, THROW_NONEXISTENT_ENTRY);
+				}
+				case CatalogEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, CATALOG_GET);
+				}
+				case ListingEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, LISTING_GET);
+				}
+				case SideTableEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, SIDE_TABLE_GET);
+				}
+				case TaggedUnionCaseEdge taggedUnionCase -> {
+					invoke(codeBuilder, TAGGED_UNION_VALUE);
+					codeBuilder.loadConstant(taggedUnionCase.tag());
+					pushReference(codeBuilder);
+					invoke(codeBuilder, TAG_CHECK);
 				}
 			}
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return fullyParameterizedPathSegment;
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				invokeExact(codeBuilder, currier, handle_get, "get");
-				autoBox(codeBuilder, valueType);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				autoUnbox(codeBuilder, valueType);
-				invokeExact(codeBuilder, currier, handle_with, "with");
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName();
-			}
 		}
 
+		private void pushSourceObject(CodeBuilder codeBuilder, Class<?> expectedType) {
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(0));
+			castTo(codeBuilder, expectedType);
+		}
+
+		private void pushNewValueObject(CodeBuilder codeBuilder, Class<?> expectedType) {
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(2));
+			castTo(codeBuilder, expectedType);
+		}
+
+		private void pushIdAt(CodeBuilder codeBuilder, int segmentNum) {
+			pushReference(codeBuilder);
+			codeBuilder.loadConstant(segmentNum);
+			invoke(codeBuilder, REFERENCE_ID_AT);
+		}
+
+		private void pushReference(CodeBuilder codeBuilder) {
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(1));
+		}
 	}
 
 	/**
 	 * Special-purpose {@link Dereferencer} for the empty path.
-	 * This peels off a corner case so {@link StepwiseDereferencerBuilder} doesn't
-	 * need to deal with it.
 	 */
 	private static final class RootDereferencer implements Dereferencer {
 		@Override
@@ -852,82 +428,4 @@ public final class PathCompiler {
 			return DereferencerRuntime.invalidWithout(source, ref);
 		}
 	}
-
-	private final DereferencerBuilder ROOT_BUILDER = new DereferencerBuilder() {
-		@Override
-		public Type targetType() {
-			return sourceType;
-		}
-
-		@Override
-		public Path fullyParameterizedPath() {
-			return Path.empty();
-		}
-
-		@Override
-		public boolean isDeletable() {
-			return false;
-		}
-
-		@Override
-		public Dereferencer buildInstance() {
-			return new RootDereferencer();
-		}
-	};
-
-	//
-	// Reflection performed once during initialization
-	//
-
-	static final Method CATALOG_GET, CATALOG_WITH, CATALOG_WITHOUT;
-	static final Method LISTING_GET, LISTING_WITH, LISTING_WITHOUT;
-	static final Method SIDE_TABLE_GET, SIDE_TABLE_WITH, SIDE_TABLE_WITHOUT;
-	static final Method OPTIONAL_OF, OPTIONAL_OR_THROW, OPTIONAL_EMPTY;
-	static final Method TAGGED_UNION_VALUE, TAGGED_UNION_WITH, TAG_CHECK;
-	static final Method THROW_NONEXISTENT_ENTRY, THROW_CANNOT_REPLACE_PHANTOM, THROW_CANNOT_DELETE_TAGGED_UNION_CASE;
-	static final Method INSTANCEOF_OR_NONEXISTENT, INVALID_WITHOUT;
-
-	static {
-		try {
-			CATALOG_GET = DereferencerRuntime.class.getDeclaredMethod("catalogEntryOrThrow", Catalog.class, Identifier.class, Reference.class);
-			CATALOG_WITH = Catalog.class.getDeclaredMethod("with", Entity.class);
-			CATALOG_WITHOUT = Catalog.class.getDeclaredMethod("without", Identifier.class);
-			INSTANCEOF_OR_NONEXISTENT = DereferencerRuntime.class.getDeclaredMethod("instanceofOrNonexistent", Object.class, Class.class, Reference.class);
-			LISTING_GET = DereferencerRuntime.class.getDeclaredMethod("listingEntryOrThrow", Listing.class, Identifier.class, Reference.class);
-			LISTING_WITH = DereferencerRuntime.class.getDeclaredMethod("listingWith", Listing.class, Identifier.class, Object.class);
-			LISTING_WITHOUT = Listing.class.getDeclaredMethod("withoutID", Identifier.class);
-			SIDE_TABLE_GET = DereferencerRuntime.class.getDeclaredMethod("sideTableEntryOrThrow", SideTable.class, Identifier.class, Reference.class);
-			SIDE_TABLE_WITH = SideTable.class.getDeclaredMethod("with", Identifier.class, Object.class);
-			SIDE_TABLE_WITHOUT = SideTable.class.getDeclaredMethod("without", Identifier.class);
-			OPTIONAL_OF = Optional.class.getDeclaredMethod("ofNullable", Object.class);
-			OPTIONAL_OR_THROW = DereferencerRuntime.class.getDeclaredMethod("optionalOrThrow", Optional.class, Reference.class);
-			OPTIONAL_EMPTY = Optional.class.getDeclaredMethod("empty");
-			TAGGED_UNION_VALUE = TaggedUnion.class.getDeclaredMethod("value");
-			TAGGED_UNION_WITH = DereferencerRuntime.class.getDeclaredMethod("taggedUnionWith", Object.class, TaggedUnionCase.class, String.class, Reference.class);
-			TAG_CHECK = DereferencerRuntime.class.getDeclaredMethod("tagCheck", TaggedUnionCase.class, String.class, Reference.class);
-			THROW_NONEXISTENT_ENTRY = DereferencerRuntime.class.getDeclaredMethod("throwNonexistentEntry", Reference.class);
-			THROW_CANNOT_REPLACE_PHANTOM = DereferencerRuntime.class.getDeclaredMethod("throwCannotReplacePhantom", Reference.class);
-			THROW_CANNOT_DELETE_TAGGED_UNION_CASE = DereferencerRuntime.class.getDeclaredMethod("throwCannotDeleteTaggedUnionCase", Reference.class);
-			INVALID_WITHOUT = DereferencerRuntime.class.getDeclaredMethod("invalidWithout", Object.class, Reference.class);
-		} catch (NoSuchMethodException e) {
-			throw new AssertionError(e);
-		}
-	}
-
-	private static List<Path> pathList() {
-		List<Path> result = synchronizedList(new ArrayList<>());
-		if (LOGGER.isTraceEnabled()) {
-			Runtime.getRuntime().addShutdownHook(new Thread(() ->
-				LOGGER.trace("keepAliveFullyParameterizedPaths:{}",
-					result.stream()
-						.map(Path::urlEncoded)
-						.sorted()
-						.collect(joining("\n\t", "\n\t", "")))));
-		}
-		return result;
-	}
-
-	private static final Logger LOGGER = LoggerFactory.getLogger(PathCompiler.class);
-
-	private static final boolean USE_FIELD_STEP = false;
 }

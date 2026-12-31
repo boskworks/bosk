@@ -85,6 +85,15 @@ The usual Gradle commands, plus:
   Runtime-class handling silently drops type arguments, and because it only misbehaves for generic
   types, the mistake is easy to miss.
 
+### Naming
+
+- Underscores are used rarely:
+  - Test methods, like `scenario_expectation`.
+  - When the literal name of another identifier is used in our identifier, use underscores to delimit the quoted identifier;
+    for example, `generate_someMethod` generates a method called `someMethod`.
+  - Other situations where documented; for example, boson uses leading underscores to distinguish methods that
+    _do_ something from methods that _emit code to do something_.
+
 ### Code ordering
 - Generally, in a class, instance fields come first, followed by shared mutable state (i.e. static fields, even if the reference is final), then constructors, then methods in use-before-declaration order
 - Internal constants (static final) and the logger go at the bottom
@@ -116,6 +125,9 @@ The module names follow the same conventions as package names.
 
 Consider `RuntimeException` to be abstract and throw the appropriate subtype:
 often `IllegalStateException` but consider whether others are more appropriate.
+
+Exception messages are not part of a component's contract,
+so a refactoring commit may adjust their wording along with the API it describes.
 
 We use checked exceptions to help avoid bugs, except where they'd place undue burden on the user.
 Our internal exceptions are usually checked so the compiler can ensure we handle them.
@@ -156,6 +168,9 @@ Log output at debug level and above is bounded:
 don't log a collection, a document, or any other value whose size grows with the data.
 Log a count instead.
 Trace-level messages can be as verbose as you like.
+It is fine to commit a trace call commented out if leaving it active would carry a measurable cost,
+especially on a hot path;
+keep the `isTraceEnabled()` guard inside the comment so re-enabling it does not evaluate the expensive arguments.
 
 ### Comments
 
@@ -199,6 +214,7 @@ These are the repository's commit conventions for shaping and tidying a branch.
 - Each **logical change** gets its own commit: one commit per bug fix (fix + test), one per refactoring, one per feature.
 - Preparatory refactoring commits should start their summary with `Refactor: `, which is reserved for pure code rearrangements: a refactoring must never change behaviour. If a commit changes behaviour, even as a step toward the goal, it is a feature or a bug fix, not a refactor.
 - Fixes for pre-existing bugs can start their summary with `Fix: `.
+- Commits that only change comments, javadocs, or documentation should start their summary with `Docs: `.
 - Tests belong in the same commit as the code that motivated them (not in a separate "Tests" commit).
 - The commit that introduces a new feature should also introduce at least one real use of it, so the commit is self-contained and testable. Don't land an API in one commit and its first caller in another. The exception to this rule is a facility that is clearly generally useful on its own, such as a general-purpose utility, which needs no motivating caller.
 - Commits should be in this overall order:
@@ -210,6 +226,7 @@ These are the repository's commit conventions for shaping and tidying a branch.
 - Mechanical refactorings (eg. using an IDE) should be in their own commit describing what they do in enough detail that they could be repeated if necessary.
 - Each commit should have correct spotless formatting.
 - Each commit should pass all tests unless it's marked as WIP or is explicitly doing test-driven development.
+- A single-line summary is enough when it already says what changed and why; don't add a body just to restate it. Use the body for motivation, scope, or consequences that the summary cannot fit.
 - For multi-line commit messages, the first line (the summary) should end with a period.
 - Single-line commit messages should not end with a period.
 
@@ -313,4 +330,9 @@ These are the repository's PR description conventions.
   type-driven: it is parsing, and the declared datatypes describe the grammar. Main code may not
   call `writerFor` or `ObjectWriter.forType`; the build forbids them.
 - Even when the bosk state is persisted (say, in MongoDB), the in-memory state tree is a _replica_, not a cache, and is always available.
+- Avoid caches. A cache makes performance depend on workload shape, reuse, and tuning:
+  it can look good in a benchmark while hitting capacity limits or cascading failures when production load changes.
+  Prefer designs whose steady-state cost is fast and bounded by construction,
+  such as memoizing deterministic results of pure computations or precomputing values when immutable objects are built.
+  Reserve the word "cache" for actual caches with this workload-dependent character.
 - Prefer `if (x) { ... } else { ... }` over `if (!x) { ... } else { ... }` to avoid the double-negative `else` branch.

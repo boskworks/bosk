@@ -27,8 +27,9 @@ public sealed interface RootReference<R>
 	 * which mostly occurs in reusable, highly generalized "framework-style" code.
 	 *
 	 * <p>
-	 * This method is slow and expensive (possibly tens of milliseconds)
-	 * but the returned object is efficient.
+	 * This method is slow and expensive (possibly tens of milliseconds), but the returned
+	 * object is efficient: it performs path parsing and analysis during setup, and its
+	 * references share interned path prefixes.
 	 * This is intended to be called during initialization, in order to (for example)
 	 * initialize singletons for dependency injection.
 	 *

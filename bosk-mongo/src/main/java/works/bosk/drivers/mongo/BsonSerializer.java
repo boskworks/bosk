@@ -402,7 +402,7 @@ public final class BsonSerializer extends StateTreeSerializer {
 			public Reference<?> decode(BsonReader reader, DecoderContext decoderContext) {
 				String urlEncoded = reader.readString();
 				try {
-					return boskInfo.rootReference().then(Object.class, Path.parse(urlEncoded));
+					return boskInfo.rootReference().then(Object.class, Path.from(urlEncoded));
 				} catch (InvalidTypeException e) {
 					throw new UnexpectedPathException(e);
 				}

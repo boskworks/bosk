@@ -400,7 +400,7 @@ public class BosonSerializer extends StateTreeSerializer {
 					@SuppressWarnings("unchecked")
 					public CatalogReference<E> fromRepresentation(String str) {
 						try {
-							return (CatalogReference<E>) bosk.rootReference().thenCatalog(Entity.class, Path.parse(str));
+							return (CatalogReference<E>) bosk.rootReference().thenCatalog(Entity.class, Path.from(str));
 						} catch (InvalidTypeException e) {
 							throw new IllegalArgumentException("Failed to parse Reference path: " + str, e);
 						}
@@ -421,7 +421,7 @@ public class BosonSerializer extends StateTreeSerializer {
 					@SuppressWarnings("unchecked")
 					public ListingReference<E> fromRepresentation(String str) {
 						try {
-							return (ListingReference<E>) bosk.rootReference().thenListing(Entity.class, Path.parse(str));
+							return (ListingReference<E>) bosk.rootReference().thenListing(Entity.class, Path.from(str));
 						} catch (InvalidTypeException e) {
 							throw new IllegalArgumentException("Failed to parse Reference path: " + str, e);
 						}
@@ -442,7 +442,7 @@ public class BosonSerializer extends StateTreeSerializer {
 					@SuppressWarnings("unchecked")
 					public SideTableReference<E,T> fromRepresentation(String str) {
 						try {
-							return (SideTableReference<E,T>) bosk.rootReference().thenSideTable(Entity.class, Object.class, Path.parse(str));
+							return (SideTableReference<E,T>) bosk.rootReference().thenSideTable(Entity.class, Object.class, Path.from(str));
 						} catch (InvalidTypeException e) {
 							throw new IllegalArgumentException("Failed to parse Reference path: " + str, e);
 						}
@@ -464,7 +464,7 @@ public class BosonSerializer extends StateTreeSerializer {
 					@SuppressWarnings("unchecked")
 					public Reference<T> fromRepresentation(String str) {
 						try {
-							return (Reference<T>) bosk.rootReference().then(Object.class, Path.parse(str));
+							return (Reference<T>) bosk.rootReference().then(Object.class, Path.from(str));
 						} catch (InvalidTypeException e) {
 							throw new IllegalArgumentException("Failed to parse Reference path: " + str, e);
 						}

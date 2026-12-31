@@ -402,7 +402,7 @@ public final class JacksonSerializer extends StateTreeSerializer {
 				@Override
 				public Reference<?> deserialize(JsonParser p, DeserializationContext ctxt) {
 					try {
-						return boskInfo.rootReference().then(Object.class, Path.parse(expectString(p, ctxt, Reference.class)));
+						return boskInfo.rootReference().then(Object.class, Path.from(expectString(p, ctxt, Reference.class)));
 					} catch (InvalidTypeException e) {
 						throw new UnexpectedPathException(e);
 					}

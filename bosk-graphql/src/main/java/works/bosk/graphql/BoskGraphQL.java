@@ -1026,7 +1026,7 @@ public class BoskGraphQL {
 			public Path parseValue(Object input, GraphQLContext context, Locale locale) {
 				if (input instanceof String s) {
 					try {
-						return Path.parse(s);
+						return Path.from(s);
 					} catch (MalformedPathException e) {
 						throw new CoercingParseValueException("Invalid path: " + s, e);
 					}
@@ -1040,7 +1040,7 @@ public class BoskGraphQL {
 			public Path parseLiteral(Value<?> input, CoercedVariables variables, GraphQLContext context, Locale locale) {
 				if (input instanceof StringValue sv && sv.getValue() != null) {
 					try {
-						return Path.parse(sv.getValue());
+						return Path.from(sv.getValue());
 					} catch (MalformedPathException e) {
 						throw new CoercingParseLiteralException("Invalid path: " + sv.getValue(), e);
 					}

@@ -124,7 +124,7 @@ class BsonFormatterTest {
 		@ParameterizedTest
 		@MethodSource("pathArgumentSource")
 		void testDottedFieldNameOf(String boskPath, String dottedFieldName) throws InvalidTypeException {
-			Reference<?> reference = bosk.rootReference().then(Object.class, Path.parse(boskPath));
+			Reference<?> reference = bosk.rootReference().then(Object.class, Path.from(boskPath));
 			String actual = BsonFormatter.dottedFieldNameOf(reference, bosk.rootReference());
 			assertEquals(dottedFieldName, actual);
 			//assertThrows(AssertionError.class, ()-> MongoDriver.dottedFieldNameOf(reference, catalogReference.then(Identifier.from("whoopsie"))));
@@ -133,7 +133,7 @@ class BsonFormatterTest {
 		@ParameterizedTest
 		@MethodSource("pathArgumentSource")
 		void testReferenceTo(String boskPath, String dottedFieldName) throws InvalidTypeException {
-			Reference<?> expected = bosk.rootReference().then(Object.class, Path.parse(boskPath));
+			Reference<?> expected = bosk.rootReference().then(Object.class, Path.from(boskPath));
 			Reference<?> actual = BsonFormatter.referenceTo(dottedFieldName, bosk.rootReference());
 			assertEquals(expected, actual);
 			assertEquals(expected.path(), actual.path());
@@ -162,7 +162,7 @@ class BsonFormatterTest {
 		}
 
 		private String dotted(String path, int pathLength) throws InvalidTypeException {
-			Reference<?> reference = bosk.rootReference().then(Object.class, Path.parseParameterized(path));
+			Reference<?> reference = bosk.rootReference().then(Object.class, Path.fromParameterized(path));
 			return BsonFormatter.dottedFieldNameOf(reference, pathLength, bosk.rootReference());
 		}
 	}

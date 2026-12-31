@@ -59,23 +59,25 @@ Your application state takes the form of a tree of immutable node objects that y
 The `Bosk` object keeps track of the root node, and the other nodes can be reached by traversing the tree from the root.
 
 #### Paths and References
-A node is identified by the sequence of steps required to reach that node from the root node.
-The step sequence can be represented as a slash-delimited _path_ string;
+A node is identified by the sequence of path segments required to reach that node from the root node.
+A path segment names a record component of the node at that point in the path;
+computed getters and other methods are not addressable.
+The segment sequence can be represented as a slash-delimited _path_ string;
 for example, the path `"/a/b"` represents the node reached by calling `root.a().b()`.
 All paths start with a slash.
 
 ##### Path objects
 
-A `Path` object is the parsed form of a path string.
+A `Path` object is a sequence of decoded path segments.
 They can be created in three ways:
-1. The `Path.parse` method accepts a slash-delimited path string. The segments of the path must be URL-encoded.
+1. The `Path.from` method accepts a slash-delimited path string. The segments of the path must be URL-encoded.
 2. The `Path.of` method accepts a sequence of segment strings. The segments are not URL-encoded.
 3. The `Path.then` method extends a path with additional trailing segments, also not URL-encoded.
 
 For example, the following three `Path` objects are identical:
-- `Path.parse("/media/films/Star%20Wars")`
+- `Path.from("/media/films/Star%20Wars")`
 - `Path.of("media", "films", "Star Wars")`
-- `Path.of("media", films").then("Star Wars")`
+- `Path.of("media", "films").then("Star Wars")`
 
 Percent-encoding follows RFC 3986: a space is `%20`, and a `+` in a path segment is a literal plus sign.
 
@@ -392,7 +394,7 @@ Parameters are delimited by a hyphen character `-`, chosen because it survives U
 An example:
 
 ``` java
-Reference<City> anyCity = bosk.reference(City.class, Path.parseParameterized(
+Reference<City> anyCity = bosk.reference(City.class, Path.fromParameterized(
 	"/planets/-planet-/cities/-city-"));
 ```
 
@@ -571,7 +573,7 @@ A hook's scope can be a parameterized reference, in which case it will be called
 Suppose your bosk has a field declared as follows:
 
 ``` java
-final Reference<ExampleWidget> anyWidget = reference(ExampleWidget.class, Path.parseParameterized(
+final Reference<ExampleWidget> anyWidget = reference(ExampleWidget.class, Path.fromParameterized(
 	"/widgets/-widget-"));
 ```
 
@@ -1489,7 +1491,7 @@ _Node_: An object in the state tree.
 
 _Notification_: The record of an update, queued for the hooks that had been registered when it was applied. Expanding it produces the hook calls for that update.
 
-_Path_: The sequence of fields that reaches a particular state tree node starting from the tree's root node.
+_Path_: The sequence of path segments that reaches a particular state tree node starting from the tree's root node.
 
 _Parameter_: A path segment that can be substituted for an `Identifier`.
 

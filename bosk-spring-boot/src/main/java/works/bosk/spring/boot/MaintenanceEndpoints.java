@@ -210,7 +210,7 @@ public class MaintenanceEndpoints {
 			return bosk.rootReference();
 		}
 		try {
-			return bosk.rootReference().then(Object.class, Path.parse(path));
+			return bosk.rootReference().then(Object.class, Path.from(path));
 		} catch (InvalidTypeException e) {
 			throw new ResponseStatusException(NOT_FOUND, "Invalid path: " + path, e);
 		}

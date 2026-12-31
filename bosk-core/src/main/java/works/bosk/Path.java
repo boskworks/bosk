@@ -28,7 +28,7 @@ import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
 
 /**
- * Represents a sequence of steps from one object to another object via fields.
+ * Represents a sequence of steps from one object to another object in a state tree.
  *
  * <p>
  * {@link MalformedPathException} is thrown for syntactically nonsensical paths,
@@ -54,6 +54,8 @@ public abstract class Path implements Iterable<String> {
 	public final boolean isEmpty() { return length() == 0; }
 
 	/**
+	 * Returns the Path represented by a URL-encoded string.
+	 *
 	 * @param urlEncoded A string representation of the path with the segments
 	 * URLEncoded and separated by slashes. Percent-encoding follows RFC 3986:
 	 * a space is {@code %20}, and a {@code +} is a literal plus sign.
@@ -65,28 +67,32 @@ public abstract class Path implements Iterable<String> {
 	 *
 	 * @throws MalformedPathException if the given string does not begin with
 	 * a slash, or if it contains any segments that are invalid according to
-	 * {@link #validParsedSegment(String)}.
+	 * {@link #validPathStringSegment(String)}.
 	 */
-	public static Path parse(String urlEncoded) {
-		return parseAndValidateSegments(urlEncoded, Path::validParsedSegment);
+	public static Path from(String urlEncoded) {
+		return Path.of(pathSegments(urlEncoded, Path::validPathStringSegment));
 	}
 
 	/**
-	 * Like {@link #parse} but permits parameter segments.
+	 * Like {@link #from} but permits parameter segments.
 	 */
-	public static Path parseParameterized(String urlEncoded) {
-		return parseAndValidateSegments(urlEncoded, Path::validSegment);
+	public static Path fromParameterized(String urlEncoded) {
+		return Path.of(segmentsFromParameterized(urlEncoded));
 	}
 
-	private static Path parseAndValidateSegments(String urlEncoded, Function<String, String> validityChecker) {
+	static List<String> segmentsFromParameterized(String urlEncoded) {
+		return pathSegments(urlEncoded, Path::validSegment);
+	}
+
+	private static List<String> pathSegments(String urlEncoded, Function<String, String> validityChecker) {
 		if ("/".equals(urlEncoded)) {
-			return ROOT_PATH;
+			return List.of();
 		} else if (urlEncoded.startsWith("/")) {
 			String afterFirstSlash = urlEncoded.substring(1);
-			return Path.of(Stream.of(afterFirstSlash.split("/", Integer.MAX_VALUE))
+			return Stream.of(afterFirstSlash.split("/", Integer.MAX_VALUE))
 				.map(Path::decodeSegment)
 				.map(validityChecker)
-				.collect(toList()));
+				.collect(toList());
 		} else {
 			throw new MalformedPathException(format(Locale.ROOT, "Path must start with leading slash: \"%s\"", urlEncoded));
 		}
@@ -122,7 +128,7 @@ public abstract class Path implements Iterable<String> {
 	/**
 	 * @deprecated This method is ambiguous.
 	 * Call {@link #just} if you want a path with just one segment.
-	 * Call {@link #parse} if you want to supply a full URL-encoded path string.
+	 * Call {@link #from} if you want to supply a full URL-encoded path string.
 	 */
 	@Deprecated
 	@SuppressWarnings("unused")
@@ -363,11 +369,16 @@ public abstract class Path implements Iterable<String> {
 	}
 
 	/**
-	 * Parsing has slightly stronger rules than Paths created programmatically from separate segment strings.
+	 * Validates a decoded segment for use in a path string, rejecting parameter segments.
+	 * Path strings have slightly stronger rules than paths created programmatically from separate segment strings.
+	 *
+	 * @param segment a decoded path segment
+	 * @return {@code segment} if it is valid
+	 * @throws MalformedPathException if {@code segment} is a parameter segment or is otherwise invalid
 	 */
-	public static String validParsedSegment(String segment) {
+	public static String validPathStringSegment(String segment) {
 		if (isParameterSegment(segment)) {
-			throw new MalformedPathException("Parameter segment not permitted in parsed path string: \"" + segment + "\"");
+			throw new MalformedPathException("Parameter segment not permitted in path string: \"" + segment + "\"");
 		} else {
 			return validSegment(segment);
 		}
