@@ -215,7 +215,7 @@ public final class PathCompiler {
 		 *     <dt>Final stack</dt><dd>targetObject</dd>
 		 * </dl>
 		 */
-		void generate_get(CodeBuilder codeBuilder);
+		void generate_get(CodeBuilder codeBuilder, int segmentNum);
 
 		/**
 		 * <dl>
@@ -223,7 +223,7 @@ public final class PathCompiler {
 		 *     <dt>Final stack</dt><dd>newPenultimateObject</dd>
 		 * </dl>
 		 */
-		void generate_with(CodeBuilder codeBuilder);
+		void generate_with(CodeBuilder codeBuilder, int segmentNum);
 
 		default Class<?> targetClass() {
 			return rawClass(targetType());
@@ -240,7 +240,7 @@ public final class PathCompiler {
 		 *     <dt>Final stack</dt><dd>newPenultimateObject</dd>
 		 * </dl>
 		 */
-		void generate_without(CodeBuilder codeBuilder);
+		void generate_without(CodeBuilder codeBuilder, int segmentNum);
 	}
 
 	/**
@@ -264,7 +264,7 @@ public final class PathCompiler {
 			steps = new ArrayList<>();
 			Type currentType = sourceType;
 			for (int i = 0; i < path.length(); i++) {
-				Step step = newSegmentStep(currentType, path.segment(i), i);
+				Step step = newSegmentStep(currentType, path.segment(i));
 				steps.add(step);
 				currentType = step.targetType();
 			}
@@ -299,16 +299,16 @@ public final class PathCompiler {
 		/**
 		 * @param currentType the type within which {@code segment} is defined
 		 */
-		private Step newSegmentStep(Type currentType, String segment, int segmentNum) throws InvalidTypeException {
+		private Step newSegmentStep(Type currentType, String segment) throws InvalidTypeException {
 			Class<?> currentClass = rawClass(currentType);
 			if (Catalog.class.isAssignableFrom(currentClass)) {
-				return new CatalogEntryStep(parameterType(currentType, Catalog.class, 0), segmentNum);
+				return new CatalogEntryStep(parameterType(currentType, Catalog.class, 0));
 			} else if (Listing.class.isAssignableFrom(currentClass)) {
-				return new ListingEntryStep(parameterType(currentType, Listing.class, 0), segmentNum);
+				return new ListingEntryStep(parameterType(currentType, Listing.class, 0));
 			} else if (SideTable.class.isAssignableFrom(currentClass)) {
 				Type keyType = parameterType(currentType, SideTable.class, 0);
 				Type targetType = parameterType(currentType, SideTable.class, 1);
-				return new SideTableEntryStep(keyType, targetType, segmentNum);
+				return new SideTableEntryStep(keyType, targetType);
 			} else if (TaggedUnion.class.isAssignableFrom(currentClass)) {
 				Type caseSupertype = parameterType(currentType, TaggedUnion.class, 0);
 				Class<?> caseStaticClass = rawClass(caseSupertype);
@@ -392,23 +392,27 @@ public final class PathCompiler {
 
 		private void generate_get(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
-			for (Step step : steps) {
-				step.generate_get(codeBuilder);
+			for (int i = 0; i < steps.size(); i++) {
+				Step step = steps.get(i);
+				step.generate_get(codeBuilder, i);
 				castTo(codeBuilder, step.targetClass());
 			}
 		}
 
 		private void generate_with(CodeBuilder codeBuilder) {
 			pushSegmentStack(codeBuilder);
-			pushNewValueObject(codeBuilder, lastStep().targetClass());
-			lastStep().generate_with(codeBuilder);
+			int lastIndex = steps.size() - 1;
+			Step lastStep = steps.get(lastIndex);
+			pushNewValueObject(codeBuilder, lastStep.targetClass());
+			lastStep.generate_with(codeBuilder, lastIndex);
 			generateVineFoldingSequence(codeBuilder);
 		}
 
 		private void generate_without(CodeBuilder codeBuilder) {
+			int lastIndex = steps.size() - 1;
 			if (lastStep() instanceof DeletableStep d) {
 				pushSegmentStack(codeBuilder);
-				d.generate_without(codeBuilder);
+				d.generate_without(codeBuilder, lastIndex);
 				generateVineFoldingSequence(codeBuilder);
 			} else if (lastStep() instanceof TaggedUnionCaseStep) {
 				pushReference(codeBuilder);
@@ -448,9 +452,10 @@ public final class PathCompiler {
 		 */
 		private void pushSegmentStack(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
-			for (Step step : steps.subList(0, steps.size() - 1)) {
+			for (int i = 0; i < steps.size() - 1; i++) {
+				Step step = steps.get(i);
 				dup(codeBuilder);
-				step.generate_get(codeBuilder);
+				step.generate_get(codeBuilder, i);
 				castTo(codeBuilder, step.targetClass());
 			}
 		}
@@ -467,7 +472,7 @@ public final class PathCompiler {
 			for (int i = steps.size() - 2; i >= 0; i--) {
 				Step step = steps.get(i);
 				castTo(codeBuilder, step.targetClass());
-				step.generate_with(codeBuilder);
+				step.generate_with(codeBuilder, i);
 			}
 		}
 
@@ -589,7 +594,6 @@ public final class PathCompiler {
 		@Value
 		class CatalogEntryStep implements DeletableStep {
 			Type targetType;
-			int segmentNum;
 
 			@Override
 			public String fullyParameterizedPathSegment() {
@@ -597,33 +601,32 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
+			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				pushReference(codeBuilder);
 				invoke(codeBuilder, CATALOG_GET);
 			}
 
 			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
+			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				invoke(codeBuilder, CATALOG_WITH);
 			}
 
 			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
+			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				invoke(codeBuilder, CATALOG_WITHOUT);
 			}
 
 			@Override
 			public String toString() {
-				return getClass().getSimpleName() + "(" + segmentNum + ")";
+				return getClass().getSimpleName();
 			}
 		}
 
 		@Value
 		class ListingEntryStep implements DeletableStep {
 			Type entryType;
-			int segmentNum;
 
 			/**
 			 * A reference to a listing entry points at a {@link ListingEntry},
@@ -640,28 +643,28 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
+			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				pushReference(codeBuilder);
 				invoke(codeBuilder, LISTING_GET);
 			}
 
 			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
+			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				swap(codeBuilder);
 				invoke(codeBuilder, LISTING_WITH);
 			}
 
 			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
+			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				invoke(codeBuilder, LISTING_WITHOUT);
 			}
 
 			@Override
 			public String toString() {
-				return getClass().getSimpleName() + "(" + segmentNum + ")";
+				return getClass().getSimpleName();
 			}
 		}
 
@@ -669,7 +672,6 @@ public final class PathCompiler {
 		class SideTableEntryStep implements DeletableStep {
 			Type keyType;
 			Type targetType;
-			int segmentNum;
 
 			@Override
 			public String fullyParameterizedPathSegment() {
@@ -677,28 +679,28 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
+			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				pushReference(codeBuilder);
 				invoke(codeBuilder, SIDE_TABLE_GET);
 			}
 
 			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
+			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				swap(codeBuilder);
 				invoke(codeBuilder, SIDE_TABLE_WITH);
 			}
 
 			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
+			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
 				pushIdAt(codeBuilder, segmentNum);
 				invoke(codeBuilder, SIDE_TABLE_WITHOUT);
 			}
 
 			@Override
 			public String toString() {
-				return getClass().getSimpleName() + "(" + segmentNum + ")";
+				return getClass().getSimpleName();
 			}
 		}
 
@@ -713,22 +715,22 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				fieldStep.generate_get(codeBuilder);
+			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
+				fieldStep.generate_get(codeBuilder, segmentNum);
 				pushReference(codeBuilder);
 				invoke(codeBuilder, OPTIONAL_OR_THROW);
 			}
 
 			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
+			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				invoke(codeBuilder, OPTIONAL_OF);
-				fieldStep.generate_with(codeBuilder);
+				fieldStep.generate_with(codeBuilder, segmentNum);
 			}
 
 			@Override
-			public void generate_without(CodeBuilder codeBuilder) {
+			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
 				invoke(codeBuilder, OPTIONAL_EMPTY);
-				fieldStep.generate_with(codeBuilder);
+				fieldStep.generate_with(codeBuilder, segmentNum);
 			}
 
 			@Override
@@ -748,14 +750,14 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
+			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
 				pop(codeBuilder);
 				pushReference(codeBuilder);
 				invoke(codeBuilder, THROW_NONEXISTENT_ENTRY);
 			}
 
 			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
+			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				pop(codeBuilder);
 				pop(codeBuilder);
 				pushReference(codeBuilder);
@@ -763,7 +765,7 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_without(CodeBuilder codeBuilder) { /* No effect */ }
+			public void generate_without(CodeBuilder codeBuilder, int segmentNum) { /* No effect */ }
 
 			@Override
 			public String toString() {
@@ -794,7 +796,7 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
+			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
 				// Regardless of which case we select from a {@link works.bosk.TaggedUnion},
 				// we always just call {@link TaggedUnion#value()}.
 				Codegen.invoke(codeBuilder, TAGGED_UNION_VALUE);
@@ -806,7 +808,7 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
+			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				// Stack: the old TaggedUnion, then the new case value.
 				// The helper verifies the tag and supplies a new TaggedUnion.
 				codeBuilder.loadConstant(name);
@@ -842,13 +844,13 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
+			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
 				invokeExact(codeBuilder, currier, handle_get, "get");
 				autoBox(codeBuilder, valueType);
 			}
 
 			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
+			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				autoUnbox(codeBuilder, valueType);
 				invokeExact(codeBuilder, currier, handle_with, "with");
 			}
