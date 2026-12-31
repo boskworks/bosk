@@ -33,10 +33,14 @@ import works.bosk.StateTreeNode;
 import works.bosk.StateTreeSerializer;
 import works.bosk.TaggedUnion;
 import works.bosk.bytecode.Codegen;
+import works.bosk.bytecode.Currier;
+import works.bosk.bytecode.GeneratedClass;
 import works.bosk.exceptions.InvalidTypeException;
 
+import static java.lang.classfile.TypeKind.REFERENCE;
 import static java.lang.invoke.MethodHandles.collectArguments;
 import static java.lang.invoke.MethodHandles.permuteArguments;
+import static java.lang.reflect.AccessFlag.PUBLIC;
 import static java.util.Collections.synchronizedList;
 import static java.util.Collections.synchronizedMap;
 import static java.util.Locale.ROOT;
@@ -61,6 +65,7 @@ import static works.bosk.dereferencers.DereferencerMethods.LISTING_WITHOUT;
 import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_EMPTY;
 import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_OF;
 import static works.bosk.dereferencers.DereferencerMethods.OPTIONAL_OR_THROW;
+import static works.bosk.dereferencers.DereferencerMethods.REFERENCE_ID_AT;
 import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_GET;
 import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_WITH;
 import static works.bosk.dereferencers.DereferencerMethods.SIDE_TABLE_WITHOUT;
@@ -239,20 +244,21 @@ public final class PathCompiler {
 	}
 
 	/**
-	 * Implements {@link SkeletonDereferencerBuilder} by generating the {@link Dereferencer}
-	 * methods from a list of {@link Step} objects (which sort of serve as the "intermediate
-	 * representation" for this compiler).
+	 * Implements {@link DereferencerBuilder} by analyzing a path into resolved
+	 * {@link Step}s and generating the {@link Dereferencer} methods from them.
 	 */
-	private final class StepwiseDereferencerBuilder extends SkeletonDereferencerBuilder {
+	private final class StepwiseDereferencerBuilder implements DereferencerBuilder {
 		final List<Step> steps;
+		private final StackWalker.StackFrame sourceFileOrigin;
+		private final Currier currier = new Currier();
 
 		//
 		// Construction
 		//
 
 		public StepwiseDereferencerBuilder(Path path, StackWalker.StackFrame sourceFileOrigin) throws InvalidTypeException {
-			super("DEREFERENCER", rawClass(sourceType).getClassLoader(), sourceFileOrigin);
 			assert !path.isEmpty();
+			this.sourceFileOrigin = sourceFileOrigin;
 			steps = new ArrayList<>();
 			Type currentType = sourceType;
 			for (int i = 0; i < path.length(); i++) {
@@ -261,6 +267,29 @@ public final class PathCompiler {
 				currentType = step.targetType();
 			}
 			LOGGER.debug("Steps for {}: {}", path, steps);
+		}
+
+		@Override
+		public Dereferencer buildInstance() {
+			return GeneratedClass.instantiate("DEREFERENCER", DereferencerRuntime.class, rawClass(sourceType).getClassLoader(), sourceFileOrigin, currier, cb -> {
+				cb.withMethodBody("get", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder);
+					generate_get(codeBuilder);
+					codeBuilder.areturn();
+				});
+
+				cb.withMethodBody("with", GeneratedClass.mtd(Object.class, Object.class, Reference.class, Object.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder);
+					generate_with(codeBuilder);
+					codeBuilder.areturn();
+				});
+
+				cb.withMethodBody("without", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder);
+					generate_without(codeBuilder);
+					codeBuilder.areturn();
+				});
+			});
 		}
 
 		/**
@@ -357,8 +386,7 @@ public final class PathCompiler {
 		// Skeleton "generate" methods
 		//
 
-		@Override
-		protected void generate_get(CodeBuilder codeBuilder) {
+		private void generate_get(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
 			for (Step step : steps) {
 				step.generate_get(codeBuilder);
@@ -366,16 +394,14 @@ public final class PathCompiler {
 			}
 		}
 
-		@Override
-		protected void generate_with(CodeBuilder codeBuilder) {
+		private void generate_with(CodeBuilder codeBuilder) {
 			pushSegmentStack(codeBuilder);
 			pushNewValueObject(codeBuilder, lastStep().targetClass());
 			lastStep().generate_with(codeBuilder);
 			generateVineFoldingSequence(codeBuilder);
 		}
 
-		@Override
-		protected void generate_without(CodeBuilder codeBuilder) {
+		private void generate_without(CodeBuilder codeBuilder) {
 			if (lastStep() instanceof DeletableStep d) {
 				pushSegmentStack(codeBuilder);
 				d.generate_without(codeBuilder);
@@ -439,6 +465,62 @@ public final class PathCompiler {
 				castTo(codeBuilder, step.targetClass());
 				step.generate_with(codeBuilder);
 			}
+		}
+
+		//
+		// Code generation helpers
+		//
+
+		/**
+		 * Pushes the bosk root object onto the operand stack, and typecasts it to the given class.
+		 */
+		private void pushSourceObject(CodeBuilder codeBuilder, Class<?> expectedType) {
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(0)); // Parameter 0 is the Dereferencer object itself
+			castTo(codeBuilder, expectedType);
+		}
+
+		/**
+		 * Pushes the {@link Reference} object onto the operand stack.
+		 */
+		private void pushReference(CodeBuilder codeBuilder) {
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(1));
+		}
+
+		/**
+		 * For {@link Dereferencer#with}, pushes the <code>newValue</code> object onto the operand stack,
+		 * and typecasts it to the given class.
+		 */
+		private void pushNewValueObject(CodeBuilder codeBuilder, Class<?> expectedType) {
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(2));
+			castTo(codeBuilder, expectedType);
+		}
+
+		private void dup(CodeBuilder codeBuilder) { codeBuilder.dup(); }
+
+		private void swap(CodeBuilder codeBuilder) { codeBuilder.swap(); }
+
+		private void pop(CodeBuilder codeBuilder) { codeBuilder.pop(); }
+
+		private void castTo(CodeBuilder codeBuilder, Class<?> expectedType) {
+			Codegen.castTo(codeBuilder, expectedType);
+		}
+
+		private void pushInt(CodeBuilder codeBuilder, int value) {
+			codeBuilder.loadConstant(value);
+		}
+
+		private void invoke(CodeBuilder codeBuilder, Method method) {
+			Codegen.invoke(codeBuilder, method);
+		}
+
+		private void lineInfo(CodeBuilder codeBuilder) {
+			Codegen.lineInfo(codeBuilder, sourceFileOrigin);
+		}
+
+		private void pushIdAt(CodeBuilder codeBuilder, int segmentNum) {
+			pushReference(codeBuilder);
+			pushInt(codeBuilder, segmentNum);
+			invoke(codeBuilder, REFERENCE_ID_AT);
 		}
 
 		//
