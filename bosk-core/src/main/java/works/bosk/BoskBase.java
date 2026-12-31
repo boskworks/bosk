@@ -499,6 +499,8 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 	}
 
 	final class RootRef extends DefiniteReference<R> implements RootReference<R> {
+		private final ReferenceBuilder referenceBuilder = new ReferenceBuilder();
+
 		public RootRef(PathInfo pathInfo) {
 			super(Path.empty(), pathInfo);
 		}
@@ -599,7 +601,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		 */
 		@Override
 		public <T> T buildReferences(Class<T> refsClass) throws InvalidTypeException {
-			return ReferenceBuilder.buildReferences(refsClass, (Bosk<R>) BoskBase.this);
+			return referenceBuilder.buildReferences(refsClass, this);
 		}
 	}
 

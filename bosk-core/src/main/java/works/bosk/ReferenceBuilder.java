@@ -5,6 +5,8 @@ import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.NonNull;
 import works.bosk.annotations.ReferencePath;
 import works.bosk.bytecode.Currier;
@@ -19,9 +21,14 @@ import static works.bosk.bytecode.Codegen.invoke;
 import static works.bosk.bytecode.Codegen.lineInfo;
 import static works.bosk.bytecode.GeneratedClass.here;
 
-class ReferenceBuilder {
+final class ReferenceBuilder {
+	private final Map<String, Path> declaredPaths = new ConcurrentHashMap<>();
+	private final Map<DeclaredPathKey, Path> declaredPathPrefixes = new ConcurrentHashMap<>();
+
+	private record DeclaredPathKey(Path prefix, String segment) {}
+
 	@SuppressWarnings({"unchecked","rawtypes"})
-	static <T> T buildReferences(Class<T> refsClass, Bosk<?> bosk) throws InvalidTypeException {
+	<T> T buildReferences(Class<T> refsClass, RootReference<?> rootReference) throws InvalidTypeException {
 		if (refsClass.getTypeParameters().length >= 1) {
 			throw new InvalidTypeException(refsClass.getSimpleName()
 				+ " has type parameters, so its Reference types can't be resolved; use a class without type parameters");
@@ -40,19 +47,19 @@ class ReferenceBuilder {
 			Type targetType = parameterType(returnType, Reference.class, 0);
 			Reference<?> result;
 			try {
-				Path path = Path.fromParameterized(referencePath.value());
+				Path path = declaredPath(referencePath.value());
 				if (returnClass.equals(CatalogReference.class)) {
 					Type entryType = parameterType(returnType, CatalogReference.class, 0);
-					result = bosk.rootReference().thenCatalog((Class) rawClass(entryType), path);
+					result = rootReference.thenCatalog((Class) rawClass(entryType), path);
 				} else if (returnClass.equals(ListingReference.class)) {
 					Type entryType = parameterType(returnType, ListingReference.class, 0);
-					result = bosk.rootReference().thenListing((Class) rawClass(entryType), path);
+					result = rootReference.thenListing((Class) rawClass(entryType), path);
 				} else if (returnClass.equals(SideTableReference.class)) {
 					Type keyType = parameterType(returnType, SideTableReference.class, 0);
 					Type valueType = parameterType(returnType, SideTableReference.class, 1);
-					result = bosk.rootReference().thenSideTable((Class) rawClass(keyType), (Class) rawClass(valueType), path);
+					result = rootReference.thenSideTable((Class) rawClass(keyType), (Class) rawClass(valueType), path);
 				} else {
-					result = bosk.rootReference().then(rawClass(targetType), path);
+					result = rootReference.then(rawClass(targetType), path);
 				}
 			} catch (InvalidTypeException e) {
 				// Add some troubleshooting info for the user
@@ -99,6 +106,22 @@ class ReferenceBuilder {
 					});
 				}
 			});
+	}
+
+	private Path declaredPath(String pathString) {
+		return declaredPaths.computeIfAbsent(pathString, this::internDeclaredPath);
+	}
+
+	private Path internDeclaredPath(String pathString) {
+		Path result = Path.empty();
+		for (String segment : Path.segmentsFromParameterized(pathString)) {
+			result = internedThen(result, segment);
+		}
+		return result;
+	}
+
+	private Path internedThen(Path prefix, String segment) {
+		return declaredPathPrefixes.computeIfAbsent(new DeclaredPathKey(prefix, segment), _ -> prefix.then(segment));
 	}
 
 	private record MethodBinding(Method method, Reference<?> result) { }

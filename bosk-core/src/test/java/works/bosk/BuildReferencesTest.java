@@ -8,6 +8,7 @@ import works.bosk.libtesting.AbstractBoskTest;
 import works.bosk.libtesting.TestEntityBuilder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static works.bosk.BoskConfig.simpleDriver;
 
 public class BuildReferencesTest extends AbstractBoskTest {
@@ -29,6 +30,14 @@ public class BuildReferencesTest extends AbstractBoskTest {
 	@Test
 	void root() {
 		assertEquals(bosk.rootReference(), refs.root());
+	}
+
+	@Test
+	void paths_areSharedAcrossCallsAndPrefixes() throws InvalidTypeException {
+		Refs moreRefs = bosk.buildReferences(Refs.class);
+		assertSame(refs.anyEntity().path(), moreRefs.anyEntity().path());
+		assertSame(refs.anyEntity().path().truncatedTo(1), refs.children(parentID).path().truncatedTo(1));
+		assertSame(refs.anyEntity().path().truncatedTo(1), refs.entity(parentID).path().truncatedTo(1));
 	}
 
 	@Test
