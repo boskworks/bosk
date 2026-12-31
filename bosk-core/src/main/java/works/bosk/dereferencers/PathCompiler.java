@@ -16,13 +16,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import lombok.Value;
-import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import works.bosk.Catalog;
 import works.bosk.Listing;
-import works.bosk.ListingEntry;
 import works.bosk.Path;
 import works.bosk.Phantom;
 import works.bosk.Reference;
@@ -41,7 +38,6 @@ import static java.lang.invoke.MethodHandles.permuteArguments;
 import static java.lang.reflect.AccessFlag.PUBLIC;
 import static java.util.Collections.synchronizedList;
 import static java.util.Collections.synchronizedMap;
-import static java.util.Locale.ROOT;
 import static java.util.stream.Collectors.joining;
 import static works.bosk.Path.isParameterSegment;
 import static works.bosk.ReferenceUtils.getterMethod;
@@ -76,6 +72,14 @@ import static works.bosk.dereferencers.DereferencerMethods.TAG_CHECK;
 import static works.bosk.dereferencers.DereferencerMethods.THROW_CANNOT_DELETE_TAGGED_UNION_CASE;
 import static works.bosk.dereferencers.DereferencerMethods.THROW_CANNOT_REPLACE_PHANTOM;
 import static works.bosk.dereferencers.DereferencerMethods.THROW_NONEXISTENT_ENTRY;
+import static works.bosk.dereferencers.PathEdge.CatalogEntryEdge;
+import static works.bosk.dereferencers.PathEdge.ComponentEdge;
+import static works.bosk.dereferencers.PathEdge.DeletableEdge;
+import static works.bosk.dereferencers.PathEdge.ListingEntryEdge;
+import static works.bosk.dereferencers.PathEdge.OptionalEdge;
+import static works.bosk.dereferencers.PathEdge.PhantomEdge;
+import static works.bosk.dereferencers.PathEdge.SideTableEntryEdge;
+import static works.bosk.dereferencers.PathEdge.TaggedUnionCaseEdge;
 import static works.bosk.util.ReflectionHelpers.boxedClass;
 
 /**
@@ -192,34 +196,6 @@ public final class PathCompiler {
 	}
 
 	/**
-	 * A position-independent edge in the type graph: what a path segment means
-	 * when followed from a particular state-tree type.
-	 */
-	private sealed interface PathEdge {
-		/**
-		 * @return the type of the value reached by this edge; primitive types are boxed
-		 */
-		Type targetType();
-
-		/**
-		 * @return the segment this edge contributes to the fully parameterized path;
-		 * parameter segments are not guaranteed to be unique until duplicate parameters are disambiguated for the whole path
-		 */
-		String fullyParameterizedPathSegment();
-
-		default Class<?> targetClass() {
-			return rawClass(targetType());
-		}
-	}
-
-	/**
-	 * A path edge leading to an object that can be removed,
-	 * as reported by {@link works.bosk.Reference#isDeletable()}.
-	 */
-	private sealed interface DeletableEdge extends PathEdge {
-	}
-
-	/**
 	 * Implements {@link DereferencerBuilder} by analyzing a path into resolved
 	 * {@link PathEdge}s and generating the {@link Dereferencer} methods from them.
 	 */
@@ -307,7 +283,7 @@ public final class PathCompiler {
 				// InvalidTypeException here instead of adding the getter to the map. -pdoyle
 				getters.put(segment, getterMethod(currentClass, segment));
 
-				PathEdge componentEdge = newComponentEdge(segment, getters, ReferenceUtils.getCanonicalConstructor(currentClass), currentType);
+				ComponentEdge componentEdge = newComponentEdge(segment, getters, ReferenceUtils.getCanonicalConstructor(currentClass), currentType);
 				Class<?> targetClass = rawClass(componentEdge.targetType());
 				if (Optional.class.isAssignableFrom(targetClass)) {
 					return new OptionalEdge(parameterType(componentEdge.targetType(), Optional.class, 0), componentEdge);
@@ -321,10 +297,10 @@ public final class PathCompiler {
 			}
 		}
 
-		@NonNull
-		private PathEdge newComponentEdge(String segment, Map<String, Method> getters, Constructor<?> constructor, Type containingType) {
+		private ComponentEdge newComponentEdge(String segment, Map<String, Method> getters, Constructor<?> constructor, Type containingType) {
 			Method getter = getters.get(segment);
-			Type targetType = resolveTypeVariables(getter.getGenericReturnType(), containingType);
+			Type getterReturnType = resolveTypeVariables(getter.getGenericReturnType(), containingType);
+			Type targetType = getterReturnType instanceof Class<?> c ? boxedClass(c) : getterReturnType;
 			MethodHandle methodHandle_get;
 			MethodHandle methodHandle_with;
 			try {
@@ -333,14 +309,12 @@ public final class PathCompiler {
 			} catch (IllegalAccessException e) {
 				throw new IllegalStateException("Unable to access getter for " + segment, e);
 			}
-			return new ComponentEdge(
-				targetType,
-				segment,
-				methodHandle_get,
-				methodHandle_with
-			);
+			return new ComponentEdge(segment, getterReturnType, targetType, methodHandle_get, methodHandle_with);
 		}
 
+		/**
+		 * @return a MethodHandle implementing the {@link Dereferencer#with} operation for the given record component
+		 */
 		private MethodHandle methodHandle_with(String segment, Map<String, Method> getters, Constructor<?> constructor) throws IllegalAccessException {
 			MethodHandle result = MethodHandles.lookup().unreflectConstructor(constructor);
 			Parameter[] parameters = constructor.getParameters();
@@ -472,8 +446,8 @@ public final class PathCompiler {
 		private void generateEdge_with(PathEdge edge, CodeBuilder codeBuilder, int segmentNum) {
 			switch (edge) {
 				case ComponentEdge component -> {
-					autoUnbox(codeBuilder, component.valueType());
-					invokeExact(codeBuilder, currier, component.handle_with(), "with");
+					autoUnbox(codeBuilder, component.accessorReturnType());
+					invokeExact(codeBuilder, currier, component.methodHandle_with(), "with");
 				}
 				case OptionalEdge optional -> {
 					invoke(codeBuilder, OPTIONAL_OF);
@@ -497,7 +471,7 @@ public final class PathCompiler {
 					invoke(codeBuilder, SIDE_TABLE_WITH);
 				}
 				case TaggedUnionCaseEdge taggedUnionCase -> {
-					codeBuilder.loadConstant(taggedUnionCase.name());
+					codeBuilder.loadConstant(taggedUnionCase.tag());
 					pushReference(codeBuilder);
 					invoke(codeBuilder, TAGGED_UNION_WITH);
 				}
@@ -507,8 +481,8 @@ public final class PathCompiler {
 		private void generateEdge_get(PathEdge edge, CodeBuilder codeBuilder, int segmentNum) {
 			switch (edge) {
 				case ComponentEdge component -> {
-					invokeExact(codeBuilder, currier, component.handle_get(), "get");
-					autoBox(codeBuilder, component.valueType());
+					invokeExact(codeBuilder, currier, component.methodHandle_get(), "get");
+					autoBox(codeBuilder, component.accessorReturnType());
 				}
 				case OptionalEdge optional -> {
 					generateEdge_get(optional.componentEdge(), codeBuilder, segmentNum);
@@ -537,7 +511,7 @@ public final class PathCompiler {
 				}
 				case TaggedUnionCaseEdge taggedUnionCase -> {
 					invoke(codeBuilder, TAGGED_UNION_VALUE);
-					codeBuilder.loadConstant(taggedUnionCase.name());
+					codeBuilder.loadConstant(taggedUnionCase.tag());
 					pushReference(codeBuilder);
 					invoke(codeBuilder, TAG_CHECK);
 				}
@@ -604,165 +578,6 @@ public final class PathCompiler {
 
 					segments[i] = segment;
 				}
-			}
-		}
-
-		/**
-		 * @return the conventional name to use for a parameter of the given type
-		 */
-		private String pathParameterName(Type targetType) {
-			String name = rawClass(targetType).getSimpleName();
-			return "-"
-				+ name.substring(0, 1).toLowerCase(ROOT)
-				+ name.substring(1)
-				+ "-";
-		}
-
-
-		//
-		// PathEdge implementations for the possible varieties of objects in the tree
-		//
-
-		@Value
-		class CatalogEntryEdge implements DeletableEdge {
-			Type targetType;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return pathParameterName(targetType);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName();
-			}
-		}
-
-		@Value
-		class ListingEntryEdge implements DeletableEdge {
-			Type entryType;
-
-			/**
-			 * A reference to a listing entry points at a {@link ListingEntry},
-			 * not the Listing's entry type.
-			 */
-			@Override
-			public Type targetType() {
-				return ListingEntry.class;
-			}
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return pathParameterName(entryType);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName();
-			}
-		}
-
-		@Value
-		class SideTableEntryEdge implements DeletableEdge {
-			Type keyType;
-			Type targetType;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return pathParameterName(keyType);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName();
-			}
-		}
-
-		@Value
-		class OptionalEdge implements DeletableEdge {
-			Type targetType;
-			PathEdge componentEdge;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return componentEdge.fullyParameterizedPathSegment();
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + componentEdge + ")";
-			}
-		}
-
-		@Value
-		class PhantomEdge implements DeletableEdge {
-			Type targetType;
-			String name;
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return name;
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + name + ")";
-			}
-		}
-
-		/**
-		 * A path segment naming a case of a {@link TaggedUnion}.
-		 * <p>
-		 * Not deletable: a union must always have exactly one case,
-		 * so deleting the case itself is rejected.
-		 * Its contents are ordinary nodes,
-		 * and the edges beyond this one handle them normally.
-		 */
-		@Value
-		class TaggedUnionCaseEdge implements PathEdge {
-			String name;
-			Type targetType;
-
-			@Override
-			public Type targetType() {
-				return targetType;
-			}
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return name;
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + name + ")";
-			}
-		}
-
-		@Value
-		class ComponentEdge implements PathEdge {
-			Type valueType;
-			String fullyParameterizedPathSegment;
-			MethodHandle handle_get;
-			MethodHandle handle_with;
-
-			@Override
-			public Type targetType() {
-				if (valueType instanceof Class<?> c) {
-					return boxedClass(c);
-				} else {
-					return valueType;
-				}
-			}
-
-			@Override
-			public String fullyParameterizedPathSegment() {
-				return fullyParameterizedPathSegment;
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName();
 			}
 		}
 
