@@ -180,7 +180,7 @@ public final class PathCompiler {
 		if (path.isEmpty()) {
 			return ROOT_BUILDER;
 		} else {
-			StepwiseDereferencerBuilder candidate = new StepwiseDereferencerBuilder(path, here());
+			PathIR candidate = new PathIR(path, here());
 
 			// If there's already an equivalent one filed under
 			// the fully parameterized path, reuse that instead;
@@ -196,21 +196,45 @@ public final class PathCompiler {
 	}
 
 	/**
+	 * Ensures that all parameter names are unique in the given array of segments
+	 * suffixing them with a number if necessary.
+	 */
+	private static void disambiguateDuplicateParameters(String[] segments) {
+		Set<String> parametersAlreadyUsed = new HashSet<>();
+		for (int i = 0; i < segments.length; i++) {
+			String initialSegment = segments[i];
+			if (isParameterSegment(initialSegment)) {
+				String segment = initialSegment;
+
+				// As long as the segment is a dup, keep incrementing the suffix
+				for (
+					int suffix = 2;
+					!parametersAlreadyUsed.add(segment);
+					suffix++
+				) {
+					segment = initialSegment.substring(0, initialSegment.length() - 1) + "_" + suffix + "-";
+				}
+
+				segments[i] = segment;
+			}
+		}
+	}
+
+	/**
 	 * Implements {@link DereferencerBuilder} by analyzing a path into resolved
 	 * {@link PathEdge}s and generating the {@link Dereferencer} methods from them.
 	 */
-	private final class StepwiseDereferencerBuilder implements DereferencerBuilder {
-		final List<PathEdge> edges;
+	private final class PathIR implements DereferencerBuilder {
+		private final List<PathEdge> edges;
 		private final Path fullyParameterizedPath;
 		private final Type targetType;
 		private final StackWalker.StackFrame sourceFileOrigin;
-		private final Currier currier = new Currier();
 
 		//
 		// Construction
 		//
 
-		public StepwiseDereferencerBuilder(Path path, StackWalker.StackFrame sourceFileOrigin) throws InvalidTypeException {
+		public PathIR(Path path, StackWalker.StackFrame sourceFileOrigin) throws InvalidTypeException {
 			assert !path.isEmpty();
 			this.sourceFileOrigin = sourceFileOrigin;
 			edges = new ArrayList<>();
@@ -223,29 +247,6 @@ public final class PathCompiler {
 			LOGGER.debug("Steps for {}: {}", path, edges);
 			this.fullyParameterizedPath = computeFullyParameterizedPath();
 			this.targetType = edges.getLast().targetType();
-		}
-
-		@Override
-		public Dereferencer buildInstance() {
-			return GeneratedClass.instantiate("DEREFERENCER", DereferencerRuntime.class, rawClass(sourceType).getClassLoader(), sourceFileOrigin, currier, cb -> {
-				cb.withMethodBody("get", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
-					lineInfo(codeBuilder, sourceFileOrigin);
-					generate_get(codeBuilder);
-					codeBuilder.areturn();
-				});
-
-				cb.withMethodBody("with", GeneratedClass.mtd(Object.class, Object.class, Reference.class, Object.class), PUBLIC.mask(), codeBuilder -> {
-					lineInfo(codeBuilder, sourceFileOrigin);
-					generate_with(codeBuilder);
-					codeBuilder.areturn();
-				});
-
-				cb.withMethodBody("without", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
-					lineInfo(codeBuilder, sourceFileOrigin);
-					generate_without(codeBuilder);
-					codeBuilder.areturn();
-				});
-			});
 		}
 
 		/**
@@ -336,9 +337,76 @@ public final class PathCompiler {
 			return permuteArguments(result, resultType, permutation);
 		}
 
-		//
-		// Skeleton "generate" methods
-		//
+		@Override
+		public Type targetType() {
+			return targetType;
+		}
+
+		@Override
+		public Path fullyParameterizedPath() {
+			return fullyParameterizedPath;
+		}
+
+		private Path computeFullyParameterizedPath() {
+			String[] segments =
+				edges.stream()
+					.map(PathEdge::fullyParameterizedPathSegment)
+					.toArray(String[]::new);
+			disambiguateDuplicateParameters(segments);
+			return Path.of(segments);
+		}
+
+		@Override
+		public boolean isDeletable() {
+			return !edges.isEmpty() && edges.getLast() instanceof DeletableEdge;
+		}
+
+		@Override
+		public Dereferencer buildInstance() {
+			return new PathCompilation(this, sourceFileOrigin).compile();
+		}
+	}
+
+	/**
+	 * Generates a {@link Dereferencer} from the resolved edges of a {@link PathIR}.
+	 * <p>
+	 * The {@code generate_<method>} methods generate the bodies of the corresponding methods
+	 * in the generated {@link Dereferencer}:
+	 * {@link #generate_get} generates {@link Dereferencer#get},
+	 * {@link #generate_with} generates {@link Dereferencer#with},
+	 * and {@link #generate_without} generates {@link Dereferencer#without}.
+	 * The {@code generateEdge_<method>} methods generate the code for one edge
+	 * within the method named {@code <method>}.
+	 */
+	private final class PathCompilation {
+		private final List<PathEdge> edges;
+		private final StackWalker.StackFrame sourceFileOrigin;
+		private final Currier currier = new Currier();
+
+		PathCompilation(PathIR pathIR, StackWalker.StackFrame sourceFileOrigin) {
+			this.edges = pathIR.edges;
+			this.sourceFileOrigin = sourceFileOrigin;
+		}
+
+		private Dereferencer compile() {
+			return GeneratedClass.instantiate("DEREFERENCER", DereferencerRuntime.class, rawClass(sourceType).getClassLoader(), sourceFileOrigin, currier, cb -> {
+				cb.withMethodBody("get", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder, sourceFileOrigin);
+					generate_get(codeBuilder);
+					codeBuilder.areturn();
+				});
+				cb.withMethodBody("with", GeneratedClass.mtd(Object.class, Object.class, Reference.class, Object.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder, sourceFileOrigin);
+					generate_with(codeBuilder);
+					codeBuilder.areturn();
+				});
+				cb.withMethodBody("without", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
+					lineInfo(codeBuilder, sourceFileOrigin);
+					generate_without(codeBuilder);
+					codeBuilder.areturn();
+				});
+			});
+		}
 
 		private void generate_get(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
@@ -376,16 +444,6 @@ public final class PathCompiler {
 					invoke(codeBuilder, INVALID_WITHOUT);
 				}
 			}
-		}
-
-		@Override
-		public Type targetType() {
-			return targetType;
-		}
-
-		@Override
-		public boolean isDeletable() {
-			return !edges.isEmpty() && edges.getLast() instanceof DeletableEdge;
 		}
 
 		/**
@@ -538,54 +596,11 @@ public final class PathCompiler {
 			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(1));
 		}
 
-		//
-		// Fully-parameterized path calculation
-		//
-
-		@Override
-		public Path fullyParameterizedPath() {
-			return fullyParameterizedPath;
-		}
-
-		private Path computeFullyParameterizedPath() {
-			String[] segments =
-				edges.stream()
-					.map(PathEdge::fullyParameterizedPathSegment)
-					.toArray(String[]::new);
-			disambiguateDuplicateParameters(segments);
-			return Path.of(segments);
-		}
-
-		/**
-		 * Ensures that all parameter names are unique in the given array of segments
-		 * suffixing them with a number if necessary.
-		 */
-		private void disambiguateDuplicateParameters(String[] segments) {
-			Set<String> parametersAlreadyUsed = new HashSet<>();
-			for (int i = 0; i < segments.length; i++) {
-				String initialSegment = segments[i];
-				if (isParameterSegment(initialSegment)) {
-					String segment = initialSegment;
-
-					// As long as the segment is a dup, keep incrementing the suffix
-					for (
-						int suffix = 2;
-						!parametersAlreadyUsed.add(segment);
-						suffix++
-					) {
-						segment = initialSegment.substring(0, initialSegment.length() - 1) + "_" + suffix + "-";
-					}
-
-					segments[i] = segment;
-				}
-			}
-		}
-
 	}
 
 	/**
 	 * Special-purpose {@link Dereferencer} for the empty path.
-	 * This peels off a corner case so {@link StepwiseDereferencerBuilder} doesn't
+	 * This peels off a corner case so {@link PathIR} doesn't
 	 * need to deal with it.
 	 */
 	private static final class RootDereferencer implements Dereferencer {
@@ -641,4 +656,5 @@ public final class PathCompiler {
 	}
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(PathCompiler.class);
+
 }
