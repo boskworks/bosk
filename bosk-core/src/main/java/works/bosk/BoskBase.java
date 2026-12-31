@@ -420,12 +420,12 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 				}
 				R newRoot = rootRef.targetClass().cast(requireNonNull(dereferencer.with(oldRoot, target, requireNonNull(newValue))));
 				currentState = newRoot;
-				if (LOGGER.isTraceEnabled()) {
-					LOGGER.trace("Replacement at {} changed root from {} to {}",
-						target,
-						System.identityHashCode(oldRoot),
-						System.identityHashCode(newRoot));
-				}
+				// if (LOGGER.isTraceEnabled()) {
+				// 	LOGGER.trace("Replacement at {} changed root from {} to {}",
+				// 		target,
+				// 		System.identityHashCode(oldRoot),
+				// 		System.identityHashCode(newRoot));
+				// }
 				return true;
 			} catch (Bosk.NonexistentEntryException e) {
 				LOGGER.debug("Ignoring replacement of {}", target, e);
@@ -449,12 +449,12 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 				}
 				R newRoot = rootRef.targetClass().cast(dereferencer.without(oldRoot, target));
 				currentState = newRoot;
-				if (LOGGER.isTraceEnabled()) {
-					LOGGER.trace("Deletion at {} changed root from {} to {}",
-						target,
-						System.identityHashCode(oldRoot),
-						System.identityHashCode(newRoot));
-				}
+				// if (LOGGER.isTraceEnabled()) {
+				// 	LOGGER.trace("Deletion at {} changed root from {} to {}",
+				// 		target,
+				// 		System.identityHashCode(oldRoot),
+				// 		System.identityHashCode(newRoot));
+				// }
 				return true;
 			} catch (Bosk.NonexistentEntryException e) {
 				LOGGER.debug("Ignoring deletion of {}", target, e);
@@ -764,7 +764,9 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 			if (snapshot == null) {
 				throw new NoReadSessionException("No active read session for " + name + " in " + Thread.currentThread());
 			}
-			LOGGER.trace("Snapshot is {}", System.identityHashCode(snapshot));
+			// if (LOGGER.isTraceEnabled()) {
+			// 	LOGGER.trace("Snapshot is {}", System.identityHashCode(snapshot));
+			// }
 			try {
 				return (T) dereferencer().get(snapshot, this);
 			} catch (Bosk.NonexistentEntryException e) {

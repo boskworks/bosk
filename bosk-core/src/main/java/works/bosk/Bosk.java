@@ -322,7 +322,9 @@ public non-sealed class Bosk<R extends StateTreeNode> extends BoskBase<R> implem
 		@Override
 		public void close() {
 			// TODO: Enforce the closing rules described in readSession javadocs?
-			LOGGER.trace("Exiting {}; restoring {}", this, System.identityHashCode(originalRoot));
+			// if (LOGGER.isTraceEnabled()) {
+			// 	LOGGER.trace("Exiting {}; restoring {}", this, System.identityHashCode(originalRoot));
+			// }
 			rootSnapshot.set(originalRoot);
 		}
 

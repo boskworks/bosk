@@ -168,6 +168,9 @@ Log output at debug level and above is bounded:
 don't log a collection, a document, or any other value whose size grows with the data.
 Log a count instead.
 Trace-level messages can be as verbose as you like.
+It is fine to commit a trace call commented out if leaving it active would carry a measurable cost,
+especially on a hot path;
+keep the `isTraceEnabled()` guard inside the comment so re-enabling it does not evaluate the expensive arguments.
 
 ### Comments
 
