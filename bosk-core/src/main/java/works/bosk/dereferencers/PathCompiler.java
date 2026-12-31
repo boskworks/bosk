@@ -193,9 +193,9 @@ public final class PathCompiler {
 	/**
 	 * Contains code generation logic representing the actions relating to a single segment within a Path.
 	 */
-	private interface Step {
+	private interface PathEdge {
 		/**
-		 * @return the {@link Type} that would be returned by a reference ending with the {@link Path} segment that this Step corresponds to.
+		 * @return the {@link Type} that would be returned by a reference ending with the {@link Path} segment that this edge corresponds to.
 		 * This is the type of the object that would be returned by the dereferencer.
 		 * For primitives, this is the boxed type.
 		 */
@@ -231,9 +231,9 @@ public final class PathCompiler {
 	}
 
 	/**
-	 * A {@link Step} leading to an object for which {@link BoskDriver#submitDeletion} is allowed.
+	 * A {@link PathEdge} leading to an object for which {@link BoskDriver#submitDeletion} is allowed.
 	 */
-	private interface DeletableStep extends Step {
+	private interface DeletableEdge extends PathEdge {
 		/**
 		 * <dl>
 		 *     <dt>Initial stack</dt><dd>penultimateObject</dd>
@@ -245,10 +245,10 @@ public final class PathCompiler {
 
 	/**
 	 * Implements {@link DereferencerBuilder} by analyzing a path into resolved
-	 * {@link Step}s and generating the {@link Dereferencer} methods from them.
+	 * {@link PathEdge}s and generating the {@link Dereferencer} methods from them.
 	 */
 	private final class StepwiseDereferencerBuilder implements DereferencerBuilder {
-		final List<Step> steps;
+		final List<PathEdge> edges;
 		private final Path fullyParameterizedPath;
 		private final Type targetType;
 		private final StackWalker.StackFrame sourceFileOrigin;
@@ -261,16 +261,16 @@ public final class PathCompiler {
 		public StepwiseDereferencerBuilder(Path path, StackWalker.StackFrame sourceFileOrigin) throws InvalidTypeException {
 			assert !path.isEmpty();
 			this.sourceFileOrigin = sourceFileOrigin;
-			steps = new ArrayList<>();
+			edges = new ArrayList<>();
 			Type currentType = sourceType;
 			for (int i = 0; i < path.length(); i++) {
-				Step step = newSegmentStep(currentType, path.segment(i));
-				steps.add(step);
-				currentType = step.targetType();
+				PathEdge edge = newSegmentEdge(currentType, path.segment(i));
+				edges.add(edge);
+				currentType = edge.targetType();
 			}
-			LOGGER.debug("Steps for {}: {}", path, steps);
+			LOGGER.debug("Steps for {}: {}", path, edges);
 			this.fullyParameterizedPath = computeFullyParameterizedPath();
-			this.targetType = steps.getLast().targetType();
+			this.targetType = edges.getLast().targetType();
 		}
 
 		@Override
@@ -299,16 +299,16 @@ public final class PathCompiler {
 		/**
 		 * @param currentType the type within which {@code segment} is defined
 		 */
-		private Step newSegmentStep(Type currentType, String segment) throws InvalidTypeException {
+		private PathEdge newSegmentEdge(Type currentType, String segment) throws InvalidTypeException {
 			Class<?> currentClass = rawClass(currentType);
 			if (Catalog.class.isAssignableFrom(currentClass)) {
-				return new CatalogEntryStep(parameterType(currentType, Catalog.class, 0));
+				return new CatalogEntryEdge(parameterType(currentType, Catalog.class, 0));
 			} else if (Listing.class.isAssignableFrom(currentClass)) {
-				return new ListingEntryStep(parameterType(currentType, Listing.class, 0));
+				return new ListingEntryEdge(parameterType(currentType, Listing.class, 0));
 			} else if (SideTable.class.isAssignableFrom(currentClass)) {
 				Type keyType = parameterType(currentType, SideTable.class, 0);
 				Type targetType = parameterType(currentType, SideTable.class, 1);
-				return new SideTableEntryStep(keyType, targetType);
+				return new SideTableEntryEdge(keyType, targetType);
 			} else if (TaggedUnion.class.isAssignableFrom(currentClass)) {
 				Type caseSupertype = parameterType(currentType, TaggedUnion.class, 0);
 				Class<?> caseStaticClass = rawClass(caseSupertype);
@@ -318,7 +318,7 @@ public final class PathCompiler {
 					throw new InvalidTypeException("Invalid tag \"" + segment + "\" for TaggedUnion<" + caseStaticClass.getSimpleName() + ">: expected one of " + typeMap.keySet());
 				} else {
 					// The case's declared type may mention the case supertype's type variables.
-					return new TaggedUnionCaseStep(segment, resolveTypeVariables(targetType, caseSupertype));
+					return new TaggedUnionCaseEdge(segment, resolveTypeVariables(targetType, caseSupertype));
 				}
 			} else if (StateTreeNode.class.isAssignableFrom(currentClass)) {
 				if (isParameterSegment(segment)) {
@@ -331,14 +331,14 @@ public final class PathCompiler {
 				// InvalidTypeException here instead of adding the getter to the map. -pdoyle
 				getters.put(segment, getterMethod(currentClass, segment));
 
-				Step fieldStep = newFieldStep(segment, getters, ReferenceUtils.getCanonicalConstructor(currentClass), currentType);
-				Class<?> targetClass = rawClass(fieldStep.targetType());
+				PathEdge componentEdge = newComponentEdge(segment, getters, ReferenceUtils.getCanonicalConstructor(currentClass), currentType);
+				Class<?> targetClass = rawClass(componentEdge.targetType());
 				if (Optional.class.isAssignableFrom(targetClass)) {
-					return new OptionalValueStep(parameterType(fieldStep.targetType(), Optional.class, 0), fieldStep);
+					return new OptionalEdge(parameterType(componentEdge.targetType(), Optional.class, 0), componentEdge);
 				} else if (Phantom.class.isAssignableFrom(targetClass)) {
-					return new PhantomValueStep(parameterType(fieldStep.targetType(), Phantom.class, 0), segment);
+					return new PhantomEdge(parameterType(componentEdge.targetType(), Phantom.class, 0), segment);
 				} else {
-					return fieldStep;
+					return componentEdge;
 				}
 			} else {
 				throw new InvalidTypeException("Can't reference contents of " + currentClass.getSimpleName());
@@ -346,7 +346,7 @@ public final class PathCompiler {
 		}
 
 		@NonNull
-		private Step newFieldStep(String segment, Map<String, Method> getters, Constructor<?> constructor, Type containingType) {
+		private PathEdge newComponentEdge(String segment, Map<String, Method> getters, Constructor<?> constructor, Type containingType) {
 			Method getter = getters.get(segment);
 			Type targetType = resolveTypeVariables(getter.getGenericReturnType(), containingType);
 			MethodHandle methodHandle_get;
@@ -357,7 +357,7 @@ public final class PathCompiler {
 			} catch (IllegalAccessException e) {
 				throw new IllegalStateException("Unable to access getter for " + segment, e);
 			}
-			return new CustomStep(
+			return new ComponentEdge(
 				targetType,
 				segment,
 				methodHandle_get,
@@ -392,29 +392,29 @@ public final class PathCompiler {
 
 		private void generate_get(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
-			for (int i = 0; i < steps.size(); i++) {
-				Step step = steps.get(i);
-				step.generate_get(codeBuilder, i);
-				castTo(codeBuilder, step.targetClass());
+			for (int i = 0; i < edges.size(); i++) {
+				PathEdge edge = edges.get(i);
+				edge.generate_get(codeBuilder, i);
+				castTo(codeBuilder, edge.targetClass());
 			}
 		}
 
 		private void generate_with(CodeBuilder codeBuilder) {
 			pushSegmentStack(codeBuilder);
-			int lastIndex = steps.size() - 1;
-			Step lastStep = steps.get(lastIndex);
-			pushNewValueObject(codeBuilder, lastStep.targetClass());
-			lastStep.generate_with(codeBuilder, lastIndex);
+			int lastIndex = edges.size() - 1;
+			PathEdge lastEdge = edges.get(lastIndex);
+			pushNewValueObject(codeBuilder, lastEdge.targetClass());
+			lastEdge.generate_with(codeBuilder, lastIndex);
 			generateVineFoldingSequence(codeBuilder);
 		}
 
 		private void generate_without(CodeBuilder codeBuilder) {
-			int lastIndex = steps.size() - 1;
-			if (lastStep() instanceof DeletableStep d) {
+			int lastIndex = edges.size() - 1;
+			if (lastEdge() instanceof DeletableEdge d) {
 				pushSegmentStack(codeBuilder);
 				d.generate_without(codeBuilder, lastIndex);
 				generateVineFoldingSequence(codeBuilder);
-			} else if (lastStep() instanceof TaggedUnionCaseStep) {
+			} else if (lastEdge() instanceof TaggedUnionCaseEdge) {
 				pushReference(codeBuilder);
 				invoke(codeBuilder, THROW_CANNOT_DELETE_TAGGED_UNION_CASE);
 			} else {
@@ -431,15 +431,15 @@ public final class PathCompiler {
 
 		@Override
 		public boolean isDeletable() {
-			return lastStep() instanceof DeletableStep;
+			return lastEdge() instanceof DeletableEdge;
 		}
 
 		//
 		// Helpers called by the "build" methods
 		//
 
-		private Step lastStep() {
-			return steps.getLast();
+		private PathEdge lastEdge() {
+			return edges.getLast();
 		}
 
 		/**
@@ -452,11 +452,11 @@ public final class PathCompiler {
 		 */
 		private void pushSegmentStack(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
-			for (int i = 0; i < steps.size() - 1; i++) {
-				Step step = steps.get(i);
+			for (int i = 0; i < edges.size() - 1; i++) {
+				PathEdge edge = edges.get(i);
 				dup(codeBuilder);
-				step.generate_get(codeBuilder, i);
-				castTo(codeBuilder, step.targetClass());
+				edge.generate_get(codeBuilder, i);
+				castTo(codeBuilder, edge.targetClass());
 			}
 		}
 
@@ -469,10 +469,10 @@ public final class PathCompiler {
 		 * Final stack: newSourceObject
 		 */
 		private void generateVineFoldingSequence(CodeBuilder codeBuilder) {
-			for (int i = steps.size() - 2; i >= 0; i--) {
-				Step step = steps.get(i);
-				castTo(codeBuilder, step.targetClass());
-				step.generate_with(codeBuilder, i);
+			for (int i = edges.size() - 2; i >= 0; i--) {
+				PathEdge edge = edges.get(i);
+				castTo(codeBuilder, edge.targetClass());
+				edge.generate_with(codeBuilder, i);
 			}
 		}
 
@@ -543,8 +543,8 @@ public final class PathCompiler {
 
 		private Path computeFullyParameterizedPath() {
 			String[] segments =
-				steps.stream()
-					.map(Step::fullyParameterizedPathSegment)
+				edges.stream()
+					.map(PathEdge::fullyParameterizedPathSegment)
 					.toArray(String[]::new);
 			disambiguateDuplicateParameters(segments);
 			return Path.of(segments);
@@ -588,11 +588,11 @@ public final class PathCompiler {
 
 
 		//
-		// Step implementations for the possible varieties of objects in the tree
+		// PathEdge implementations for the possible varieties of objects in the tree
 		//
 
 		@Value
-		class CatalogEntryStep implements DeletableStep {
+		class CatalogEntryEdge implements DeletableEdge {
 			Type targetType;
 
 			@Override
@@ -625,7 +625,7 @@ public final class PathCompiler {
 		}
 
 		@Value
-		class ListingEntryStep implements DeletableStep {
+		class ListingEntryEdge implements DeletableEdge {
 			Type entryType;
 
 			/**
@@ -669,7 +669,7 @@ public final class PathCompiler {
 		}
 
 		@Value
-		class SideTableEntryStep implements DeletableStep {
+		class SideTableEntryEdge implements DeletableEdge {
 			Type keyType;
 			Type targetType;
 
@@ -705,18 +705,18 @@ public final class PathCompiler {
 		}
 
 		@Value
-		class OptionalValueStep implements DeletableStep {
+		class OptionalEdge implements DeletableEdge {
 			Type targetType;
-			Step fieldStep;
+			PathEdge componentEdge;
 
 			@Override
 			public String fullyParameterizedPathSegment() {
-				return fieldStep.fullyParameterizedPathSegment();
+				return componentEdge.fullyParameterizedPathSegment();
 			}
 
 			@Override
 			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				fieldStep.generate_get(codeBuilder, segmentNum);
+				componentEdge.generate_get(codeBuilder, segmentNum);
 				pushReference(codeBuilder);
 				invoke(codeBuilder, OPTIONAL_OR_THROW);
 			}
@@ -724,23 +724,23 @@ public final class PathCompiler {
 			@Override
 			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
 				invoke(codeBuilder, OPTIONAL_OF);
-				fieldStep.generate_with(codeBuilder, segmentNum);
+				componentEdge.generate_with(codeBuilder, segmentNum);
 			}
 
 			@Override
 			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
 				invoke(codeBuilder, OPTIONAL_EMPTY);
-				fieldStep.generate_with(codeBuilder, segmentNum);
+				componentEdge.generate_with(codeBuilder, segmentNum);
 			}
 
 			@Override
 			public String toString() {
-				return getClass().getSimpleName() + "(" + fieldStep + ")";
+				return getClass().getSimpleName() + "(" + componentEdge + ")";
 			}
 		}
 
 		@Value
-		class PhantomValueStep implements DeletableStep {
+		class PhantomEdge implements DeletableEdge {
 			Type targetType;
 			String name;
 
@@ -776,12 +776,12 @@ public final class PathCompiler {
 		/**
 		 * A path segment naming a case of a {@link TaggedUnion}.
 		 * <p>
-		 * Not a {@link DeletableStep}: a union must always have exactly one case, so
+		 * Not a {@link DeletableEdge}: a union must always have exactly one case, so
 		 * deleting the case itself is rejected. Its contents are ordinary nodes, and
-		 * the steps beyond this one handle them normally.
+		 * the edges beyond this one handle them normally.
 		 */
 		@Value
-		class TaggedUnionCaseStep implements Step {
+		class TaggedUnionCaseEdge implements PathEdge {
 			String name;
 			Type targetType;
 
@@ -823,7 +823,7 @@ public final class PathCompiler {
 		}
 
 		@Value
-		class CustomStep implements Step {
+		class ComponentEdge implements PathEdge {
 			Type valueType;
 			String fullyParameterizedPathSegment;
 			MethodHandle handle_get;
