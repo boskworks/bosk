@@ -249,6 +249,8 @@ public final class PathCompiler {
 	 */
 	private final class StepwiseDereferencerBuilder implements DereferencerBuilder {
 		final List<Step> steps;
+		private final Path fullyParameterizedPath;
+		private final Type targetType;
 		private final StackWalker.StackFrame sourceFileOrigin;
 		private final Currier currier = new Currier();
 
@@ -267,6 +269,8 @@ public final class PathCompiler {
 				currentType = step.targetType();
 			}
 			LOGGER.debug("Steps for {}: {}", path, steps);
+			this.fullyParameterizedPath = computeFullyParameterizedPath();
+			this.targetType = steps.getLast().targetType();
 		}
 
 		@Override
@@ -418,7 +422,7 @@ public final class PathCompiler {
 
 		@Override
 		public Type targetType() {
-			return lastStep().targetType();
+			return targetType;
 		}
 
 		@Override
@@ -529,6 +533,10 @@ public final class PathCompiler {
 
 		@Override
 		public Path fullyParameterizedPath() {
+			return fullyParameterizedPath;
+		}
+
+		private Path computeFullyParameterizedPath() {
 			String[] segments =
 				steps.stream()
 					.map(Step::fullyParameterizedPathSegment)
