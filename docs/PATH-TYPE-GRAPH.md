@@ -51,3 +51,15 @@ mandatory interning can be removed along with its weak-reference bookkeeping and
 - Constructing a `Reference` from an arbitrary `Path` performs path analysis each time;
   only dereferencer compilation is memoized.
   The compiled-dereferencer memo is keyed by `PathInfo` rather than `Path` identity.
+
+## Path sharing
+
+- `RootReference`'s `ReferenceBuilder` interns declared `@ReferencePath` paths and their prefixes per Bosk.
+  Repeated `buildReferences` calls reuse the same `Path` objects;
+  the retained path graph is bounded by the number of distinct declared prefixes,
+  not by the number of calls or bound references.
+- Sharing the template's `Path` nodes before the first bound parameter remains a follow-up:
+  `Path.boundBy` currently rebuilds the path through `then`, so bound paths rely on mandatory interning for that sharing.
+  Once mandatory interning is removed and `boundBy` reuses the template prefix,
+  equal bound paths will differ only from the first bound parameter onward:
+  comparing them costs O(s) for a suffix of length s, or O(1) when the bound parameter is the last segment.
