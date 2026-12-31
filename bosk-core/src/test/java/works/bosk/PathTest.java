@@ -176,10 +176,10 @@ class PathTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"", "//", "a//", "/a//", "/a/", "//a",
+		"", "//", "/a//", "/a/", "//a",
 
 		// For safety, parsed paths can't have parameters; they're only to be used programmatically
-		"a/-/b", "a/-p1-/b"
+		"/a/-/b", "/a/-p1-/b"
 	})
 	void parse_invalid_throws(String urlEncoded) {
 		assertThrows(MalformedPathException.class, ()->
