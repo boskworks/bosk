@@ -2,16 +2,15 @@
 
 This note tracks the read-path and path-compilation rework prompted by the read latency benchmarks.
 The goal is to keep setup-time work out of binding and reading.
-`PathCompiler` no longer requires `Path` instances to be identical,
-so interning is no longer needed for path compilation.
-It remains necessary only because `Path` currently uses identity-based equality;
-once structural `Path.equals`/`hashCode` are available,
-mandatory interning can be removed along with its weak-reference bookkeeping and shared synchronization.
+`PathCompiler` no longer requires `Path` instances to be identical.
+`Path` now has structural equality and a hash computed as the path is built,
+so mandatory interning and its weak-reference bookkeeping have been removed.
 
 ## Current model
 
 - `Path` is a sequence of segments. Constructing one from a URL-encoded string is `Path.from`
   (or `Path.fromParameterized` when parameters are permitted).
+  Two paths are equal when they have the same segments in the same order; hashes are computed as paths are built.
 - A memoized type descriptor graph is the parser/type-checker for paths.
   - `PathCompiler` memoizes `ClassDescriptor` instances per raw class in a `ClassValue`,
     alongside its `typeDescriptors` map keyed by parameterized `Type`.
@@ -58,8 +57,7 @@ mandatory interning can be removed along with its weak-reference bookkeeping and
   Repeated `buildReferences` calls reuse the same `Path` objects;
   the retained path graph is bounded by the number of distinct declared prefixes,
   not by the number of calls or bound references.
-- Sharing the template's `Path` nodes before the first bound parameter remains a follow-up:
-  `Path.boundBy` currently rebuilds the path through `then`, so bound paths rely on mandatory interning for that sharing.
-  Once mandatory interning is removed and `boundBy` reuses the template prefix,
-  equal bound paths will differ only from the first bound parameter onward:
-  comparing them costs O(s) for a suffix of length s, or O(1) when the bound parameter is the last segment.
+- `Path.boundBy` keeps the template's `Path` nodes before the first parameter that the bindings change,
+  so paths bound from the same template are separate objects only from there onward;
+  comparing them costs O(s) for a suffix of length s, or O(1) when that parameter is the last segment.
+  Binding with no changed segments returns the same `Path` object.

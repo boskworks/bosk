@@ -395,6 +395,15 @@ class PathTest {
 		assertFalse(left.equals(right));
 	}
 
+	@Test
+	@SuppressWarnings("SimplifiableAssertion") // We're explicitly calling "equals" here, and that's ok
+	void unequalPaths_withSameHash_notEqual() {
+		Path left = Path.of("Aa", "x");
+		Path right = Path.of("BB", "x");
+		assertEquals(left.hashCode(), right.hashCode());
+		assertFalse(left.equals(right));
+	}
+
 	static Stream<Arguments> unequalPaths() {
 		return Stream.of(
 			Arguments.of(Path.of("a","b"), Path.just("a")),
@@ -527,6 +536,27 @@ class PathTest {
 	void testBoundBy(Path expected, Path path, BindingEnvironment env) {
 		assertEquals(expected,
 			path.boundBy(env));
+	}
+
+	@Test
+	void boundBy_reusesUnchangedPrefix() {
+		Path template = Path.of("a", "b", "-p-", "c");
+		Path bound = template.boundBy(singletonBinding("p", "x"));
+		assertEquals(Path.of("a", "b", "x", "c"), bound);
+		assertSame(template.truncatedTo(2), bound.truncatedTo(2));
+
+		Path twoParameters = Path.of("a", "-p-", "b", "-q-");
+		Path secondBound = twoParameters.boundBy(singletonBinding("q", "y"));
+		assertEquals(Path.of("a", "-p-", "b", "y"), secondBound);
+		assertSame(twoParameters.truncatedTo(3), secondBound.truncatedTo(3));
+	}
+
+	@Test
+	void boundBy_noApplicableBindings_returnsSamePath() {
+		Path definite = Path.of("a", "b");
+		assertSame(definite, definite.boundBy(empty()));
+		Path parameterized = Path.of("a", "-p-");
+		assertSame(parameterized, parameterized.boundBy(singletonBinding("q", "x")));
 	}
 
 	static Stream<Arguments> bindingCases() {
@@ -688,7 +718,7 @@ class PathTest {
 	}
 
 	@Test
-	void testInterning() {
+	void fromUrlEncoded_preservesEqualityAndHash() {
 		Path outerPath = Path.of("outer", "-outer-");
 		Path innerPath = outerPath.then("inner", "-inner-");
 		List<Path> paths = new ArrayList<>();
@@ -702,13 +732,12 @@ class PathTest {
 						.bind("inner", Identifier.from("inner_" + random.nextInt(10)))
 						.build()));
 			}
-
-			// Try to fool the Path interning logic into messing up its internal WeakHashMaps
-			System.gc();
 		}
 
 		for (Path p: paths) {
-			assertSame(p, Path.from(p.urlEncoded()));
+			Path roundTripped = Path.from(p.urlEncoded());
+			assertEquals(p, roundTripped);
+			assertEquals(p.hashCode(), roundTripped.hashCode());
 		}
 	}
 

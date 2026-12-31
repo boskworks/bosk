@@ -1,6 +1,5 @@
 package works.bosk;
 
-import java.lang.ref.WeakReference;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -8,21 +7,14 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.WeakHashMap;
 import java.util.function.Function;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import works.bosk.exceptions.MalformedPathException;
 
 import static java.lang.Character.isDigit;
 import static java.lang.String.format;
-import static java.lang.System.identityHashCode;
 import static java.util.Arrays.asList;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
@@ -40,14 +32,18 @@ import static java.util.stream.Collectors.toList;
  * into a {@link Reference}.
  *
  * <p>
- * Path objects are interned and reused. The {@link #equals} and {@link #hashCode}
- * methods have a low cost comparable to the identity-based implementations inherited
- * from {@link Object}.
+ * Two Path objects are equal if they contain the same segments in the same order.
+ * Each Path's hash code is computed as it is built, so paths with different hashes are rejected
+ * without comparing segments, while equal paths compare their segments.
  *
  * @author pdoyle
  */
 public abstract class Path implements Iterable<String> {
-	Path(){}
+	private final int hash;
+
+	Path(int hash) {
+		this.hash = hash;
+	}
 
 	public abstract int length();
 
@@ -167,11 +163,7 @@ public abstract class Path implements Iterable<String> {
 				}
 			}
 			List<String> remainder = segments.subList(1, segments.size());
-			return INTERNER
-				.apply(
-					new InternKey(this, firstSegment),
-					() -> new NestedPath(this, firstSegment))
-				.then(remainder);
+			return new NestedPath(this, firstSegment).then(remainder);
 		}
 	}
 
@@ -274,6 +266,30 @@ public abstract class Path implements Iterable<String> {
 	public final String toString() {
 		return urlEncoded();
 	}
+
+	@Override
+	public final int hashCode() {
+		return hash;
+	}
+
+	@Override
+	public final boolean equals(Object obj) {
+		if (this == obj) {
+			return true;
+		}
+		if (!(obj instanceof Path other)) {
+			return false;
+		}
+		return hash == other.hash
+			&& length() == other.length()
+			&& equalsImpl(other);
+	}
+
+	/**
+	 * Compares this path's segments with another path's segments.
+	 * Called only after {@link #equals} has matched hash codes and lengths.
+	 */
+	protected abstract boolean equalsImpl(Path other);
 
 	@Override
 	public final Iterator<String> iterator() {
@@ -440,6 +456,7 @@ public abstract class Path implements Iterable<String> {
 		private final int length;
 
 		public NestedPath(Path prefix, String segment) {
+			super(31 * prefix.hashCode() + segment.hashCode());
 			this.prefix = prefix;
 			this.segment = segment;
 			this.length = 1 + prefix.length();
@@ -447,6 +464,15 @@ public abstract class Path implements Iterable<String> {
 
 		@Override public int length() { return length; }
 		@Override public String lastSegment() { return segment; }
+
+		@Override
+		protected boolean equalsImpl(Path other) {
+			if (other instanceof NestedPath that) {
+				return segment.equals(that.segment) && prefix.equals(that.prefix);
+			} else {
+				return false;
+			}
+		}
 
 		@Override
 		public int numParameters() {
@@ -469,13 +495,20 @@ public abstract class Path implements Iterable<String> {
 		@Override
 		public Path boundBy(BindingEnvironment bindings) {
 			Path newPrefix = prefix.boundBy(bindings);
+			String newSegment = segment;
 			if (isParameterSegment(segment)) {
 				Identifier id = bindings.getOrDefault(parameterNameFromSegment(segment), null);
 				if (id != null) {
-					return newPrefix.then(id.toString());
+					newSegment = id.toString();
 				}
 			}
-			return newPrefix.then(segment);
+			if (newPrefix == prefix && newSegment.equals(segment)) {
+				// Reuse this node only when the prefix itself was reused and the segment is unchanged;
+				// a changed prefix or segment rebuilds this node and every enclosing node.
+				return this;
+			} else {
+				return newPrefix.then(newSegment);
+			}
 		}
 
 		@Override
@@ -535,7 +568,17 @@ public abstract class Path implements Iterable<String> {
 	 * corner-case <code>if</code> statements elsewhere.
 	 */
 	private static final class RootPath extends Path {
+		RootPath() {
+			super(0);
+		}
+
 		@Override public int length() { return 0; }
+
+		@Override
+		protected boolean equalsImpl(Path other) {
+			assert other.isEmpty();
+			return true;
+		}
 
 		@Override protected void addSegmentsTo(Stream.Builder<String> builder) { }
 		@Override protected void addParametersTo(BindingEnvironment.Builder builder, Path definitePath) { assert definitePath.isEmpty(); }
@@ -575,89 +618,4 @@ public abstract class Path implements Iterable<String> {
 
 	private static final Path ROOT_PATH = new RootPath();
 
-	private static final Interner<InternKey, Path> INTERNER = new Interner<>();
-
-	record InternKey(Path prefix, String segment) {
-		@Override
-		public String toString() {
-			return identityHashCode(prefix) + "/" + segment;
-		}
-	}
-
-	static final class Interner<K, V> {
-		public V apply(K key, Supplier<V> supplier) {
-			synchronized (INTERNED) {
-				WeakReference<V> ref = INTERNED.get(key);
-				if (ref == null) {
-					logMapContents(this::isPathOfLength1, "No entry for {}", key);
-				} else {
-					V existing = ref.get();
-					if (existing == null) {
-						logMapContents(this::isPathOfLength1, "Empty entry for {}", key);
-					} else {
-//						LOGGER.trace("Path interner has entry for {}", key);
-						return existing;
-					}
-				}
-				V newValue = supplier.get();
-				LOGGER.debug("Path interner created {} for {}", identityHashCode(newValue), key);
-				K oldKey = KEEP_ALIVE.put(newValue, key);
-
-				// Important! Make sure INTERNED doesn't hang on to the old key object.
-				// We need to use the same key object that we put into the KEEP_ALIVE map,
-				// even though the old key is supposedly equivalent as per equals and hashCode.
-				INTERNED.remove(key);
-				INTERNED.put(key, new WeakReference<>(newValue));
-
-				if (oldKey == null) {
-					logMapContents(this::isPathOfLength1, "New entry in KEEP_ALIVE for {}: {}->{}", key, identityHashCode(newValue), identityHashCode(key));
-				} else {
-					logMapContents(v->true, "REPLACED entry in KEEP_ALIVE for {}: {}->{} (was {})", key, identityHashCode(newValue), identityHashCode(key), identityHashCode(oldKey));
-				}
-				return newValue;
-			}
-		}
-
-		private boolean isPathOfLength1(V v) {
-			return v == null || ((Path) v).length() == 1;
-		}
-
-		private void logMapContents(Predicate<V> filter, String titleFormat, Object... args) {
-//			if (LOGGER.isTraceEnabled()) {
-//				LOGGER.debug(titleFormat + ": intern map contents {", args);
-//				LOGGER.trace("\tINTERNED {");
-//				INTERNED.forEach((k,ref) -> {
-//					V v = ref.get();
-//					if (filter.test(v)) {
-//						LOGGER.trace("\t\t{}->{} ; {}", identityHashCode(k), identityHashCode(v), k);
-//					}
-//				});
-//				LOGGER.trace("\t}");
-//				LOGGER.trace("\tKEEP_ALIVE {");
-//				KEEP_ALIVE.forEach((k,v) -> {
-//					if (filter.test(k)) {
-//						LOGGER.trace("\t\t{}->{} ; {}", identityHashCode(k), identityHashCode(v), v);
-//					}
-//				});
-//				LOGGER.trace("\t}");
-//				LOGGER.debug("}");
-//			} else {
-//				LOGGER.debug(titleFormat, args);
-//			}
-		}
-
-		private final Map<K, WeakReference<V>> INTERNED = new WeakHashMap<>();
-
-		/**
-		 * The key object we use in {@link #INTERNED} needs to stay alive as long as the
-		 * value is in use. This map achieves this.
-		 */
-		private final Map<V, K> KEEP_ALIVE = new WeakHashMap<>();
-	}
-
-	public static void logMapContents(String titleFormat, Object... args) {
-		INTERNER.logMapContents(p->true, titleFormat, args);
-	}
-
-	private static final Logger LOGGER = LoggerFactory.getLogger(Path.class);
 }
