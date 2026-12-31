@@ -9,6 +9,7 @@ import works.bosk.bytecode.GeneratedClass;
 
 import static java.lang.classfile.TypeKind.REFERENCE;
 import static java.lang.reflect.AccessFlag.PUBLIC;
+import static works.bosk.dereferencers.DereferencerMethods.REFERENCE_ID_AT;
 
 /**
  * The skeleton of a builder for {@link Dereferencer} objects. Creates a new class,
@@ -148,14 +149,4 @@ abstract class SkeletonDereferencerBuilder implements DereferencerBuilder {
 		pushInt(codeBuilder, segmentNum);
 		invoke(codeBuilder, REFERENCE_ID_AT);
 	}
-
-	static {
-		try {
-			REFERENCE_ID_AT = Reference.class.getDeclaredMethod("idAt", int.class);
-		} catch (NoSuchMethodException e) {
-			throw new AssertionError(e);
-		}
-	}
-
-	private final static Method REFERENCE_ID_AT;
 }

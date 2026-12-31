@@ -18,6 +18,7 @@ final class DereferencerMethods {
 	private DereferencerMethods() {}
 
 	static final Method CATALOG_GET, CATALOG_WITH, CATALOG_WITHOUT;
+	static final Method REFERENCE_ID_AT;
 	static final Method LISTING_GET, LISTING_WITH, LISTING_WITHOUT;
 	static final Method SIDE_TABLE_GET, SIDE_TABLE_WITH, SIDE_TABLE_WITHOUT;
 	static final Method OPTIONAL_OF, OPTIONAL_OR_THROW, OPTIONAL_EMPTY;
@@ -28,6 +29,7 @@ final class DereferencerMethods {
 	static {
 		try {
 			CATALOG_GET = DereferencerRuntime.class.getDeclaredMethod("catalogEntryOrThrow", Catalog.class, Identifier.class, Reference.class);
+			REFERENCE_ID_AT = Reference.class.getDeclaredMethod("idAt", int.class);
 			CATALOG_WITH = Catalog.class.getDeclaredMethod("with", Entity.class);
 			CATALOG_WITHOUT = Catalog.class.getDeclaredMethod("without", Identifier.class);
 			LISTING_GET = DereferencerRuntime.class.getDeclaredMethod("listingEntryOrThrow", Listing.class, Identifier.class, Reference.class);
