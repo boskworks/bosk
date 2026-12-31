@@ -885,14 +885,13 @@ public final class PathCompiler {
 	static final Method OPTIONAL_OF, OPTIONAL_OR_THROW, OPTIONAL_EMPTY;
 	static final Method TAGGED_UNION_VALUE, TAGGED_UNION_WITH, TAG_CHECK;
 	static final Method THROW_NONEXISTENT_ENTRY, THROW_CANNOT_REPLACE_PHANTOM, THROW_CANNOT_DELETE_TAGGED_UNION_CASE;
-	static final Method INSTANCEOF_OR_NONEXISTENT, INVALID_WITHOUT;
+	static final Method INVALID_WITHOUT;
 
 	static {
 		try {
 			CATALOG_GET = DereferencerRuntime.class.getDeclaredMethod("catalogEntryOrThrow", Catalog.class, Identifier.class, Reference.class);
 			CATALOG_WITH = Catalog.class.getDeclaredMethod("with", Entity.class);
 			CATALOG_WITHOUT = Catalog.class.getDeclaredMethod("without", Identifier.class);
-			INSTANCEOF_OR_NONEXISTENT = DereferencerRuntime.class.getDeclaredMethod("instanceofOrNonexistent", Object.class, Class.class, Reference.class);
 			LISTING_GET = DereferencerRuntime.class.getDeclaredMethod("listingEntryOrThrow", Listing.class, Identifier.class, Reference.class);
 			LISTING_WITH = DereferencerRuntime.class.getDeclaredMethod("listingWith", Listing.class, Identifier.class, Object.class);
 			LISTING_WITHOUT = Listing.class.getDeclaredMethod("withoutID", Identifier.class);
