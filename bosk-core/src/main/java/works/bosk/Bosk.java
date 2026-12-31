@@ -33,8 +33,7 @@ import static java.util.Objects.requireNonNull;
  * a {@code ReadSession}, which provides an immutable snapshot of the bosk
  * state to the thread.
  * This object acts as a factory for {@link Reference} objects that
- * traverse the object trees by walking their fields (actually getter methods)
- * according to their {@link Reference#path}.
+ * traverse the state tree according to their {@link Reference#path}.
  *
  * <p>
  * Updates are performed by submitting an update via

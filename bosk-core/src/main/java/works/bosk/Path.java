@@ -28,7 +28,7 @@ import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
 
 /**
- * Represents a sequence of steps from one object to another object via fields.
+ * Represents a sequence of steps from one object to another object in a state tree.
  *
  * <p>
  * {@link MalformedPathException} is thrown for syntactically nonsensical paths,

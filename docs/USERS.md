@@ -59,8 +59,10 @@ Your application state takes the form of a tree of immutable node objects that y
 The `Bosk` object keeps track of the root node, and the other nodes can be reached by traversing the tree from the root.
 
 #### Paths and References
-A node is identified by the sequence of steps required to reach that node from the root node.
-The step sequence can be represented as a slash-delimited _path_ string;
+A node is identified by the sequence of path segments required to reach that node from the root node.
+A path segment names a record component of the node at that point in the path;
+computed getters and other methods are not addressable.
+The segment sequence can be represented as a slash-delimited _path_ string;
 for example, the path `"/a/b"` represents the node reached by calling `root.a().b()`.
 All paths start with a slash.
 
@@ -1489,7 +1491,7 @@ _Node_: An object in the state tree.
 
 _Notification_: The record of an update, queued for the hooks that had been registered when it was applied. Expanding it produces the hook calls for that update.
 
-_Path_: The sequence of fields that reaches a particular state tree node starting from the tree's root node.
+_Path_: The sequence of path segments that reaches a particular state tree node starting from the tree's root node.
 
 _Parameter_: A path segment that can be substituted for an `Identifier`.
 
