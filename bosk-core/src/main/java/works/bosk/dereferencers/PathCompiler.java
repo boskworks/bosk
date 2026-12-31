@@ -1,12 +1,6 @@
 package works.bosk.dereferencers;
 
 import java.lang.classfile.CodeBuilder;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
-import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -23,7 +17,6 @@ import works.bosk.Listing;
 import works.bosk.Path;
 import works.bosk.Phantom;
 import works.bosk.Reference;
-import works.bosk.ReferenceUtils;
 import works.bosk.SideTable;
 import works.bosk.StateTreeNode;
 import works.bosk.StateTreeSerializer;
@@ -33,14 +26,11 @@ import works.bosk.bytecode.GeneratedClass;
 import works.bosk.exceptions.InvalidTypeException;
 
 import static java.lang.classfile.TypeKind.REFERENCE;
-import static java.lang.invoke.MethodHandles.collectArguments;
-import static java.lang.invoke.MethodHandles.permuteArguments;
 import static java.lang.reflect.AccessFlag.PUBLIC;
 import static java.util.Collections.synchronizedList;
 import static java.util.Collections.synchronizedMap;
 import static java.util.stream.Collectors.joining;
 import static works.bosk.Path.isParameterSegment;
-import static works.bosk.ReferenceUtils.gettersForConstructorParameters;
 import static works.bosk.ReferenceUtils.parameterType;
 import static works.bosk.ReferenceUtils.rawClass;
 import static works.bosk.ReferenceUtils.resolveTypeVariables;
@@ -276,12 +266,14 @@ public final class PathCompiler {
 				if (isParameterSegment(segment)) {
 					throw new InvalidTypeException("Invalid parameter location: expected a field of " + currentClass.getSimpleName());
 				}
-				Map<String, Method> getters = gettersForConstructorParameters(currentClass);
-				if (!getters.containsKey(segment)) {
+				ClassDescriptor classDescriptor = new ClassDescriptor(currentClass);
+				ClassDescriptor.ComponentAccess access = classDescriptor.recordComponents().get(segment);
+				if (access == null) {
 					throw new InvalidTypeException("No record component \"" + segment + "\" in type " + currentClass.getSimpleName());
 				}
-
-				ComponentEdge componentEdge = newComponentEdge(segment, getters, ReferenceUtils.getCanonicalConstructor(currentClass), currentType);
+				Type accessorReturnType = resolveTypeVariables(access.genericType(), currentType);
+				Type targetType = accessorReturnType instanceof Class<?> c ? boxedClass(c) : accessorReturnType;
+				ComponentEdge componentEdge = new ComponentEdge(segment, accessorReturnType, targetType, access.methodHandle_get(), access.methodHandle_with());
 				Class<?> targetClass = rawClass(componentEdge.targetType());
 				if (Optional.class.isAssignableFrom(targetClass)) {
 					return new OptionalEdge(parameterType(componentEdge.targetType(), Optional.class, 0), componentEdge);
@@ -293,45 +285,6 @@ public final class PathCompiler {
 			} else {
 				throw new InvalidTypeException("Can't reference contents of " + currentClass.getSimpleName());
 			}
-		}
-
-		private ComponentEdge newComponentEdge(String segment, Map<String, Method> getters, Constructor<?> constructor, Type containingType) {
-			Method getter = getters.get(segment);
-			Type getterReturnType = resolveTypeVariables(getter.getGenericReturnType(), containingType);
-			Type targetType = getterReturnType instanceof Class<?> c ? boxedClass(c) : getterReturnType;
-			MethodHandle methodHandle_get;
-			MethodHandle methodHandle_with;
-			try {
-				methodHandle_get = MethodHandles.lookup().unreflect(getter);
-				methodHandle_with = methodHandle_with(segment, getters, constructor);
-			} catch (IllegalAccessException e) {
-				throw new IllegalStateException("Unable to access getter for " + segment, e);
-			}
-			return new ComponentEdge(segment, getterReturnType, targetType, methodHandle_get, methodHandle_with);
-		}
-
-		/**
-		 * @return a MethodHandle implementing the {@link Dereferencer#with} operation for the given record component
-		 */
-		private MethodHandle methodHandle_with(String segment, Map<String, Method> getters, Constructor<?> constructor) throws IllegalAccessException {
-			MethodHandle result = MethodHandles.lookup().unreflectConstructor(constructor);
-			Parameter[] parameters = constructor.getParameters();
-			int[] permutation = new int[parameters.length]; // Note: all but one parameter will be left as zero
-			for (int i = 0; i < parameters.length; i++) {
-				Parameter p = parameters[i];
-				if (segment.equals(p.getName())) {
-					// This is the one parameter we just pass through
-					permutation[i] = 1;
-				} else {
-					MethodHandle getter = MethodHandles.lookup().unreflect(getters.get(p.getName()));
-					result = collectArguments(result, i, getter);
-				}
-			}
-			MethodType resultType = MethodType.methodType(
-				constructor.getDeclaringClass(),
-				constructor.getDeclaringClass(),
-				getters.get(segment).getReturnType());
-			return permuteArguments(result, resultType, permutation);
 		}
 
 		@Override
