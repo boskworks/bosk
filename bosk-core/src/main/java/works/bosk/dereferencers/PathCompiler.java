@@ -120,15 +120,15 @@ public final class PathCompiler {
 	}
 
 	public Dereferencer compiled(Path path) throws InvalidTypeException {
-		return memoizedDereferencers.computeIfAbsent(builderFor(path), DereferencerBuilder::buildInstance);
+		return memoizedDereferencers.computeIfAbsent(analyze(path), DereferencerBuilder::buildInstance);
 	}
 
 	public Path fullyParameterizedPathOf(Path path) throws InvalidTypeException {
-		return builderFor(path).fullyParameterizedPath();
+		return analyze(path).fullyParameterizedPath();
 	}
 
 	public Type targetTypeOf(Path path) throws InvalidTypeException {
-		return builderFor(path).targetType();
+		return analyze(path).targetType();
 	}
 
 	/**
@@ -137,13 +137,13 @@ public final class PathCompiler {
 	 */
 	public boolean isDeletable(Path path) {
 		try {
-			return builderFor(path).isDeletable();
+			return analyze(path).isDeletable();
 		} catch (InvalidTypeException e) {
 			return false;
 		}
 	}
 
-	private DereferencerBuilder builderFor(Path path) throws InvalidTypeException {
+	private DereferencerBuilder analyze(Path path) throws InvalidTypeException {
 		// We'd like to use computeIfAbsent for this, but we can't,
 		// because in some cases we need to add two entries to the map
 		// (for the given path and the fully parameterized one)
