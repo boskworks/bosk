@@ -567,6 +567,8 @@ public class PathCompilerTest extends AbstractBoskTest {
 
 	public record GenericNodeRoot(GenericNode<String> node) implements StateTreeNode {}
 
+	public record MultiGenericNodeRoot(GenericNode<String> stringNode, GenericNode<Integer> intNode) implements StateTreeNode {}
+
 	public interface GenericNodeRefs {
 		@ReferencePath("/node")
 		Reference<GenericNode<String>> node();
@@ -583,6 +585,31 @@ public class PathCompilerTest extends AbstractBoskTest {
 			assertEquals("hello", refs.value().value());
 			assertEquals(new GenericNode<>("hello"), refs.node().value());
 			assertEquals(Types.parameterizedType(GenericNode.class, String.class), refs.node().targetType());
+		}
+	}
+
+	@Test
+	void multipleGenericInstantiations_useRespectiveTypes() throws InvalidTypeException, InterruptedException, IOException {
+		var bosk = Bosk.simple("test", new MultiGenericNodeRoot(
+			new GenericNode<>("hello"),
+			new GenericNode<>(42)));
+		PathCompiler compiler = PathCompiler.withSourceType(MultiGenericNodeRoot.class);
+		Path stringPath = Path.of("stringNode", "value");
+		Path intPath = Path.of("intNode", "value");
+		assertEquals(String.class, compiler.targetTypeOf(stringPath));
+		assertEquals(Integer.class, compiler.targetTypeOf(intPath));
+		Reference<String> stringRef = bosk.rootReference().then(String.class, stringPath);
+		Reference<Integer> intRef = bosk.rootReference().then(Integer.class, intPath);
+		try (var _ = bosk.readSession()) {
+			assertEquals("hello", stringRef.value());
+			assertEquals(42, intRef.value());
+		}
+		bosk.driver().submitReplacement(stringRef, "goodbye");
+		bosk.driver().submitReplacement(intRef, 43);
+		bosk.driver().flush();
+		try (var _ = bosk.readSession()) {
+			assertEquals("goodbye", stringRef.value());
+			assertEquals(43, intRef.value());
 		}
 	}
 

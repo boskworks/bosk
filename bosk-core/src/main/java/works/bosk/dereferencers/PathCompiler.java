@@ -6,21 +6,13 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import works.bosk.Catalog;
-import works.bosk.Listing;
 import works.bosk.Path;
-import works.bosk.Phantom;
 import works.bosk.Reference;
-import works.bosk.SideTable;
-import works.bosk.StateTreeNode;
-import works.bosk.StateTreeSerializer;
-import works.bosk.TaggedUnion;
 import works.bosk.bytecode.Currier;
 import works.bosk.bytecode.GeneratedClass;
 import works.bosk.exceptions.InvalidTypeException;
@@ -31,9 +23,7 @@ import static java.util.Collections.synchronizedList;
 import static java.util.Collections.synchronizedMap;
 import static java.util.stream.Collectors.joining;
 import static works.bosk.Path.isParameterSegment;
-import static works.bosk.ReferenceUtils.parameterType;
 import static works.bosk.ReferenceUtils.rawClass;
-import static works.bosk.ReferenceUtils.resolveTypeVariables;
 import static works.bosk.bytecode.Codegen.autoBox;
 import static works.bosk.bytecode.Codegen.autoUnbox;
 import static works.bosk.bytecode.Codegen.castTo;
@@ -69,7 +59,6 @@ import static works.bosk.dereferencers.PathEdge.OptionalEdge;
 import static works.bosk.dereferencers.PathEdge.PhantomEdge;
 import static works.bosk.dereferencers.PathEdge.SideTableEntryEdge;
 import static works.bosk.dereferencers.PathEdge.TaggedUnionCaseEdge;
-import static works.bosk.util.ReflectionHelpers.boxedClass;
 
 /**
  * Compiles {@link Path} objects into {@link Dereferencer}s for a given source {@link Type}.
@@ -82,6 +71,13 @@ import static works.bosk.util.ReflectionHelpers.boxedClass;
  */
 public final class PathCompiler {
 	private final Type sourceType;
+	private final Map<Type, TypeDescriptor> typeDescriptors = new ConcurrentHashMap<>();
+	private final ClassValue<ClassDescriptor> classDescriptors = new ClassValue<>() {
+		@Override
+		protected ClassDescriptor computeValue(Class<?> rawClass) {
+			return new ClassDescriptor(rawClass);
+		}
+	};
 	private final Map<Path, DereferencerBuilder> memoizedBuilders = synchronizedMap(new WeakHashMap<>());
 	private final Map<DereferencerBuilder, Dereferencer> memoizedDereferencers = synchronizedMap(new WeakHashMap<>());
 
@@ -141,6 +137,20 @@ public final class PathCompiler {
 		} catch (InvalidTypeException e) {
 			return false;
 		}
+	}
+
+	private TypeDescriptor typeDescriptorFor(Type type) throws InvalidTypeException {
+		// computeIfAbsent cannot propagate TypeDescriptor.of's checked InvalidTypeException,
+		// so build a candidate first and memoize it only if no other thread won the race.
+		TypeDescriptor result = typeDescriptors.get(type);
+		if (result == null) {
+			result = TypeDescriptor.of(type, classDescriptors);
+			TypeDescriptor previous = typeDescriptors.putIfAbsent(type, result);
+			if (previous != null) {
+				result = previous;
+			}
+		}
+		return result;
 	}
 
 	private DereferencerBuilder analyze(Path path) throws InvalidTypeException {
@@ -229,62 +239,13 @@ public final class PathCompiler {
 			edges = new ArrayList<>();
 			Type currentType = sourceType;
 			for (int i = 0; i < path.length(); i++) {
-				PathEdge edge = newSegmentEdge(currentType, path.segment(i));
+				PathEdge edge = typeDescriptorFor(currentType).edgeFor(path.segment(i));
 				edges.add(edge);
 				currentType = edge.targetType();
 			}
 			LOGGER.debug("Steps for {}: {}", path, edges);
 			this.fullyParameterizedPath = computeFullyParameterizedPath();
 			this.targetType = edges.getLast().targetType();
-		}
-
-		/**
-		 * @param currentType the type within which {@code segment} is defined
-		 */
-		private PathEdge newSegmentEdge(Type currentType, String segment) throws InvalidTypeException {
-			Class<?> currentClass = rawClass(currentType);
-			if (Catalog.class.isAssignableFrom(currentClass)) {
-				return new CatalogEntryEdge(parameterType(currentType, Catalog.class, 0));
-			} else if (Listing.class.isAssignableFrom(currentClass)) {
-				return new ListingEntryEdge(parameterType(currentType, Listing.class, 0));
-			} else if (SideTable.class.isAssignableFrom(currentClass)) {
-				Type keyType = parameterType(currentType, SideTable.class, 0);
-				Type targetType = parameterType(currentType, SideTable.class, 1);
-				return new SideTableEntryEdge(keyType, targetType);
-			} else if (TaggedUnion.class.isAssignableFrom(currentClass)) {
-				Type caseSupertype = parameterType(currentType, TaggedUnion.class, 0);
-				Class<?> caseStaticClass = rawClass(caseSupertype);
-				Map<String, Type> typeMap = StateTreeSerializer.getTaggedUnionCaseMap(caseStaticClass);
-				Type targetType = typeMap.get(segment);
-				if (targetType == null) {
-					throw new InvalidTypeException("Invalid tag \"" + segment + "\" for TaggedUnion<" + caseStaticClass.getSimpleName() + ">: expected one of " + typeMap.keySet());
-				} else {
-					// The case's declared type may mention the case supertype's type variables.
-					return new TaggedUnionCaseEdge(segment, resolveTypeVariables(targetType, caseSupertype));
-				}
-			} else if (StateTreeNode.class.isAssignableFrom(currentClass)) {
-				if (isParameterSegment(segment)) {
-					throw new InvalidTypeException("Invalid parameter location: expected a field of " + currentClass.getSimpleName());
-				}
-				ClassDescriptor classDescriptor = new ClassDescriptor(currentClass);
-				ClassDescriptor.ComponentAccess access = classDescriptor.recordComponent(segment);
-				if (access == null) {
-					throw new InvalidTypeException("No record component \"" + segment + "\" in type " + currentClass.getSimpleName());
-				}
-				Type accessorReturnType = resolveTypeVariables(access.genericType(), currentType);
-				Type targetType = accessorReturnType instanceof Class<?> c ? boxedClass(c) : accessorReturnType;
-				ComponentEdge componentEdge = new ComponentEdge(segment, accessorReturnType, targetType, access.methodHandle_get(), access.methodHandle_with());
-				Class<?> targetClass = rawClass(componentEdge.targetType());
-				if (Optional.class.isAssignableFrom(targetClass)) {
-					return new OptionalEdge(parameterType(componentEdge.targetType(), Optional.class, 0), componentEdge);
-				} else if (Phantom.class.isAssignableFrom(targetClass)) {
-					return new PhantomEdge(parameterType(componentEdge.targetType(), Phantom.class, 0), segment);
-				} else {
-					return componentEdge;
-				}
-			} else {
-				throw new InvalidTypeException("Can't reference contents of " + currentClass.getSimpleName());
-			}
 		}
 
 		@Override

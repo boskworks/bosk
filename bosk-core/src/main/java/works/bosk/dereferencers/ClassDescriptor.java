@@ -50,15 +50,6 @@ final class ClassDescriptor {
 		return recordComponents;
 	}
 
-	ComponentAccess recordComponent(String name) {
-		for (ComponentAccess component : recordComponents) {
-			if (component.name().equals(name)) {
-				return component;
-			}
-		}
-		return null;
-	}
-
 	/**
 	 * @return a MethodHandle implementing the {@link Dereferencer#with} operation for the given record component
 	 */
