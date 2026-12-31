@@ -8,6 +8,7 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -40,6 +41,7 @@ import works.bosk.util.Types;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -67,6 +69,28 @@ public class PathCompilerTest extends AbstractBoskTest {
 		root = initialRoot(bosk);
 		bosk.driver().submitReplacement(bosk.rootReference(), root);
 		bosk.driver().flush();
+	}
+
+	@Test
+	void analyze_reportsTargetTypeAndDeletability() throws InvalidTypeException {
+		Path path = Path.from("/entities/parent");
+		PathInfo analyzed = pathCompiler.analyze(path);
+		assertEquals(pathCompiler.targetTypeOf(path), analyzed.targetType());
+		assertTrue(analyzed.isDeletable());
+		assertSame(pathCompiler.compiled(path), pathCompiler.compiled(analyzed));
+		Path nonDeletablePath = Path.from("/entities/parent/string");
+		assertFalse(pathCompiler.analyze(nonDeletablePath).isDeletable());
+	}
+
+	@Test
+	void pathInfo_equalityUsesFullyParameterizedSegments() throws InvalidTypeException {
+		Path parameterized = Path.fromParameterized("/entities/-entity-");
+		Path concrete = Path.from("/entities/parent");
+		PathInfo parameterizedInfo = pathCompiler.analyze(parameterized);
+		PathInfo concreteInfo = pathCompiler.analyze(concrete);
+		assertEquals(parameterizedInfo, concreteInfo);
+		assertEquals(parameterizedInfo.hashCode(), concreteInfo.hashCode());
+		assertSame(pathCompiler.compiled(parameterizedInfo), pathCompiler.compiled(concreteInfo));
 	}
 
 	@TestFactory
@@ -272,6 +296,51 @@ public class PathCompilerTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void analyzeAndReferenceCreation_deferDereferencerCompilation() throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException, InvalidTypeException {
+		AtomicInteger dereferencerRuntimeLoads = new AtomicInteger();
+		ClassLoader countingLoader = new ClassLoader(getClass().getClassLoader()) {
+			private volatile Class<?> loadedSimpleEntity;
+
+			@Override
+			protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+				if ("works.bosk.dereferencers.DereferencerRuntime".equals(name)) {
+					dereferencerRuntimeLoads.incrementAndGet();
+				}
+				if (SimpleEntity.class.getName().equals(name)) {
+					synchronized (this) {
+						if (loadedSimpleEntity == null) {
+							byte[] bytes = classBytes(SimpleEntity.class);
+							Class<?> c = defineClass(name, bytes, 0, bytes.length);
+							if (resolve) {
+								resolveClass(c);
+							}
+							loadedSimpleEntity = c;
+						}
+						return loadedSimpleEntity;
+					}
+				} else {
+					return super.loadClass(name, resolve);
+				}
+			}
+		};
+
+		Class<? extends StateTreeNode> rootClass = countingLoader.loadClass(SimpleEntity.class.getName()).asSubclass(StateTreeNode.class);
+		Identifier rootID = Identifier.from("root");
+		StateTreeNode initialRoot = rootClass.getConstructor(Identifier.class).newInstance(rootID);
+		Bosk<StateTreeNode> lazyBosk = new Bosk<>(
+			boskName("Lazy"),
+			rootClass,
+			_ -> initialRoot,
+			BoskConfig.simple());
+		Reference<Identifier> idRef = lazyBosk.rootReference().then(Identifier.class, Path.from("/id"));
+		assertEquals(0, dereferencerRuntimeLoads.get(), "Creating a reference must not compile a dereferencer");
+		try (var _ = lazyBosk.readSession()) {
+			assertSame(rootID, idRef.valueIfExists());
+		}
+		assertTrue(dereferencerRuntimeLoads.get() > 0, "First read must compile the dereferencer");
+	}
+
+	@Test
 	void differentClassLoader() throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException, InvalidTypeException {
 		ClassLoader parent = getClass().getClassLoader();
 		ClassLoader classLoader = new ClassLoader(parent) {
@@ -324,7 +393,7 @@ public class PathCompilerTest extends AbstractBoskTest {
 		Path p1 = Path.of(TestRoot.Fields.entities, "e1", TestEntity.Fields.children, "c1", TestChild.Fields.string);
 		Path p2 = Path.of(TestRoot.Fields.entities, "e2", TestEntity.Fields.children, "c2", TestChild.Fields.string);
 		Dereferencer d1 = pathCompiler.compiled(p1);
-		System.gc(); // Memoization uses WeakHashMap; give it a chance to make a mistake here!
+		System.gc(); // Compiled dereferencers must remain identical across GC.
 		Dereferencer d2 = pathCompiler.compiled(p2);
 		assertSame(d1, d2);
 	}
@@ -431,6 +500,21 @@ public class PathCompilerTest extends AbstractBoskTest {
 			() -> compiler.compiled(path));
 		assertTrue(compiledException.getMessage().contains(segment),
 			"Exception message must mention the invalid record component name");
+	}
+
+	public record RecordA(String value) implements StateTreeNode {}
+
+	public record RecordB(String value) implements StateTreeNode {}
+
+	@Test
+	void pathInfo_isScopedToSourceType() throws InvalidTypeException {
+		PathCompiler compiler = PathCompiler.withSourceType(RecordA.class);
+		PathCompiler otherCompiler = PathCompiler.withSourceType(RecordB.class);
+		Path path = Path.just("value");
+		PathInfo pathInfo = compiler.analyze(path);
+		PathInfo otherPathInfo = otherCompiler.analyze(path);
+		assertNotEquals(pathInfo, otherPathInfo);
+		assertThrows(IllegalArgumentException.class, () -> compiler.compiled(otherPathInfo));
 	}
 
 	private byte[] classBytes(Class<?> c) {

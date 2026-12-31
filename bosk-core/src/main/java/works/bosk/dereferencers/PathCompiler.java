@@ -7,10 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import works.bosk.Path;
 import works.bosk.Reference;
 import works.bosk.bytecode.Currier;
@@ -19,9 +16,6 @@ import works.bosk.exceptions.InvalidTypeException;
 
 import static java.lang.classfile.TypeKind.REFERENCE;
 import static java.lang.reflect.AccessFlag.PUBLIC;
-import static java.util.Collections.synchronizedList;
-import static java.util.Collections.synchronizedMap;
-import static java.util.stream.Collectors.joining;
 import static works.bosk.Path.isParameterSegment;
 import static works.bosk.ReferenceUtils.rawClass;
 import static works.bosk.bytecode.Codegen.autoBox;
@@ -62,12 +56,11 @@ import static works.bosk.dereferencers.PathEdge.TaggedUnionCaseEdge;
 
 /**
  * Compiles {@link Path} objects into {@link Dereferencer}s for a given source {@link Type}.
- *
  * <p>
- * <em>Implementation note:</em> This class has some pretty deep inner-class nesting, because
- * a lot of these classes need context from their outer class. Some could be written another way;
- * others really can't. Whether you find this objectionable depends on your level of distaste
- * for inner classes.
+ * Path analysis is handled by the lazily initialized type descriptor graph.
+ * This class memoizes type descriptors by {@link Type},
+ * raw-class descriptors in a {@link ClassValue},
+ * and compiled dereferencers by {@link PathInfo}.
  */
 public final class PathCompiler {
 	private final Type sourceType;
@@ -78,29 +71,13 @@ public final class PathCompiler {
 			return new ClassDescriptor(rawClass);
 		}
 	};
-	private final Map<Path, DereferencerBuilder> memoizedBuilders = synchronizedMap(new WeakHashMap<>());
-	private final Map<DereferencerBuilder, Dereferencer> memoizedDereferencers = synchronizedMap(new WeakHashMap<>());
+	private final Map<PathInfo, Dereferencer> compiledDereferencers = new ConcurrentHashMap<>();
+
+	private static final Map<Type, PathCompiler> compilersByType = new ConcurrentHashMap<>();
 
 	private PathCompiler(Type sourceType) {
 		this.sourceType = sourceType;
 	}
-
-	/**
-	 * The weak hashmaps are a bit too weak. We can't use normal maps because there
-	 * could be an unlimited number of different Paths, so that would be a memory leak.
-	 * But if the builders for parameterized paths get collected, then they won't be
-	 * reused as they should be, and performance could suffer dramatically due to
-	 * unnecessary compilation and class loading overhead.
-	 *
-	 * <p>
-	 * As a compromise, we keep alive all fully parameterized paths here to make
-	 * sure their dereferencers don't get collected. In the absence of recursive
-	 * data structures, any one bosk has only a finite variety of possible fully
-	 * parameterized paths, so this list has a bounded size.
-	 */
-	private final List<Path> keepAliveFullyParameterizedPaths = pathList();
-
-	private static final Map<Type, PathCompiler> compilersByType = new ConcurrentHashMap<>();
 
 	public static PathCompiler withSourceType(Type sourceType) {
 		/* We instantiate just one PathCompiler per sourceType.
@@ -116,7 +93,40 @@ public final class PathCompiler {
 	}
 
 	public Dereferencer compiled(Path path) throws InvalidTypeException {
-		return memoizedDereferencers.computeIfAbsent(analyze(path), DereferencerBuilder::buildInstance);
+		return compiled(analyze(path));
+	}
+
+	/**
+	 * Resolves the path against this compiler's source type without compiling a dereferencer.
+	 *
+	 * @return the analyzed path information, including its target type and whether the path is deletable
+	 * @throws InvalidTypeException if the path is not valid for this source type
+	 */
+	public PathInfo analyze(Path path) throws InvalidTypeException {
+		Type currentType = sourceType;
+		List<PathEdge> edges = new ArrayList<>(path.length());
+		String[] segments = new String[path.length()];
+		for (int i = 0; i < path.length(); i++) {
+			PathEdge edge = typeDescriptorFor(currentType).edgeFor(path.segment(i));
+			edges.add(edge);
+			segments[i] = edge.fullyParameterizedPathSegment();
+			currentType = edge.targetType();
+		}
+		disambiguateDuplicateParameters(segments);
+		return new PathInfo(sourceType, List.of(segments), edges, currentType);
+	}
+
+	/**
+	 * @return the dereferencer for the given analyzed path, compiling and memoizing it
+	 * if no dereferencer for that {@link PathInfo} exists yet
+	 * @throws IllegalArgumentException if {@code pathInfo} was analyzed for a different source type
+	 */
+	public Dereferencer compiled(PathInfo pathInfo) {
+		if (!sourceType.equals(pathInfo.sourceType())) {
+			throw new IllegalArgumentException("PathInfo was analyzed for source type "
+				+ pathInfo.sourceType() + ", not " + sourceType);
+		}
+		return compiledDereferencers.computeIfAbsent(pathInfo, _ -> new PathCompilation(pathInfo, here()).compile());
 	}
 
 	public Path fullyParameterizedPathOf(Path path) throws InvalidTypeException {
@@ -125,18 +135,6 @@ public final class PathCompiler {
 
 	public Type targetTypeOf(Path path) throws InvalidTypeException {
 		return analyze(path).targetType();
-	}
-
-	/**
-	 * @return true if a reference with the given {@code path} is deletable,
-	 * independent of whether the target exists
-	 */
-	public boolean isDeletable(Path path) {
-		try {
-			return analyze(path).isDeletable();
-		} catch (InvalidTypeException e) {
-			return false;
-		}
 	}
 
 	private TypeDescriptor typeDescriptorFor(Type type) throws InvalidTypeException {
@@ -151,47 +149,6 @@ public final class PathCompiler {
 			}
 		}
 		return result;
-	}
-
-	private DereferencerBuilder analyze(Path path) throws InvalidTypeException {
-		// We'd like to use computeIfAbsent for this, but we can't,
-		// because in some cases we need to add two entries to the map
-		// (for the given path and the fully parameterized one)
-		// and computeIfAbsent can't do that.
-		DereferencerBuilder result = memoizedBuilders.get(path);
-		if (result == null) {
-			result = getOrCreateBuilder(path);
-			DereferencerBuilder previous = memoizedBuilders.putIfAbsent(path, result);
-			if (previous != null) {
-				// Must not switch to a new DereferencerBuilder, even if it's equivalent.
-				// We guarantee that we'll always use the same one.
-				return previous;
-			}
-		}
-		return result;
-	}
-
-	/**
-	 * Note: also memoizes the resulting builder under the fully parameterized path
-	 * if different from the given path.
-	 */
-	private DereferencerBuilder getOrCreateBuilder(Path path) throws InvalidTypeException {
-		if (path.isEmpty()) {
-			return ROOT_BUILDER;
-		} else {
-			PathIR candidate = new PathIR(path, here());
-
-			// If there's already an equivalent one filed under
-			// the fully parameterized path, reuse that instead;
-			// else, file our candidate under that path.
-			Path fullyParameterizedPath = candidate.fullyParameterizedPath();
-			DereferencerBuilder result = memoizedBuilders.computeIfAbsent(fullyParameterizedPath, x -> candidate);
-			if (result == candidate) {
-				// Keep this dereferencer from being collected, so it can be reused
-				keepAliveFullyParameterizedPaths.add(fullyParameterizedPath);
-			}
-			return result;
-		}
 	}
 
 	/**
@@ -220,63 +177,7 @@ public final class PathCompiler {
 	}
 
 	/**
-	 * Implements {@link DereferencerBuilder} by analyzing a path into resolved
-	 * {@link PathEdge}s and generating the {@link Dereferencer} methods from them.
-	 */
-	private final class PathIR implements DereferencerBuilder {
-		private final PathInfo pathInfo;
-		private final StackWalker.StackFrame sourceFileOrigin;
-
-		//
-		// Construction
-		//
-
-		public PathIR(Path path, StackWalker.StackFrame sourceFileOrigin) throws InvalidTypeException {
-			assert !path.isEmpty();
-			this.sourceFileOrigin = sourceFileOrigin;
-			List<PathEdge> edges = new ArrayList<>();
-			Type currentType = sourceType;
-			for (int i = 0; i < path.length(); i++) {
-				PathEdge edge = typeDescriptorFor(currentType).edgeFor(path.segment(i));
-				edges.add(edge);
-				currentType = edge.targetType();
-			}
-			LOGGER.debug("Steps for {}: {}", path, edges);
-			this.pathInfo = pathInfo(edges);
-		}
-
-		private PathInfo pathInfo(List<PathEdge> edges) {
-			String[] segments =
-				edges.stream()
-					.map(PathEdge::fullyParameterizedPathSegment)
-					.toArray(String[]::new);
-			disambiguateDuplicateParameters(segments);
-			return new PathInfo(List.of(segments), edges, edges.getLast().targetType());
-		}
-
-		@Override
-		public Type targetType() {
-			return pathInfo.targetType();
-		}
-
-		@Override
-		public Path fullyParameterizedPath() {
-			return pathInfo.fullyParameterizedPath();
-		}
-
-		@Override
-		public boolean isDeletable() {
-			return pathInfo.isDeletable();
-		}
-
-		@Override
-		public Dereferencer buildInstance() {
-			return new PathCompilation(pathInfo, sourceFileOrigin).compile();
-		}
-	}
-
-	/**
-	 * Generates a {@link Dereferencer} from the resolved edges of a {@link PathIR}.
+	 * Generates a {@link Dereferencer} from the resolved edges of a {@link PathInfo}.
 	 * <p>
 	 * The {@code generate_<method>} methods generate the bodies of the corresponding methods
 	 * in the generated {@link Dereferencer}:
@@ -297,6 +198,9 @@ public final class PathCompiler {
 		}
 
 		private Dereferencer compile() {
+			if (edges.isEmpty()) {
+				return new RootDereferencer();
+			}
 			return GeneratedClass.instantiate("DEREFERENCER", DereferencerRuntime.class, rawClass(sourceType).getClassLoader(), sourceFileOrigin, currier, cb -> {
 				cb.withMethodBody("get", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
 					lineInfo(codeBuilder, sourceFileOrigin);
@@ -503,13 +407,10 @@ public final class PathCompiler {
 		private void pushReference(CodeBuilder codeBuilder) {
 			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(1));
 		}
-
 	}
 
 	/**
 	 * Special-purpose {@link Dereferencer} for the empty path.
-	 * This peels off a corner case so {@link PathIR} doesn't
-	 * need to deal with it.
 	 */
 	private static final class RootDereferencer implements Dereferencer {
 		@Override
@@ -527,42 +428,4 @@ public final class PathCompiler {
 			return DereferencerRuntime.invalidWithout(source, ref);
 		}
 	}
-
-	private final DereferencerBuilder ROOT_BUILDER = new DereferencerBuilder() {
-		@Override
-		public Type targetType() {
-			return sourceType;
-		}
-
-		@Override
-		public Path fullyParameterizedPath() {
-			return Path.empty();
-		}
-
-		@Override
-		public boolean isDeletable() {
-			return false;
-		}
-
-		@Override
-		public Dereferencer buildInstance() {
-			return new RootDereferencer();
-		}
-	};
-
-	private static List<Path> pathList() {
-		List<Path> result = synchronizedList(new ArrayList<>());
-		if (LOGGER.isTraceEnabled()) {
-			Runtime.getRuntime().addShutdownHook(new Thread(() ->
-				LOGGER.trace("keepAliveFullyParameterizedPaths:{}",
-					result.stream()
-						.map(Path::urlEncoded)
-						.sorted()
-						.collect(joining("\n\t", "\n\t", "")))));
-		}
-		return result;
-	}
-
-	private static final Logger LOGGER = LoggerFactory.getLogger(PathCompiler.class);
-
 }

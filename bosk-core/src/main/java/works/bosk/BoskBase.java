@@ -16,6 +16,7 @@ import works.bosk.ReferenceUtils.ListingRef;
 import works.bosk.ReferenceUtils.SideTableRef;
 import works.bosk.dereferencers.Dereferencer;
 import works.bosk.dereferencers.PathCompiler;
+import works.bosk.dereferencers.PathInfo;
 import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.exceptions.NoReadSessionException;
 import works.bosk.exceptions.ReferenceBindingException;
@@ -79,7 +80,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		this.hookOverloadThreshold = boskConfig.hookOverloadThreshold();
 		this.pathCompiler = PathCompiler.withSourceType(requireNonNull(rootType)); // Required before rootRef
 		this.localDriver = new LocalDriver(requireNonNull(defaultStateFunction));
-		this.rootRef = new RootRef(rootType);
+		this.rootRef = new RootRef(analyzeVettedPath(Path.empty()));
 		try {
 			validateType(rootType);
 		} catch (InvalidTypeException e) {
@@ -462,8 +463,13 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		}
 
 		private Dereferencer dereferencerFor(Reference<?> ref) {
-			// We could just pull it out of ref, if it's a ReferenceImpl, but we can't assume that
-			return compileVettedPath(ref.path());
+			// Reuse the dereferencer memoized for this reference's PathInfo, unwrapping wrapper references.
+			return switch (ref) {
+				case BoskBase<?>.ReferenceImpl<?> impl -> impl.dereferencer();
+				case CatalogRef<?> catalogRef -> dereferencerFor(catalogRef.ref());
+				case ListingRef<?> listingRef -> dereferencerFor(listingRef.ref());
+				case SideTableRef<?, ?> sideTableRef -> dereferencerFor(sideTableRef.ref());
+			};
 		}
 
 		@Override
@@ -484,34 +490,28 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		return localDriver.hookRunner.mode();
 	}
 
-	/**
-	 * A path is "vetted" if we've already called {@link #pathCompiler}.{@link PathCompiler#targetTypeOf} on it.
-	 */
-	final Dereferencer compileVettedPath(Path path) {
+	private PathInfo analyzeVettedPath(Path path) {
 		try {
-			return pathCompiler.compiled(path);
+			return pathCompiler.analyze(path);
 		} catch (InvalidTypeException e) {
-			throw new AssertionError("Compiling a vetted path should not throw InvalidTypeException: " + path, e);
+			throw new AssertionError("Analyzing a vetted path should not throw InvalidTypeException: " + path, e);
 		}
 	}
 
 	final class RootRef extends DefiniteReference<R> implements RootReference<R> {
-		public RootRef(Type targetType) {
-			super(Path.empty(), targetType);
-		}
-
-		BoskBase<?> bosk() {
-			return BoskBase.this;
+		public RootRef(PathInfo pathInfo) {
+			super(Path.empty(), pathInfo);
 		}
 
 		@Override
 		public <U> Reference<U> then(Class<U> requestedClass, Path path) throws InvalidTypeException {
-			Type targetType;
+			PathInfo pathInfo;
 			try {
-				targetType = pathCompiler.targetTypeOf(path);
+				pathInfo = pathCompiler.analyze(path);
 			} catch (InvalidTypeException e) {
 				throw new InvalidTypeException("Invalid path from " + targetClass().getSimpleName() + ": " + path, e);
 			}
+			Type targetType = pathInfo.targetType();
 			Class<?> targetClass = rawClass(targetType);
 			if (Optional.class.isAssignableFrom(requestedClass)) {
 				throw new InvalidTypeException("Reference<Optional<T>> not supported; create a Reference<T> instead and use Reference.optionalValue()");
@@ -523,7 +523,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 			} else if (Reference.class.isAssignableFrom(requestedClass)) {
 				// TODO: Disallow references to implicit references {Self and Enclosing}
 			}
-			return newReference(path, targetType);
+			return newReference(path, pathInfo);
 		}
 
 		@Override
@@ -605,11 +605,17 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 
 	sealed abstract class ReferenceImpl<T> implements Reference<T> {
 		protected final Path path;
-		protected final Type targetType;
+		private final PathInfo pathInfo;
+		@Nullable
+		private volatile Dereferencer dereferencer;
 
-		public ReferenceImpl(Path path, Type targetType) {
+		public ReferenceImpl(Path path, PathInfo pathInfo) {
 			this.path = path;
-			this.targetType = targetType;
+			this.pathInfo = pathInfo;
+		}
+
+		final BoskBase<?> bosk() {
+			return BoskBase.this;
 		}
 
 		@Override
@@ -619,7 +625,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 
 		@Override
 		public Type targetType() {
-			return this.targetType;
+			return pathInfo.targetType();
 		}
 
 		@Override
@@ -630,12 +636,21 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 
 		@Override
 		public final Reference<T> boundBy(BindingEnvironment bindings) {
-			return newReference(path.boundBy(bindings), targetType);
+			return newReference(path.boundBy(bindings), pathInfo);
 		}
 
 		@Override
 		public final boolean isDeletable() {
-			return pathCompiler.isDeletable(path);
+			return pathInfo.isDeletable();
+		}
+
+		final Dereferencer dereferencer() {
+			Dereferencer result = dereferencer;
+			if (result == null) {
+				result = pathCompiler.compiled(pathInfo);
+				dereferencer = result;
+			}
+			return result;
 		}
 
 		@Override
@@ -723,7 +738,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		}
 
 		private Type rootType() {
-			return BoskBase.this.rootRef.targetType;
+			return BoskBase.this.rootRef.targetType();
 		}
 
 		@Override
@@ -737,10 +752,8 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 	 * A {@link Reference} with no unbound parameters.
 	 */
 	private sealed class DefiniteReference<T> extends ReferenceImpl<T> {
-		private final Dereferencer dereferencer = compileVettedPath(path);
-
-		public DefiniteReference(Path path, Type targetType) {
-			super(path, targetType);
+		public DefiniteReference(Path path, PathInfo pathInfo) {
+			super(path, pathInfo);
 			assert path.numParameters() == 0;
 		}
 
@@ -767,9 +780,6 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 			}
 		}
 
-		public Dereferencer dereferencer() {
-			return this.dereferencer;
-		}
 	}
 
 	/**
@@ -786,8 +796,8 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 	 * It should throw {@link InvalidTypeException} at the time the Reference is created.
 	 */
 	private final class IndefiniteReference<T> extends ReferenceImpl<T> {
-		public IndefiniteReference(Path path, Type targetType) {
-			super(path, targetType);
+		public IndefiniteReference(Path path, PathInfo pathInfo) {
+			super(path, pathInfo);
 			assert path.numParameters() >= 1;
 		}
 
@@ -819,11 +829,11 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		}
 	}
 
-	private <T> Reference<T> newReference(Path path, Type targetType) {
+	private <T> Reference<T> newReference(Path path, PathInfo pathInfo) {
 		if (path.numParameters() == 0) {
-			return new DefiniteReference<>(path, targetType);
+			return new DefiniteReference<>(path, pathInfo);
 		} else {
-			return new IndefiniteReference<>(path, targetType);
+			return new IndefiniteReference<>(path, pathInfo);
 		}
 	}
 
