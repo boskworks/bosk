@@ -33,11 +33,8 @@ import works.bosk.StateTreeNode;
 import works.bosk.StateTreeSerializer;
 import works.bosk.TaggedUnion;
 import works.bosk.bytecode.Codegen;
-import works.bosk.bytecode.GeneratedClass;
-import works.bosk.bytecode.LocalVariable;
 import works.bosk.exceptions.InvalidTypeException;
 
-import static java.lang.classfile.TypeKind.REFERENCE;
 import static java.lang.invoke.MethodHandles.collectArguments;
 import static java.lang.invoke.MethodHandles.permuteArguments;
 import static java.util.Collections.synchronizedList;
@@ -53,7 +50,6 @@ import static works.bosk.ReferenceUtils.resolveTypeVariables;
 import static works.bosk.bytecode.Codegen.autoBox;
 import static works.bosk.bytecode.Codegen.autoUnbox;
 import static works.bosk.bytecode.Codegen.invokeExact;
-import static works.bosk.bytecode.Codegen.popToLocal;
 import static works.bosk.bytecode.GeneratedClass.here;
 import static works.bosk.dereferencers.DereferencerMethods.CATALOG_GET;
 import static works.bosk.dereferencers.DereferencerMethods.CATALOG_WITH;
@@ -296,7 +292,6 @@ public final class PathCompiler {
 					throw new InvalidTypeException("Invalid parameter location: expected a field of " + currentClass.getSimpleName());
 				}
 				Map<String, Method> getters = gettersForConstructorParameters(currentClass);
-
 				// We currently support getters that are not constructor parameters. Useful for
 				// "transient" fields that are actually computed dynamically, but they're also
 				// a bit complicated and problematic. If we drop support, we should throw
@@ -319,28 +314,22 @@ public final class PathCompiler {
 
 		@NonNull
 		private Step newFieldStep(String segment, Map<String, Method> getters, Constructor<?> constructor, Type containingType) {
-			if (USE_FIELD_STEP) {
-				return new FieldStep(segment, getters, constructor, containingType);
-			} else {
-				// FieldStep is technically redundant if we have CustomStep,
-				// though TBH the former is more understandable.
-				Method getter = getters.get(segment);
-				Type targetType = resolveTypeVariables(getter.getGenericReturnType(), containingType);
-				MethodHandle methodHandle_get;
-				MethodHandle methodHandle_with;
-				try {
-					methodHandle_get = MethodHandles.lookup().unreflect(getter);
-					methodHandle_with = methodHandle_with(segment, getters, constructor);
-				} catch (IllegalAccessException e) {
-					throw new IllegalStateException("Unable to access getter for " + segment, e);
-				}
-				return new CustomStep(
-					targetType,
-					segment,
-					methodHandle_get,
-					methodHandle_with
-				);
+			Method getter = getters.get(segment);
+			Type targetType = resolveTypeVariables(getter.getGenericReturnType(), containingType);
+			MethodHandle methodHandle_get;
+			MethodHandle methodHandle_with;
+			try {
+				methodHandle_get = MethodHandles.lookup().unreflect(getter);
+				methodHandle_with = methodHandle_with(segment, getters, constructor);
+			} catch (IllegalAccessException e) {
+				throw new IllegalStateException("Unable to access getter for " + segment, e);
 			}
+			return new CustomStep(
+				targetType,
+				segment,
+				methodHandle_get,
+				methodHandle_with
+			);
 		}
 
 		private MethodHandle methodHandle_with(String segment, Map<String, Method> getters, Constructor<?> constructor) throws IllegalAccessException {
@@ -506,71 +495,6 @@ public final class PathCompiler {
 		//
 		// Step implementations for the possible varieties of objects in the tree
 		//
-
-		@Value
-		class FieldStep implements Step {
-			String name;
-			Map<String, Method> gettersByName;
-			Constructor<?> constructor;
-			Type containingType;
-
-			private Method getter() { return gettersByName.get(name); }
-
-			@Override
-			public Type targetType() {
-				// The getter's return type may mention the enclosing type's variables.
-				var targetType = resolveTypeVariables(valueType(), containingType);
-				if (targetType instanceof Class<?> c) {
-					return boxedClass(c);
-				} else {
-					return targetType;
-				}
-			}
-
-			public Type valueType() { return getter().getGenericReturnType(); }
-
-			@Override public String fullyParameterizedPathSegment() { return name; }
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder) {
-				invoke(codeBuilder, getter());
-				autoBox(codeBuilder, valueType());
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder) {
-				autoUnbox(codeBuilder, valueType());
-
-				// This is too complex to do on the stack. Put what we need in local variables.
-				LocalVariable newValue = popToLocal(codeBuilder);
-				LocalVariable originalObject = popToLocal(codeBuilder);
-
-				// Create a blank instance of the class
-				codeBuilder.new_(GeneratedClass.cd(constructor.getDeclaringClass()));
-
-				// Make a copy of the object reference to pass to the constructor;
-				// the original will be the result we're returning.
-				codeBuilder.dup();
-
-				// Push constructor parameters and invoke
-				for (Parameter parameter : constructor.getParameters()) {
-					if (parameter.getName().equals(name)) {
-						// This is the parameter we're substituting
-						codeBuilder.loadLocal(REFERENCE, newValue.slot());
-					} else {
-						// All other parameter values come from originalObject
-						codeBuilder.loadLocal(REFERENCE, originalObject.slot());
-						invoke(codeBuilder, gettersByName.get(parameter.getName()));
-					}
-				}
-				Codegen.invoke(codeBuilder, constructor);
-			}
-
-			@Override
-			public String toString() {
-				return getClass().getSimpleName() + "(" + name + ")";
-			}
-		}
 
 		@Value
 		class CatalogEntryStep implements DeletableStep {
@@ -905,6 +829,4 @@ public final class PathCompiler {
 	}
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(PathCompiler.class);
-
-	private static final boolean USE_FIELD_STEP = false;
 }
