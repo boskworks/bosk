@@ -529,6 +529,27 @@ class PathTest {
 			path.boundBy(env));
 	}
 
+	@Test
+	void boundBy_reusesUnchangedPrefix() {
+		Path template = Path.of("a", "b", "-p-", "c");
+		Path bound = template.boundBy(singletonBinding("p", "x"));
+		assertEquals(Path.of("a", "b", "x", "c"), bound);
+		assertSame(template.truncatedTo(2), bound.truncatedTo(2));
+
+		Path twoParameters = Path.of("a", "-p-", "b", "-q-");
+		Path secondBound = twoParameters.boundBy(singletonBinding("q", "y"));
+		assertEquals(Path.of("a", "-p-", "b", "y"), secondBound);
+		assertSame(twoParameters.truncatedTo(3), secondBound.truncatedTo(3));
+	}
+
+	@Test
+	void boundBy_noApplicableBindings_returnsSamePath() {
+		Path definite = Path.of("a", "b");
+		assertSame(definite, definite.boundBy(empty()));
+		Path parameterized = Path.of("a", "-p-");
+		assertSame(parameterized, parameterized.boundBy(singletonBinding("q", "x")));
+	}
+
 	static Stream<Arguments> bindingCases() {
 		Path def = Path.of("a", "b");
 		Path indef = Path.of("a", "-p1-", "b", "-p2-");

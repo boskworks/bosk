@@ -469,13 +469,20 @@ public abstract class Path implements Iterable<String> {
 		@Override
 		public Path boundBy(BindingEnvironment bindings) {
 			Path newPrefix = prefix.boundBy(bindings);
+			String newSegment = segment;
 			if (isParameterSegment(segment)) {
 				Identifier id = bindings.getOrDefault(parameterNameFromSegment(segment), null);
 				if (id != null) {
-					return newPrefix.then(id.toString());
+					newSegment = id.toString();
 				}
 			}
-			return newPrefix.then(segment);
+			if (newPrefix == prefix && newSegment.equals(segment)) {
+				// Reuse this node only when the prefix itself was reused and the segment is unchanged;
+				// a changed prefix or segment rebuilds this node and every enclosing node.
+				return this;
+			} else {
+				return newPrefix.then(newSegment);
+			}
 		}
 
 		@Override
