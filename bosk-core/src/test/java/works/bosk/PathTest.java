@@ -395,6 +395,15 @@ class PathTest {
 		assertFalse(left.equals(right));
 	}
 
+	@Test
+	@SuppressWarnings("SimplifiableAssertion") // We're explicitly calling "equals" here, and that's ok
+	void unequalPaths_withSameHash_notEqual() {
+		Path left = Path.of("Aa", "x");
+		Path right = Path.of("BB", "x");
+		assertEquals(left.hashCode(), right.hashCode());
+		assertFalse(left.equals(right));
+	}
+
 	static Stream<Arguments> unequalPaths() {
 		return Stream.of(
 			Arguments.of(Path.of("a","b"), Path.just("a")),
@@ -709,7 +718,7 @@ class PathTest {
 	}
 
 	@Test
-	void testInterning() {
+	void fromUrlEncoded_preservesEqualityAndHash() {
 		Path outerPath = Path.of("outer", "-outer-");
 		Path innerPath = outerPath.then("inner", "-inner-");
 		List<Path> paths = new ArrayList<>();
@@ -723,13 +732,12 @@ class PathTest {
 						.bind("inner", Identifier.from("inner_" + random.nextInt(10)))
 						.build()));
 			}
-
-			// Try to fool the Path interning logic into messing up its internal WeakHashMaps
-			System.gc();
 		}
 
 		for (Path p: paths) {
-			assertSame(p, Path.from(p.urlEncoded()));
+			Path roundTripped = Path.from(p.urlEncoded());
+			assertEquals(p, roundTripped);
+			assertEquals(p.hashCode(), roundTripped.hashCode());
 		}
 	}
 
