@@ -20,7 +20,6 @@ import lombok.Value;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import works.bosk.BoskDriver;
 import works.bosk.Catalog;
 import works.bosk.Listing;
 import works.bosk.ListingEntry;
@@ -32,7 +31,6 @@ import works.bosk.SideTable;
 import works.bosk.StateTreeNode;
 import works.bosk.StateTreeSerializer;
 import works.bosk.TaggedUnion;
-import works.bosk.bytecode.Codegen;
 import works.bosk.bytecode.Currier;
 import works.bosk.bytecode.GeneratedClass;
 import works.bosk.exceptions.InvalidTypeException;
@@ -53,7 +51,10 @@ import static works.bosk.ReferenceUtils.rawClass;
 import static works.bosk.ReferenceUtils.resolveTypeVariables;
 import static works.bosk.bytecode.Codegen.autoBox;
 import static works.bosk.bytecode.Codegen.autoUnbox;
+import static works.bosk.bytecode.Codegen.castTo;
+import static works.bosk.bytecode.Codegen.invoke;
 import static works.bosk.bytecode.Codegen.invokeExact;
+import static works.bosk.bytecode.Codegen.lineInfo;
 import static works.bosk.bytecode.GeneratedClass.here;
 import static works.bosk.dereferencers.DereferencerMethods.CATALOG_GET;
 import static works.bosk.dereferencers.DereferencerMethods.CATALOG_WITH;
@@ -191,39 +192,20 @@ public final class PathCompiler {
 	}
 
 	/**
-	 * Contains code generation logic representing the actions relating to a single segment within a Path.
+	 * A position-independent edge in the type graph: what a path segment means
+	 * when followed from a particular state-tree type.
 	 */
-	private interface PathEdge {
+	private sealed interface PathEdge {
 		/**
-		 * @return the {@link Type} that would be returned by a reference ending with the {@link Path} segment that this edge corresponds to.
-		 * This is the type of the object that would be returned by the dereferencer.
-		 * For primitives, this is the boxed type.
+		 * @return the type of the value reached by this edge; primitive types are boxed
 		 */
 		Type targetType();
 
 		/**
-		 * @return the segment this step contributes to {@link StepwiseDereferencerBuilder#fullyParameterizedPath()}.
-		 * Note that if the returned string is a segment name (of the form "<code>-name-</code>")
-		 * then it is not guaranteed to be unique within the path.
-		 * @see StepwiseDereferencerBuilder#disambiguateDuplicateParameters
+		 * @return the segment this edge contributes to the fully parameterized path;
+		 * parameter segments are not guaranteed to be unique until duplicate parameters are disambiguated for the whole path
 		 */
 		String fullyParameterizedPathSegment();
-
-		/**
-		 * <dl>
-		 *     <dt>Initial stack</dt><dd>penultimateObject</dd>
-		 *     <dt>Final stack</dt><dd>targetObject</dd>
-		 * </dl>
-		 */
-		void generate_get(CodeBuilder codeBuilder, int segmentNum);
-
-		/**
-		 * <dl>
-		 *     <dt>Initial stack</dt><dd>penultimateObject newTargetObject</dd>
-		 *     <dt>Final stack</dt><dd>newPenultimateObject</dd>
-		 * </dl>
-		 */
-		void generate_with(CodeBuilder codeBuilder, int segmentNum);
 
 		default Class<?> targetClass() {
 			return rawClass(targetType());
@@ -231,16 +213,10 @@ public final class PathCompiler {
 	}
 
 	/**
-	 * A {@link PathEdge} leading to an object for which {@link BoskDriver#submitDeletion} is allowed.
+	 * A path edge leading to an object that can be removed,
+	 * as reported by {@link works.bosk.Reference#isDeletable()}.
 	 */
-	private interface DeletableEdge extends PathEdge {
-		/**
-		 * <dl>
-		 *     <dt>Initial stack</dt><dd>penultimateObject</dd>
-		 *     <dt>Final stack</dt><dd>newPenultimateObject</dd>
-		 * </dl>
-		 */
-		void generate_without(CodeBuilder codeBuilder, int segmentNum);
+	private sealed interface DeletableEdge extends PathEdge {
 	}
 
 	/**
@@ -277,19 +253,19 @@ public final class PathCompiler {
 		public Dereferencer buildInstance() {
 			return GeneratedClass.instantiate("DEREFERENCER", DereferencerRuntime.class, rawClass(sourceType).getClassLoader(), sourceFileOrigin, currier, cb -> {
 				cb.withMethodBody("get", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
-					lineInfo(codeBuilder);
+					lineInfo(codeBuilder, sourceFileOrigin);
 					generate_get(codeBuilder);
 					codeBuilder.areturn();
 				});
 
 				cb.withMethodBody("with", GeneratedClass.mtd(Object.class, Object.class, Reference.class, Object.class), PUBLIC.mask(), codeBuilder -> {
-					lineInfo(codeBuilder);
+					lineInfo(codeBuilder, sourceFileOrigin);
 					generate_with(codeBuilder);
 					codeBuilder.areturn();
 				});
 
 				cb.withMethodBody("without", GeneratedClass.mtd(Object.class, Object.class, Reference.class), PUBLIC.mask(), codeBuilder -> {
-					lineInfo(codeBuilder);
+					lineInfo(codeBuilder, sourceFileOrigin);
 					generate_without(codeBuilder);
 					codeBuilder.areturn();
 				});
@@ -394,7 +370,7 @@ public final class PathCompiler {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
 			for (int i = 0; i < edges.size(); i++) {
 				PathEdge edge = edges.get(i);
-				edge.generate_get(codeBuilder, i);
+				generateEdge_get(edge, codeBuilder, i);
 				castTo(codeBuilder, edge.targetClass());
 			}
 		}
@@ -404,23 +380,27 @@ public final class PathCompiler {
 			int lastIndex = edges.size() - 1;
 			PathEdge lastEdge = edges.get(lastIndex);
 			pushNewValueObject(codeBuilder, lastEdge.targetClass());
-			lastEdge.generate_with(codeBuilder, lastIndex);
+			generateEdge_with(lastEdge, codeBuilder, lastIndex);
 			generateVineFoldingSequence(codeBuilder);
 		}
 
 		private void generate_without(CodeBuilder codeBuilder) {
 			int lastIndex = edges.size() - 1;
-			if (lastEdge() instanceof DeletableEdge d) {
-				pushSegmentStack(codeBuilder);
-				d.generate_without(codeBuilder, lastIndex);
-				generateVineFoldingSequence(codeBuilder);
-			} else if (lastEdge() instanceof TaggedUnionCaseEdge) {
-				pushReference(codeBuilder);
-				invoke(codeBuilder, THROW_CANNOT_DELETE_TAGGED_UNION_CASE);
-			} else {
-				pushSourceObject(codeBuilder, rawClass(sourceType));
-				pushReference(codeBuilder);
-				invoke(codeBuilder, INVALID_WITHOUT);
+			switch (edges.get(lastIndex)) {
+				case DeletableEdge deletable -> {
+					pushSegmentStack(codeBuilder);
+					generateEdge_without(deletable, codeBuilder, lastIndex);
+					generateVineFoldingSequence(codeBuilder);
+				}
+				case TaggedUnionCaseEdge _ -> {
+					pushReference(codeBuilder);
+					invoke(codeBuilder, THROW_CANNOT_DELETE_TAGGED_UNION_CASE);
+				}
+				case ComponentEdge _ -> {
+					pushSourceObject(codeBuilder, rawClass(sourceType));
+					pushReference(codeBuilder);
+					invoke(codeBuilder, INVALID_WITHOUT);
+				}
 			}
 		}
 
@@ -431,15 +411,7 @@ public final class PathCompiler {
 
 		@Override
 		public boolean isDeletable() {
-			return lastEdge() instanceof DeletableEdge;
-		}
-
-		//
-		// Helpers called by the "build" methods
-		//
-
-		private PathEdge lastEdge() {
-			return edges.getLast();
+			return !edges.isEmpty() && edges.getLast() instanceof DeletableEdge;
 		}
 
 		/**
@@ -453,10 +425,9 @@ public final class PathCompiler {
 		private void pushSegmentStack(CodeBuilder codeBuilder) {
 			pushSourceObject(codeBuilder, rawClass(sourceType));
 			for (int i = 0; i < edges.size() - 1; i++) {
-				PathEdge edge = edges.get(i);
-				dup(codeBuilder);
-				edge.generate_get(codeBuilder, i);
-				castTo(codeBuilder, edge.targetClass());
+				codeBuilder.dup();
+				generateEdge_get(edges.get(i), codeBuilder, i);
+				castTo(codeBuilder, edges.get(i).targetClass());
 			}
 		}
 
@@ -472,64 +443,125 @@ public final class PathCompiler {
 			for (int i = edges.size() - 2; i >= 0; i--) {
 				PathEdge edge = edges.get(i);
 				castTo(codeBuilder, edge.targetClass());
-				edge.generate_with(codeBuilder, i);
+				generateEdge_with(edge, codeBuilder, i);
 			}
 		}
 
-		//
-		// Code generation helpers
-		//
+		private void generateEdge_without(DeletableEdge edge, CodeBuilder codeBuilder, int segmentNum) {
+			switch (edge) {
+				case OptionalEdge optional -> {
+					invoke(codeBuilder, OPTIONAL_EMPTY);
+					generateEdge_with(optional.componentEdge(), codeBuilder, segmentNum);
+				}
+				case PhantomEdge _ -> { }
+				case CatalogEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					invoke(codeBuilder, CATALOG_WITHOUT);
+				}
+				case ListingEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					invoke(codeBuilder, LISTING_WITHOUT);
+				}
+				case SideTableEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					invoke(codeBuilder, SIDE_TABLE_WITHOUT);
+				}
+			}
+		}
 
-		/**
-		 * Pushes the bosk root object onto the operand stack, and typecasts it to the given class.
-		 */
+		private void generateEdge_with(PathEdge edge, CodeBuilder codeBuilder, int segmentNum) {
+			switch (edge) {
+				case ComponentEdge component -> {
+					autoUnbox(codeBuilder, component.valueType());
+					invokeExact(codeBuilder, currier, component.handle_with(), "with");
+				}
+				case OptionalEdge optional -> {
+					invoke(codeBuilder, OPTIONAL_OF);
+					generateEdge_with(optional.componentEdge(), codeBuilder, segmentNum);
+				}
+				case PhantomEdge _ -> {
+					codeBuilder.pop();
+					codeBuilder.pop();
+					pushReference(codeBuilder);
+					invoke(codeBuilder, THROW_CANNOT_REPLACE_PHANTOM);
+				}
+				case CatalogEntryEdge _ -> invoke(codeBuilder, CATALOG_WITH);
+				case ListingEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					codeBuilder.swap();
+					invoke(codeBuilder, LISTING_WITH);
+				}
+				case SideTableEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					codeBuilder.swap();
+					invoke(codeBuilder, SIDE_TABLE_WITH);
+				}
+				case TaggedUnionCaseEdge taggedUnionCase -> {
+					codeBuilder.loadConstant(taggedUnionCase.name());
+					pushReference(codeBuilder);
+					invoke(codeBuilder, TAGGED_UNION_WITH);
+				}
+			}
+		}
+
+		private void generateEdge_get(PathEdge edge, CodeBuilder codeBuilder, int segmentNum) {
+			switch (edge) {
+				case ComponentEdge component -> {
+					invokeExact(codeBuilder, currier, component.handle_get(), "get");
+					autoBox(codeBuilder, component.valueType());
+				}
+				case OptionalEdge optional -> {
+					generateEdge_get(optional.componentEdge(), codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, OPTIONAL_OR_THROW);
+				}
+				case PhantomEdge _ -> {
+					codeBuilder.pop();
+					pushReference(codeBuilder);
+					invoke(codeBuilder, THROW_NONEXISTENT_ENTRY);
+				}
+				case CatalogEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, CATALOG_GET);
+				}
+				case ListingEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, LISTING_GET);
+				}
+				case SideTableEntryEdge _ -> {
+					pushIdAt(codeBuilder, segmentNum);
+					pushReference(codeBuilder);
+					invoke(codeBuilder, SIDE_TABLE_GET);
+				}
+				case TaggedUnionCaseEdge taggedUnionCase -> {
+					invoke(codeBuilder, TAGGED_UNION_VALUE);
+					codeBuilder.loadConstant(taggedUnionCase.name());
+					pushReference(codeBuilder);
+					invoke(codeBuilder, TAG_CHECK);
+				}
+			}
+		}
+
 		private void pushSourceObject(CodeBuilder codeBuilder, Class<?> expectedType) {
-			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(0)); // Parameter 0 is the Dereferencer object itself
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(0));
 			castTo(codeBuilder, expectedType);
 		}
 
-		/**
-		 * Pushes the {@link Reference} object onto the operand stack.
-		 */
-		private void pushReference(CodeBuilder codeBuilder) {
-			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(1));
-		}
-
-		/**
-		 * For {@link Dereferencer#with}, pushes the <code>newValue</code> object onto the operand stack,
-		 * and typecasts it to the given class.
-		 */
 		private void pushNewValueObject(CodeBuilder codeBuilder, Class<?> expectedType) {
 			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(2));
 			castTo(codeBuilder, expectedType);
 		}
 
-		private void dup(CodeBuilder codeBuilder) { codeBuilder.dup(); }
-
-		private void swap(CodeBuilder codeBuilder) { codeBuilder.swap(); }
-
-		private void pop(CodeBuilder codeBuilder) { codeBuilder.pop(); }
-
-		private void castTo(CodeBuilder codeBuilder, Class<?> expectedType) {
-			Codegen.castTo(codeBuilder, expectedType);
-		}
-
-		private void pushInt(CodeBuilder codeBuilder, int value) {
-			codeBuilder.loadConstant(value);
-		}
-
-		private void invoke(CodeBuilder codeBuilder, Method method) {
-			Codegen.invoke(codeBuilder, method);
-		}
-
-		private void lineInfo(CodeBuilder codeBuilder) {
-			Codegen.lineInfo(codeBuilder, sourceFileOrigin);
-		}
-
 		private void pushIdAt(CodeBuilder codeBuilder, int segmentNum) {
 			pushReference(codeBuilder);
-			pushInt(codeBuilder, segmentNum);
+			codeBuilder.loadConstant(segmentNum);
 			invoke(codeBuilder, REFERENCE_ID_AT);
+		}
+
+		private void pushReference(CodeBuilder codeBuilder) {
+			codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(1));
 		}
 
 		//
@@ -601,24 +633,6 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, CATALOG_GET);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
-				invoke(codeBuilder, CATALOG_WITH);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				invoke(codeBuilder, CATALOG_WITHOUT);
-			}
-
-			@Override
 			public String toString() {
 				return getClass().getSimpleName();
 			}
@@ -643,26 +657,6 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, LISTING_GET);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				swap(codeBuilder);
-				invoke(codeBuilder, LISTING_WITH);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				invoke(codeBuilder, LISTING_WITHOUT);
-			}
-
-			@Override
 			public String toString() {
 				return getClass().getSimpleName();
 			}
@@ -676,26 +670,6 @@ public final class PathCompiler {
 			@Override
 			public String fullyParameterizedPathSegment() {
 				return pathParameterName(keyType);
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, SIDE_TABLE_GET);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				swap(codeBuilder);
-				invoke(codeBuilder, SIDE_TABLE_WITH);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
-				pushIdAt(codeBuilder, segmentNum);
-				invoke(codeBuilder, SIDE_TABLE_WITHOUT);
 			}
 
 			@Override
@@ -715,25 +689,6 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				componentEdge.generate_get(codeBuilder, segmentNum);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, OPTIONAL_OR_THROW);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
-				invoke(codeBuilder, OPTIONAL_OF);
-				componentEdge.generate_with(codeBuilder, segmentNum);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder, int segmentNum) {
-				invoke(codeBuilder, OPTIONAL_EMPTY);
-				componentEdge.generate_with(codeBuilder, segmentNum);
-			}
-
-			@Override
 			public String toString() {
 				return getClass().getSimpleName() + "(" + componentEdge + ")";
 			}
@@ -750,24 +705,6 @@ public final class PathCompiler {
 			}
 
 			@Override
-			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				pop(codeBuilder);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, THROW_NONEXISTENT_ENTRY);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
-				pop(codeBuilder);
-				pop(codeBuilder);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, THROW_CANNOT_REPLACE_PHANTOM);
-			}
-
-			@Override
-			public void generate_without(CodeBuilder codeBuilder, int segmentNum) { /* No effect */ }
-
-			@Override
 			public String toString() {
 				return getClass().getSimpleName() + "(" + name + ")";
 			}
@@ -776,9 +713,10 @@ public final class PathCompiler {
 		/**
 		 * A path segment naming a case of a {@link TaggedUnion}.
 		 * <p>
-		 * Not a {@link DeletableEdge}: a union must always have exactly one case, so
-		 * deleting the case itself is rejected. Its contents are ordinary nodes, and
-		 * the edges beyond this one handle them normally.
+		 * Not deletable: a union must always have exactly one case,
+		 * so deleting the case itself is rejected.
+		 * Its contents are ordinary nodes,
+		 * and the edges beyond this one handle them normally.
 		 */
 		@Value
 		class TaggedUnionCaseEdge implements PathEdge {
@@ -793,27 +731,6 @@ public final class PathCompiler {
 			@Override
 			public String fullyParameterizedPathSegment() {
 				return name;
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				// Regardless of which case we select from a {@link works.bosk.TaggedUnion},
-				// we always just call {@link TaggedUnion#value()}.
-				Codegen.invoke(codeBuilder, TAGGED_UNION_VALUE);
-
-				// On a tag mismatch, report nonexistent
-				codeBuilder.loadConstant(name);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, TAG_CHECK);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
-				// Stack: the old TaggedUnion, then the new case value.
-				// The helper verifies the tag and supplies a new TaggedUnion.
-				codeBuilder.loadConstant(name);
-				pushReference(codeBuilder);
-				invoke(codeBuilder, TAGGED_UNION_WITH);
 			}
 
 			@Override
@@ -841,18 +758,6 @@ public final class PathCompiler {
 			@Override
 			public String fullyParameterizedPathSegment() {
 				return fullyParameterizedPathSegment;
-			}
-
-			@Override
-			public void generate_get(CodeBuilder codeBuilder, int segmentNum) {
-				invokeExact(codeBuilder, currier, handle_get, "get");
-				autoBox(codeBuilder, valueType);
-			}
-
-			@Override
-			public void generate_with(CodeBuilder codeBuilder, int segmentNum) {
-				autoUnbox(codeBuilder, valueType);
-				invokeExact(codeBuilder, currier, handle_with, "with");
 			}
 
 			@Override
