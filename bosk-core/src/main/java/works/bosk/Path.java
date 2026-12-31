@@ -70,25 +70,29 @@ public abstract class Path implements Iterable<String> {
 	 * {@link #validPathStringSegment(String)}.
 	 */
 	public static Path from(String urlEncoded) {
-		return fromAndValidateSegments(urlEncoded, Path::validPathStringSegment);
+		return Path.of(pathSegments(urlEncoded, Path::validPathStringSegment));
 	}
 
 	/**
 	 * Like {@link #from} but permits parameter segments.
 	 */
 	public static Path fromParameterized(String urlEncoded) {
-		return fromAndValidateSegments(urlEncoded, Path::validSegment);
+		return Path.of(segmentsFromParameterized(urlEncoded));
 	}
 
-	private static Path fromAndValidateSegments(String urlEncoded, Function<String, String> validityChecker) {
+	static List<String> segmentsFromParameterized(String urlEncoded) {
+		return pathSegments(urlEncoded, Path::validSegment);
+	}
+
+	private static List<String> pathSegments(String urlEncoded, Function<String, String> validityChecker) {
 		if ("/".equals(urlEncoded)) {
-			return ROOT_PATH;
+			return List.of();
 		} else if (urlEncoded.startsWith("/")) {
 			String afterFirstSlash = urlEncoded.substring(1);
-			return Path.of(Stream.of(afterFirstSlash.split("/", Integer.MAX_VALUE))
+			return Stream.of(afterFirstSlash.split("/", Integer.MAX_VALUE))
 				.map(Path::decodeSegment)
 				.map(validityChecker)
-				.collect(toList()));
+				.collect(toList());
 		} else {
 			throw new MalformedPathException(format(Locale.ROOT, "Path must start with leading slash: \"%s\"", urlEncoded));
 		}
