@@ -267,7 +267,7 @@ public final class PathCompiler {
 					throw new InvalidTypeException("Invalid parameter location: expected a field of " + currentClass.getSimpleName());
 				}
 				ClassDescriptor classDescriptor = new ClassDescriptor(currentClass);
-				ClassDescriptor.ComponentAccess access = classDescriptor.recordComponents().get(segment);
+				ClassDescriptor.ComponentAccess access = classDescriptor.recordComponent(segment);
 				if (access == null) {
 					throw new InvalidTypeException("No record component \"" + segment + "\" in type " + currentClass.getSimpleName());
 				}
