@@ -43,6 +43,7 @@ public final class BindingEnvironment {
 	 * @throws IllegalArgumentException if the given name is not a valid parameter name
 	 */
 	public static BindingEnvironment singleton(String name, Identifier value) {
+		assert value != null;
 		if (!isValidParameterName(name)) {
 			throw new IllegalArgumentException("Invalid parameter name \"" + name + "\"");
 		}
@@ -140,6 +141,7 @@ public final class BindingEnvironment {
 		 * @throws ParameterAlreadyBoundException if <code>name</code> has a binding.
 		 */
 		public Builder bind(String name, Identifier value) {
+			assert value != null;
 			Identifier old = bindings.putIfAbsent(validParameterName(name), value);
 			if (old == null) {
 				return this;
@@ -154,6 +156,7 @@ public final class BindingEnvironment {
 		 * @return <code>this</code>
 		 */
 		public Builder rebind(String name, Identifier value) {
+			assert value != null;
 			bindings.put(name, value);
 			return this;
 		}
