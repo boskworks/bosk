@@ -157,13 +157,19 @@ public abstract class Path implements Iterable<String> {
 			return this;
 		} else {
 			String firstSegment = validSegment(segments.getFirst());
+			List<String> remainder = segments.subList(1, segments.size());
 			if (isParameterSegment(firstSegment)) {
 				if (segmentStream().anyMatch(firstSegment::equals)) {
 					throw new MalformedPathException("Duplicate path parameter \"" + firstSegment + "\"");
+				} else {
+					return new IndefinitePath(this, firstSegment).then(remainder);
 				}
+			} else {
+				NestedPath next = isDefinite()
+						? new DefinitePath(this, firstSegment)
+						: new IndefinitePath(this, firstSegment);
+				return next.then(remainder);
 			}
-			List<String> remainder = segments.subList(1, segments.size());
-			return new NestedPath(this, firstSegment).then(remainder);
 		}
 	}
 
@@ -255,10 +261,20 @@ public abstract class Path implements Iterable<String> {
 	 */
 	public abstract String lastSegment();
 
+	/**
+	 * @return the number of parameter segments in this path.
+	 * To check whether this path has no parameters, use {@link #isDefinite()}
+	 * rather than comparing it to zero.
+	 */
 	public abstract int numParameters();
 
 	/**
-	 * @throws IllegalArgumentException if {@link #numParameters()} is 0
+	 * @return true if this path contains no parameter segments
+	 */
+	public abstract boolean isDefinite();
+
+	/**
+	 * @throws IllegalArgumentException if {@link #isDefinite()} returns true
 	 */
 	public abstract int firstParameterIndex();
 
@@ -307,7 +323,7 @@ public abstract class Path implements Iterable<String> {
 	protected abstract boolean matchesImpl(Path other);
 
 	public final BindingEnvironment parametersFrom(Path definitePath) {
-		assert definitePath.numParameters() == 0: "Parameter " + definitePath.segment(definitePath.firstParameterIndex()) + " must be bound";
+		assert definitePath.isDefinite(): "Parameter " + definitePath.segment(definitePath.firstParameterIndex()) + " must be bound";
 		int commonLength = Math.min(length(), definitePath.length());
 		Path thisTruncated = this.truncatedTo(commonLength);
 		Path definitePathTruncated = definitePath.truncatedTo(commonLength);
@@ -483,17 +499,20 @@ public abstract class Path implements Iterable<String> {
 	 * A {@link Path} that isn't the root path <code>"/"</code>.
 	 * Implemented as a linked list.
 	 */
-	private static final class NestedPath extends Path {
+	private static abstract class NestedPath extends Path {
 		private final Path prefix;
 		private final String segment;
 		private final int length;
 
-		public NestedPath(Path prefix, String segment) {
+		NestedPath(Path prefix, String segment) {
 			super(31 * prefix.hashCode() + segment.hashCode());
 			this.prefix = prefix;
 			this.segment = segment;
 			this.length = 1 + prefix.length();
 		}
+
+		final Path prefix() { return prefix; }
+		final String segment() { return segment; }
 
 		@Override public int length() { return length; }
 		@Override public String lastSegment() { return segment; }
@@ -504,62 +523,6 @@ public abstract class Path implements Iterable<String> {
 				return segment.equals(that.segment) && prefix.equals(that.prefix);
 			} else {
 				return false;
-			}
-		}
-
-		@Override
-		public int numParameters() {
-			return prefix.numParameters() + ((isParameterSegment(segment))? 1 : 0);
-		}
-
-		@Override
-		public int firstParameterIndex() {
-			// This is a cumbersome little method. It walks the whole linked list multiple times.
-			// Not super elegant.
-			if (prefix.numParameters() >= 1) {
-				return prefix.firstParameterIndex();
-			} else if (isParameterSegment(segment)) {
-				return prefix.length();
-			} else {
-				throw new IllegalArgumentException("Path has no parameters");
-			}
-		}
-
-		@Override
-		public Path boundBy(BindingEnvironment bindings) {
-			Path newPrefix = prefix.boundBy(bindings);
-			String newSegment = segment;
-			if (isParameterSegment(segment)) {
-				Identifier id = bindings.getOrDefault(parameterNameFromSegment(segment), null);
-				if (id != null) {
-					newSegment = id.toString();
-				}
-			}
-			if (newPrefix == prefix && newSegment.equals(segment)) {
-				// Reuse this node only when the prefix itself was reused and the segment is unchanged;
-				// a changed prefix or segment rebuilds this node and every enclosing node.
-				return this;
-			} else {
-				return newPrefix.then(newSegment);
-			}
-		}
-
-		@Override
-		protected Path boundToImpl(Identifier[] ids, int[] nextIdIndex) {
-			Path newPrefix = prefix.boundToImpl(ids, nextIdIndex);
-			String newSegment = segment;
-			if (isParameterSegment(segment) && nextIdIndex[0] < ids.length) {
-				// Read and advance the shared cursor: each parameter consumes the next identifier
-				// in path order as recursion unwinds from the prefix.
-				int idIndex = nextIdIndex[0]++;
-				Identifier id = ids[idIndex];
-				assert id != null;
-				newSegment = id.toString();
-			}
-			if (newPrefix == prefix && newSegment.equals(segment)) {
-				return this;
-			} else {
-				return newPrefix.then(newSegment);
 			}
 		}
 
@@ -613,6 +576,107 @@ public abstract class Path implements Iterable<String> {
 	}
 
 	/**
+	 * A non-empty {@link Path} containing no parameter segments.
+	 */
+	private static final class DefinitePath extends NestedPath {
+		DefinitePath(Path prefix, String segment) {
+			super(prefix, segment);
+		}
+
+		@Override
+		public int numParameters() {
+			return 0;
+		}
+
+		@Override
+		public boolean isDefinite() {
+			return true;
+		}
+
+		@Override
+		public int firstParameterIndex() {
+			throw new IllegalArgumentException("Path has no parameters");
+		}
+
+		@Override
+		public Path boundBy(BindingEnvironment bindings) {
+			return this;
+		}
+
+		@Override
+		protected Path boundToImpl(Identifier[] ids, int[] nextIdIndex) {
+			return this;
+		}
+	}
+
+	/**
+	 * A non-empty {@link Path} containing at least one parameter segment.
+	 */
+	private static final class IndefinitePath extends NestedPath {
+		IndefinitePath(Path prefix, String segment) {
+			super(prefix, segment);
+		}
+
+		@Override
+		public int numParameters() {
+			return prefix().numParameters() + (isParameterSegment(segment()) ? 1 : 0);
+		}
+
+		@Override
+		public boolean isDefinite() {
+			return false;
+		}
+
+		@Override
+		public int firstParameterIndex() {
+			if (prefix().isDefinite()) {
+				assert isParameterSegment(segment());
+				return prefix().length();
+			} else {
+				return prefix().firstParameterIndex();
+			}
+		}
+
+		@Override
+		public Path boundBy(BindingEnvironment bindings) {
+			Path newPrefix = prefix().boundBy(bindings);
+			String newSegment = segment();
+			if (isParameterSegment(segment())) {
+				Identifier id = bindings.getOrDefault(parameterNameFromSegment(segment()), null);
+				if (id != null) {
+					newSegment = id.toString();
+				}
+			}
+			return rebuildIfChanged(newPrefix, newSegment);
+		}
+
+		@Override
+		protected Path boundToImpl(Identifier[] ids, int[] nextIdIndex) {
+			Path newPrefix = prefix().boundToImpl(ids, nextIdIndex);
+			String newSegment = segment();
+			if (isParameterSegment(segment()) && nextIdIndex[0] < ids.length) {
+				// Read and advance the shared cursor: each parameter consumes the next identifier
+				// in path order as recursion unwinds from the prefix.
+				int idIndex = nextIdIndex[0]++;
+				Identifier id = ids[idIndex];
+				assert id != null;
+				newSegment = id.toString();
+			}
+			return rebuildIfChanged(newPrefix, newSegment);
+		}
+
+		private Path rebuildIfChanged(Path newPrefix, String newSegment) {
+			if (newPrefix == prefix() && newSegment.equals(segment())) {
+				// Reuse this node only when the prefix itself was reused and the segment is unchanged;
+				// a changed prefix or segment rebuilds this node and every enclosing node.
+				return this;
+			} else {
+				return newPrefix.then(newSegment);
+			}
+		}
+	}
+
+	/**
 	 * Special subclass of {@link Path} representing the root path <code>"/"</code>.
 	 *
 	 * <p>
@@ -625,6 +689,11 @@ public abstract class Path implements Iterable<String> {
 		}
 
 		@Override public int length() { return 0; }
+
+		@Override
+		public boolean isDefinite() {
+			return true;
+		}
 
 		@Override
 		protected boolean equalsImpl(Path other) {

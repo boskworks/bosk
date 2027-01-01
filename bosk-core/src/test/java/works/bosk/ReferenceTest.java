@@ -410,6 +410,7 @@ class ReferenceTest extends AbstractBoskTest {
 			int length();
 			String lastSegment();
 			int numParameters();
+			boolean isDefinite();
 			int firstParameterIndex();
 			boolean equalsImpl(Path other);
 			void addSegmentsTo(Stream.Builder<String> builder);

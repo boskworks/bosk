@@ -761,7 +761,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 	private sealed class DefiniteReference<T> extends ReferenceImpl<T> {
 		public DefiniteReference(Path path, PathInfo pathInfo) {
 			super(path, pathInfo);
-			assert path.numParameters() == 0;
+			assert path.isDefinite();
 		}
 
 		@Override
@@ -807,7 +807,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 	private final class IndefiniteReference<T> extends ReferenceImpl<T> {
 		public IndefiniteReference(Path path, PathInfo pathInfo) {
 			super(path, pathInfo);
-			assert path.numParameters() >= 1;
+			assert !path.isDefinite();
 		}
 
 		@Override
@@ -839,7 +839,7 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 	}
 
 	private <T> Reference<T> newReference(Path path, PathInfo pathInfo) {
-		if (path.numParameters() == 0) {
+		if (path.isDefinite()) {
 			return new DefiniteReference<>(path, pathInfo);
 		} else {
 			return new IndefiniteReference<>(path, pathInfo);

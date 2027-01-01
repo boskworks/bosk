@@ -129,7 +129,7 @@ class BsonSurgeon {
 
 		Reference<?> entryRef = graftPoint.entryPlaceholderRef.boundBy(docPath);
 		Path entryRefPath = entryRef.path();
-		if (entryRefPath.numParameters() == 0) {
+		if (entryRefPath.isDefinite()) {
 			List<String> lookupSegments = containerDocSegments(entryRef, entryRef.path().length(), docRef);
 			BsonDocument containerDoc = lookup(docToScatter, lookupSegments);
 			String containerBsonPath = "|" + String.join("|",

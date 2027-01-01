@@ -612,6 +612,31 @@ class PathTest {
 		assertThrows(AssertionError.class, () -> path.boundTo((Identifier) null));
 	}
 
+	@Test
+	void isDefinite_identifiesPathsWithoutParameters() {
+		assertDefinite(Path.empty());
+		assertDefinite(Path.of("a", "b"));
+		assertDefinite(Path.fromParameterized("/a/b"));
+
+		Path withOneParameter = Path.of("a", "-p-", "b");
+		assertParameterized(withOneParameter);
+		assertParameterized(withOneParameter.truncatedTo(2));
+		assertDefinite(withOneParameter.truncatedTo(1));
+		assertDefinite(withOneParameter.boundTo(Identifier.from("x")));
+
+		Path withTwoParameters = Path.of("a", "-p-", "b", "-q-");
+		assertParameterized(withTwoParameters.boundTo(Identifier.from("x")));
+		assertDefinite(withTwoParameters.boundTo(Identifier.from("x"), Identifier.from("y")));
+	}
+
+	private static void assertDefinite(Path path) {
+		assertTrue(path.isDefinite());
+	}
+
+	private static void assertParameterized(Path path) {
+		assertFalse(path.isDefinite());
+	}
+
 	private static void assertBoundToMatchesCanonical(Path path, Identifier... ids) {
 		Path canonical = path.boundBy(path.parametersFrom(asList(ids)));
 		Path bound = path.boundTo(ids);
