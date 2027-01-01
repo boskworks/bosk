@@ -2,8 +2,6 @@ package works.bosk;
 
 import works.bosk.exceptions.InvalidTypeException;
 
-import static java.util.Arrays.asList;
-
 /**
  * A convenience interface equivalent to <code>Reference&lt;Listing&lt;E>></code>
  * but avoids throwing {@link InvalidTypeException} from some methods that are known
@@ -20,6 +18,6 @@ public sealed interface ListingReference<E extends Entity>
 
 	@Override ListingReference<E> boundBy(BindingEnvironment bindings);
 	@Override default ListingReference<E> boundBy(Path definitePath) { return this.boundBy(parametersFrom(definitePath)); }
-	@Override default ListingReference<E> boundTo(Identifier... ids) { return this.boundBy(path().parametersFrom(asList(ids))); }
+	@Override ListingReference<E> boundTo(Identifier... ids);
 
 }

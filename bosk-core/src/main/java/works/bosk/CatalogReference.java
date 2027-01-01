@@ -2,7 +2,6 @@ package works.bosk;
 
 import works.bosk.exceptions.InvalidTypeException;
 
-import static java.util.Arrays.asList;
 import static works.bosk.ReferenceUtils.parameterType;
 import static works.bosk.ReferenceUtils.rawClass;
 
@@ -22,7 +21,7 @@ public sealed interface CatalogReference<E extends Entity>
 
 	@Override CatalogReference<E> boundBy(BindingEnvironment bindings);
 	@Override default CatalogReference<E> boundBy(Path definitePath) { return this.boundBy(parametersFrom(definitePath)); }
-	@Override default CatalogReference<E> boundTo(Identifier... ids) { return this.boundBy(path().parametersFrom(asList(ids))); }
+	@Override CatalogReference<E> boundTo(Identifier... ids);
 
 	/**
 	 * <code>CatalogReference&lt;TT></code> has extra special superpowers that

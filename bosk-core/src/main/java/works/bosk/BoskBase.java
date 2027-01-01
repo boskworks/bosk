@@ -642,6 +642,11 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		}
 
 		@Override
+		public final Reference<T> boundTo(Identifier... ids) {
+			return newReference(path.boundTo(ids), pathInfo);
+		}
+
+		@Override
 		public final boolean isDeletable() {
 			return pathInfo.isDeletable();
 		}
