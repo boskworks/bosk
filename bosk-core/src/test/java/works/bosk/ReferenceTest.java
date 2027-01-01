@@ -3,6 +3,8 @@ package works.bosk;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
+import lombok.experimental.Delegate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -323,6 +325,28 @@ class ReferenceTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void referenceBinding_usesPathBoundTo() throws InvalidTypeException {
+		Identifier parentID = Identifier.from("parent");
+		Reference<TestChild> anyChild = bosk.rootReference()
+			.then(TestChild.class, new BoundToOnlyPath(Path.fromParameterized("/entities/-entity-/children/-child-")));
+		assertEquals(refs.anyChild(parentID), anyChild.boundTo(parentID));
+	}
+
+	@Test
+	void wrapperBinding_usesPathBoundTo() throws InvalidTypeException {
+		Identifier parentID = Identifier.from("parent");
+		CatalogReference<TestChild> children = bosk.rootReference()
+			.thenCatalog(TestChild.class, new BoundToOnlyPath(Path.fromParameterized("/entities/-entity-/children")));
+		ListingReference<TestChild> listing = bosk.rootReference()
+			.thenListing(TestChild.class, new BoundToOnlyPath(Path.fromParameterized("/entities/-entity-/oddChildren")));
+		SideTableReference<TestChild, String> sideTable = bosk.rootReference()
+			.thenSideTable(TestChild.class, String.class, new BoundToOnlyPath(Path.fromParameterized("/entities/-entity-/stringSideTable")));
+		assertEquals(refs.children(parentID), children.boundTo(parentID));
+		assertEquals(refs.oddChildren(parentID), listing.boundTo(parentID));
+		assertEquals(refs.stringSideTable(parentID), sideTable.boundTo(parentID));
+	}
+
+	@Test
 	void miscellaneousMethods() {
 		Identifier parentID = Identifier.from("parent");
 		Reference<TestEntity> parentRef = refs.entity(parentID);
@@ -354,6 +378,46 @@ class ReferenceTest extends AbstractBoskTest {
 
 		assertEquals(expectedValues, actualValues);
 		assertEquals(expectedEnvironments, actualEnvironments);
+	}
+
+	/**
+	 * Delegates to another path, but fails if bound through {@link #boundBy}
+	 * rather than {@link #boundTo}.
+	 * This lets tests prove which binding path the code under test used.
+	 */
+	private static final class BoundToOnlyPath extends Path {
+		@Delegate(types = DelegatedMethods.class)
+		private final Path delegate;
+
+		BoundToOnlyPath(Path delegate) {
+			super(delegate.hashCode());
+			this.delegate = delegate;
+		}
+
+		@Override
+		public Path boundBy(BindingEnvironment bindings) {
+			throw new AssertionError("Expected binding through Path.boundTo");
+		}
+
+		@Override
+		protected Path boundToImpl(Identifier[] ids, int[] nextIdIndex) {
+			Path result = delegate.boundTo(ids);
+			nextIdIndex[0] = ids.length;
+			return result;
+		}
+
+		private interface DelegatedMethods {
+			int length();
+			String lastSegment();
+			int numParameters();
+			boolean isDefinite();
+			int firstParameterIndex();
+			boolean equalsImpl(Path other);
+			void addSegmentsTo(Stream.Builder<String> builder);
+			Path truncatedByImpl(int n);
+			boolean matchesImpl(Path other);
+			void addParametersTo(BindingEnvironment.Builder builder, Path definitePath);
+		}
 	}
 
 	public interface Refs {

@@ -46,6 +46,11 @@ public final class ReferenceUtils {
 		}
 
 		@Override
+		public CatalogReference<E> boundTo(Identifier... ids) {
+			return new CatalogRef<>(ref.boundTo(ids), entryClass());
+		}
+
+		@Override
 		public Reference<E> then(Identifier id) {
 			try {
 				return ref.then(entryClass, id.toString());
@@ -73,6 +78,11 @@ public final class ReferenceUtils {
 		@Override
 		public ListingReference<E> boundBy(BindingEnvironment bindings) {
 			return new ListingRef<>(ref.boundBy(bindings));
+		}
+
+		@Override
+		public ListingReference<E> boundTo(Identifier... ids) {
+			return new ListingRef<>(ref.boundTo(ids));
 		}
 
 		@Override
@@ -116,6 +126,11 @@ public final class ReferenceUtils {
 		@Override
 		public SideTableReference<K, V> boundBy(BindingEnvironment bindings) {
 			return new SideTableRef<>(ref.boundBy(bindings), keyClass(), valueClass());
+		}
+
+		@Override
+		public SideTableReference<K, V> boundTo(Identifier... ids) {
+			return new SideTableRef<>(ref.boundTo(ids), keyClass(), valueClass());
 		}
 
 		@Override

@@ -9,8 +9,6 @@ import java.util.function.Supplier;
 import works.bosk.exceptions.InvalidTypeException;
 import works.bosk.exceptions.NonexistentReferenceException;
 
-import static java.util.Arrays.asList;
-
 /**
  * A typed pointer to an object stored at a known location in the state tree of a particular {@link Bosk}.
  * The location is indicated by {@link #path()}.
@@ -121,12 +119,10 @@ public sealed interface Reference<T> permits
 	 * @throws IllegalArgumentException if this reference has fewer parameters than
 	 * the number of <code>ids</code>
 	 */
-	default Reference<T> boundTo(Identifier... ids) {
-		return this.boundBy(path().parametersFrom(asList(ids)));
-	}
+	Reference<T> boundTo(Identifier... ids);
 
 	/**
-	 * @param definitePath A Path with {@link Path#numParameters()} of zero whose segments
+	 * @param definitePath A definite Path ({@link Path#isDefinite()}) whose segments
 	 * all match those of this reference's path, up to the limit of whichever one is shorter
 	 * @return A Reference like this one, but with as many as possible of its parameters substituted with
 	 * values taken from <code>definitePath</code>.
@@ -223,7 +219,7 @@ public sealed interface Reference<T> permits
 	default Reference<EnumerableByIdentifier<?>> truncatedBeforeFirstParameter() {
 		try {
 			Reference<EnumerableByIdentifier<?>> result = (Reference) root().then(EnumerableByIdentifier.class, path().truncatedTo(path().firstParameterIndex()));
-			assert result.path().numParameters() == 0: "Expected a definite path after truncation, but got " + result.path();
+			assert result.path().isDefinite(): "Expected a definite path after truncation, but got " + result.path();
 			return result;
 		} catch (InvalidTypeException e) {
 			throw new AssertionError("Every parameter must belong to an EnumerableByIdentifier", e);

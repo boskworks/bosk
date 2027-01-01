@@ -663,7 +663,7 @@ final class HookRunner<R extends StateTreeNode> {
 	 * @param <X>            The checked exception the action can throw
 	 */
 	private <S, X extends Exception> void triggerCascade(Reference<S> effectiveScope, @Nullable R priorRoot, R newRoot, HookAction<S, X> action) throws X {
-		if (effectiveScope.path().numParameters() == 0) {
+		if (effectiveScope.path().isDefinite()) {
 			// effectiveScope points at a single node that may have changed
 			//
 			S priorValue = refValueIfExists(effectiveScope, priorRoot);

@@ -559,6 +559,90 @@ class PathTest {
 		assertSame(parameterized, parameterized.boundBy(singletonBinding("q", "x")));
 	}
 
+	@Test
+	void boundTo_noIds_returnsSamePath() {
+		List<Path> paths = asList(
+			Path.empty(),
+			Path.of("a", "b"),
+			Path.of("a", "-p-", "b"));
+		for (Path path : paths) {
+			assertSame(path, path.boundTo());
+		}
+	}
+
+	@Test
+	void boundTo_matchesCanonicalBinding() {
+		Path template = Path.of("a", "-p-", "b", "-q-", "c");
+		Identifier x = Identifier.from("x");
+		Identifier y = Identifier.from("y");
+		for (Path path : asList(Path.empty(), Path.of("a", "b"), template)) {
+			assertBoundToMatchesCanonical(path);
+		}
+		assertBoundToMatchesCanonical(template, x);
+		assertBoundToMatchesCanonical(template, x, y);
+		assertEquals(Path.of("a", "x", "b", "-q-", "c"), template.boundTo(x));
+		assertEquals(Path.of("a", "x", "b", "y", "c"), template.boundTo(x, y));
+	}
+
+	@Test
+	void boundTo_preservesUnchangedPrefix() {
+		Path template = Path.of("a", "b", "-p-", "c");
+		Path bound = template.boundTo(Identifier.from("x"));
+		assertEquals(Path.of("a", "b", "x", "c"), bound);
+		assertSame(template.truncatedTo(2), bound.truncatedTo(2));
+	}
+
+	@Test
+	void boundTo_tooManyIds_throws() {
+		Path path = Path.of("a", "-p-", "b");
+		Identifier x = Identifier.from("x");
+		Identifier y = Identifier.from("y");
+		assertThrows(IllegalArgumentException.class, () -> path.boundTo(x, y));
+	}
+
+	@Test
+	void boundTo_definitePathWithId_throws() {
+		Path path = Path.of("a", "b");
+		assertThrows(IllegalArgumentException.class, () -> path.boundTo(Identifier.from("x")));
+	}
+
+	@Test
+	void boundTo_nullId_throwsAssertionError() {
+		Path path = Path.of("a", "-p-");
+		assertThrows(AssertionError.class, () -> path.boundTo((Identifier) null));
+	}
+
+	@Test
+	void isDefinite_identifiesPathsWithoutParameters() {
+		assertDefinite(Path.empty());
+		assertDefinite(Path.of("a", "b"));
+		assertDefinite(Path.fromParameterized("/a/b"));
+
+		Path withOneParameter = Path.of("a", "-p-", "b");
+		assertParameterized(withOneParameter);
+		assertParameterized(withOneParameter.truncatedTo(2));
+		assertDefinite(withOneParameter.truncatedTo(1));
+		assertDefinite(withOneParameter.boundTo(Identifier.from("x")));
+
+		Path withTwoParameters = Path.of("a", "-p-", "b", "-q-");
+		assertParameterized(withTwoParameters.boundTo(Identifier.from("x")));
+		assertDefinite(withTwoParameters.boundTo(Identifier.from("x"), Identifier.from("y")));
+	}
+
+	private static void assertDefinite(Path path) {
+		assertTrue(path.isDefinite());
+	}
+
+	private static void assertParameterized(Path path) {
+		assertFalse(path.isDefinite());
+	}
+
+	private static void assertBoundToMatchesCanonical(Path path, Identifier... ids) {
+		Path canonical = path.boundBy(path.parametersFrom(asList(ids)));
+		Path bound = path.boundTo(ids);
+		assertEquals(canonical, bound);
+	}
+
 	static Stream<Arguments> bindingCases() {
 		Path def = Path.of("a", "b");
 		Path indef = Path.of("a", "-p1-", "b", "-p2-");

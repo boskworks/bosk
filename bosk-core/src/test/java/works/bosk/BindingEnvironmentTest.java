@@ -108,6 +108,13 @@ class BindingEnvironmentTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void nullIdentifiers_throwAssertionError() {
+		assertThrows(AssertionError.class, () -> BindingEnvironment.singleton("p", null));
+		assertThrows(AssertionError.class, () -> Builder.empty().bind("p", null));
+		assertThrows(AssertionError.class, () -> Builder.empty().rebind("p", null));
+	}
+
+	@Test
 	void failedBind_doesNotCorruptBuilder() {
 		Builder builder = Builder.empty().bind("p", id(1));
 		assertThrows(ParameterAlreadyBoundException.class, () -> builder.bind("p", id(2)));

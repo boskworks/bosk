@@ -2,8 +2,6 @@ package works.bosk;
 
 import works.bosk.exceptions.InvalidTypeException;
 
-import static java.util.Arrays.asList;
-
 /**
  * A convenience interface equivalent to <code>Reference&lt;SideTable&lt;K,V>></code>
  * but avoids throwing {@link InvalidTypeException} from some methods that are known
@@ -26,7 +24,7 @@ public sealed interface SideTableReference<K extends Entity, V>
 	SideTableReference<K, V> boundBy(BindingEnvironment bindings);
 
 	@Override default SideTableReference<K,V> boundBy(Path definitePath) { return this.boundBy(parametersFrom(definitePath)); }
-	@Override default SideTableReference<K,V> boundTo(Identifier... ids) { return this.boundBy(path().parametersFrom(asList(ids))); }
+	@Override SideTableReference<K,V> boundTo(Identifier... ids);
 
 	Class<K> keyClass();
 	Class<V> valueClass();
