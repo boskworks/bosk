@@ -16,7 +16,7 @@ public sealed interface RootReference<R>
 	permits BoskBase.RootRef {
 
 	/**
-	 * Dynamically generates an object that can return {@link Reference}s
+	 * Generates an object that can return {@link Reference}s
 	 * as specified by methods annotated with {@link ReferencePath}.
 	 *
 	 * <p>
@@ -27,10 +27,11 @@ public sealed interface RootReference<R>
 	 * which mostly occurs in reusable, highly generalized "framework-style" code.
 	 *
 	 * <p>
-	 * This method is slow and expensive (possibly tens of milliseconds), but the returned
-	 * object is efficient: it performs path parsing and analysis during setup, and its
-	 * references share interned path prefixes.
-	 * This is intended to be called during initialization, in order to (for example)
+	 * This method is slow and expensive (possibly tens of milliseconds),
+	 * but the returned object is efficient: we perform path parsing and analysis during setup,
+	 * and the generated {@link Reference}s are collectively optimized for efficiency,
+	 * even between calls to {@code buildReferences}.
+	 * This method is intended to be called during initialization, in order to (for example)
 	 * initialize singletons for dependency injection.
 	 *
 	 * @param refsClass an interface class whose methods are annotated with {@link ReferencePath}.
@@ -40,15 +41,38 @@ public sealed interface RootReference<R>
 	<T> T buildReferences(Class<T> refsClass) throws InvalidTypeException;
 
 	/**
+	 * Dynamically creates a reference to the object at the given <code>path</code>.
+	 *
 	 * @return a Reference to the object at the given <code>path</code>. {@link Reference#targetType()} will return the actual type of the target object (which may or may not be <code>requestedClass</code>).
 	 * @throws InvalidTypeException if the {@link Reference#targetType() target type} of the resulting Reference does not conform to <code>requestedClass</code>.
+	 * @see #buildReferences(Class)
 	 */
 	<T> Reference<T> then(Class<T> targetClass, Path path) throws InvalidTypeException;
 
+	/**
+	 * Dynamically creates a {@link CatalogReference} to the catalog at the given <code>path</code>.
+	 * @see #buildReferences(Class)
+	 */
 	<E extends Entity> CatalogReference<E> thenCatalog(Class<E> entryClass, Path path) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a {@link ListingReference} to the listing at the given <code>path</code>.
+	 * @see #buildReferences(Class)
+	 */
 	<E extends Entity> ListingReference<E> thenListing(Class<E> entryClass, Path path) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a {@link SideTableReference} to the side table at the given <code>path</code>.
+	 * @see #buildReferences(Class)
+	 */
 	<K extends Entity,V> SideTableReference<K,V> thenSideTable(Class<K> keyClass, Class<V> valueClass, Path path) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a reference to the stored reference at the given <code>path</code>.
+	 * @see #buildReferences(Class)
+	 */
 	<T> Reference<Reference<T>> thenReference(Class<T> targetClass, Path path) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a reference to the tagged union at the given <code>path</code>.
+	 * @see #buildReferences(Class)
+	 */
 	<TT extends TaggedUnionCase> Reference<TaggedUnion<TT>> thenTaggedUnion(Class<TT> taggedUnionCaseClass, Path path) throws InvalidTypeException;
 
 }
