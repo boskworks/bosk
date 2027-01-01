@@ -165,16 +165,19 @@ public sealed interface Reference<T> permits
 	RootReference<?> root();
 
 	/**
+	 * Dynamically creates a reference to the object at the given segments.
+	 *
 	 * @param <U> The type of <code>targetClass</code>
 	 * @param targetClass The class of the object being referenced
 	 * @param segments The {@link Path#segment(int) segments} to add to {@link #path()}
 	 * @return The equivalent of <code>bosk.reference(targetClass, {@link #path()}.{@link Path#then(String...) then}(segments))</code> on the <code>bosk</code> to which this Reference applies.
 	 * @throws InvalidTypeException if the referenced object is not assignable to <code>targetClass</code>.
+	 * @see RootReference#buildReferences(Class)
 	 */
 	<U> Reference<U> then(Class<U> targetClass, String...segments) throws InvalidTypeException;
 
 	/**
-	 * Like {@link #then(Class, String...)}, but returns {@link Optional#empty() empty}
+	 * Dynamically resolves a reference like {@link #then(Class, String...)}, but returns {@link Optional#empty() empty}
 	 * if the path cannot be resolved for this reference's target type, for example
 	 * because the target type has no such field.
 	 * <p>
@@ -187,6 +190,7 @@ public sealed interface Reference<T> permits
 	 * @param segments The {@link Path#segment(int) segments} to add to {@link #path()}
 	 * @return a reference equivalent to the one {@link #then} would return, or
 	 * {@link Optional#empty() empty} if {@link #then} would throw {@link InvalidTypeException}
+	 * @see RootReference#buildReferences(Class)
 	 */
 	default <U> Optional<Reference<U>> thenIfValid(Class<U> targetClass, String... segments) {
 		try {
@@ -196,10 +200,30 @@ public sealed interface Reference<T> permits
 		}
 	}
 
+	/**
+	 * Dynamically creates a {@link CatalogReference} to the catalog at the given segments.
+	 * @see RootReference#buildReferences(Class)
+	 */
 	<E extends Entity> CatalogReference<E> thenCatalog(Class<E> entryClass, String... segments) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a {@link ListingReference} to the listing at the given segments.
+	 * @see RootReference#buildReferences(Class)
+	 */
 	<E extends Entity> ListingReference<E> thenListing(Class<E> entryClass, String... segments) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a {@link SideTableReference} to the side table at the given segments.
+	 * @see RootReference#buildReferences(Class)
+	 */
 	<K extends Entity,V> SideTableReference<K,V> thenSideTable(Class<K> keyClass, Class<V> valueClass, String... segments) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a reference to the stored reference at the given segments.
+	 * @see RootReference#buildReferences(Class)
+	 */
 	<TT> Reference<Reference<TT>> thenReference(Class<TT> targetClass, String... segments) throws InvalidTypeException;
+	/**
+	 * Dynamically creates a reference to the tagged union at the given segments.
+	 * @see RootReference#buildReferences(Class)
+	 */
 	<TT extends TaggedUnionCase> Reference<TaggedUnion<TT>> thenTaggedUnion(Class<TT> taggedUnionCaseClass, String... segments) throws InvalidTypeException;
 
 	default <TT> Reference<TT> truncatedTo(Class<TT> targetClass, int remainingSegments) throws InvalidTypeException {

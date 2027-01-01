@@ -1,6 +1,5 @@
 package works.bosk;
 
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.NonNull;
 
@@ -53,11 +52,11 @@ public final class Identifier {
 			return false;
 		}
 		Identifier that = (Identifier) o;
-		return Objects.equals(value, that.value);
+		return value.equals(that.value);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hashCode(value);
+		return value.hashCode();
 	}
 }
