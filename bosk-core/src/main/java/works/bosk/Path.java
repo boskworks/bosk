@@ -330,6 +330,17 @@ public abstract class Path implements Iterable<String> {
 	public abstract Path boundBy(BindingEnvironment bindings);
 
 	/**
+	 * Equivalent to {@code boundBy(parametersFrom(asList(ids)))}.
+	 *
+	 * @return a path like this one, but with the first N parameters bound to the given values,
+	 * where N is the number of ids
+	 * @throws IllegalArgumentException if this path has fewer parameters than <code>ids.length</code>
+	 */
+	public final Path boundTo(Identifier... ids) {
+		return boundBy(parametersFrom(asList(ids)));
+	}
+
+	/**
 	 * @return a BindingEnvironment sideTable the parameters in this path, in order, to the given <code>ids</code>.
 	 * If this path has excess parameters, they have no effect on the result.
 	 * @throws IllegalArgumentException if this path has fewer parameters than <code>ids.size()</code>
