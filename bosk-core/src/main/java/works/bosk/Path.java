@@ -337,8 +337,30 @@ public abstract class Path implements Iterable<String> {
 	 * @throws IllegalArgumentException if this path has fewer parameters than <code>ids.length</code>
 	 */
 	public final Path boundTo(Identifier... ids) {
-		return boundBy(parametersFrom(asList(ids)));
+		if (ids.length == 0) {
+			return this;
+		}
+		// boundToImpl reads and advances this shared cursor to bind the next identifier in path
+		// order, avoiding a result holder allocation at every recursion level.
+		int[] nextIdIndex = {0};
+		Path result = boundToImpl(ids, nextIdIndex);
+		if (nextIdIndex[0] < ids.length) {
+			throw new IllegalArgumentException("Path has fewer than " + ids.length + " parameters: " + this);
+		}
+		return result;
 	}
+
+	/**
+	 * Binds the first parameter segments of this path to {@code ids}, in path order.
+	 *
+	 * @param ids the identifiers to bind
+	 * @param nextIdIndex a one-element array containing the index of the next identifier to
+	 * bind. The recursive calls share this array: a parameter segment reads the current index
+	 * to choose its identifier, then advances it for later parameters as the traversal unwinds
+	 * from the prefix. This avoids constructing a BindingEnvironment, allocating a
+	 * path-and-index holder at every recursion level, or storing parameter counts on every Path.
+	 */
+	protected abstract Path boundToImpl(Identifier[] ids, int[] nextIdIndex);
 
 	/**
 	 * @return a BindingEnvironment sideTable the parameters in this path, in order, to the given <code>ids</code>.
@@ -523,6 +545,25 @@ public abstract class Path implements Iterable<String> {
 		}
 
 		@Override
+		protected Path boundToImpl(Identifier[] ids, int[] nextIdIndex) {
+			Path newPrefix = prefix.boundToImpl(ids, nextIdIndex);
+			String newSegment = segment;
+			if (isParameterSegment(segment) && nextIdIndex[0] < ids.length) {
+				// Read and advance the shared cursor: each parameter consumes the next identifier
+				// in path order as recursion unwinds from the prefix.
+				int idIndex = nextIdIndex[0]++;
+				Identifier id = ids[idIndex];
+				assert id != null;
+				newSegment = id.toString();
+			}
+			if (newPrefix == prefix && newSegment.equals(segment)) {
+				return this;
+			} else {
+				return newPrefix.then(newSegment);
+			}
+		}
+
+		@Override
 		protected void addSegmentsTo(Stream.Builder<String> builder) {
 			prefix.addSegmentsTo(builder);
 			builder.add(segment);
@@ -606,6 +647,11 @@ public abstract class Path implements Iterable<String> {
 
 		@Override
 		public Path boundBy(BindingEnvironment bindings) {
+			return this;
+		}
+
+		@Override
+		protected Path boundToImpl(Identifier[] ids, int[] nextIdIndex) {
 			return this;
 		}
 
