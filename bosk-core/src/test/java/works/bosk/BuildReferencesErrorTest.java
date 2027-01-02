@@ -50,6 +50,12 @@ public class BuildReferencesErrorTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void identifierArrayNotLast_throws() {
+		assertThrows(InvalidTypeException.class, ()->
+			bosk.buildReferences(Invalid_IdentifierArrayNotLast.class));
+	}
+
+	@Test
 	@SuppressWarnings("rawtypes")
 	void genericRefsInterface_throws() {
 		// A generic reference interface can't resolve its Reference types against the
@@ -79,6 +85,12 @@ public class BuildReferencesErrorTest extends AbstractBoskTest {
 	public interface Invalid_WeirdParameter {
 		@ReferencePath("/entities/-entity-")
 		Reference<TestEntity> anyEntity(Object parameter);
+	}
+
+	@SuppressWarnings("unused")
+	public interface Invalid_IdentifierArrayNotLast {
+		@ReferencePath("/entities/-entity-/children/-child-")
+		Reference<TestChild> child(Identifier[] entityIds, Identifier child);
 	}
 
 	@SuppressWarnings("unused")

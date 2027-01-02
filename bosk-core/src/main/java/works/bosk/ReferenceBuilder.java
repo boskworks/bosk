@@ -65,9 +65,14 @@ final class ReferenceBuilder {
 				// Add some troubleshooting info for the user
 				throw new InvalidTypeException("Reference type mismatch on " + methodName(method) + ": " + e.getMessage(), e);
 			}
-			for (Parameter p: method.getParameters()) {
-				if (!isIdentifierParameter(p)
-					&& !Identifier[].class.isAssignableFrom(p.getType())
+			Parameter[] parameters = method.getParameters();
+			for (int parameterIndex = 0; parameterIndex < parameters.length; parameterIndex++) {
+				Parameter p = parameters[parameterIndex];
+				if (isIdentifierArrayParameter(p)) {
+					if (parameterIndex < parameters.length - 1) {
+						throw new InvalidTypeException("Identifier array parameter must be last on " + methodName(method));
+					}
+				} else if (!isIdentifierParameter(p)
 					&& !BindingEnvironment.class.isAssignableFrom(p.getType())) {
 					throw new InvalidTypeException("Unexpected parameter type " + p.getType().getSimpleName() + " on " + methodName(method));
 				}
@@ -133,6 +138,10 @@ final class ReferenceBuilder {
 
 	private static boolean isIdentifierParameter(Parameter p) {
 		return Identifier.class.isAssignableFrom(p.getType());
+	}
+
+	private static boolean isIdentifierArrayParameter(Parameter p) {
+		return Identifier[].class.isAssignableFrom(p.getType());
 	}
 
 	static final Method REFERENCE_BOUND_TO_ARRAY;

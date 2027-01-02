@@ -295,9 +295,13 @@ Then instantiate your interface as follows:
 Refs refs = bosk.buildReferences(Refs.class);
 ```
 
-For parameterized paths, the method may also accept `Identifier` arguments
-for one or more of the parameters.
-It may also accept `Identifier[]` or `Identifier...` as its last argument.
+For parameterized paths, the method may accept `Identifier`,
+`Identifier[]`, or `BindingEnvironment` arguments.
+Arguments are applied in signature order.
+`Identifier` arguments bind by position,
+and `BindingEnvironment` arguments bind by name;
+these may be mixed in any order.
+An `Identifier[]` or `Identifier...` argument may only be last.
 
 ```java
 public interface Refs {
