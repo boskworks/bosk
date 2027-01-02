@@ -93,14 +93,21 @@ final class ReferenceBuilder {
 					cb.withMethodBody(method.getName(), GeneratedClass.mtd(method.getReturnType(), method.getParameterTypes()), PUBLIC.mask(), codeBuilder -> {
 						lineInfo(codeBuilder, origin);
 						currier.pushCurried(codeBuilder, method.getName(), binding.result(), Reference.class);
+						Parameter[] parameters = method.getParameters();
 						int parameterIndex = 0;
-						for (Parameter p: method.getParameters()) {
-							codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex++));
-							if (Identifier.class.isAssignableFrom(p.getType())) {
+						while (parameterIndex < parameters.length) {
+							Parameter p = parameters[parameterIndex];
+							if (isIdentifierParameter(p)) {
+								codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex));
+								parameterIndex++;
 								invoke(codeBuilder, REFERENCE_BOUND_TO_ID);
-							} else if (Identifier[].class.isAssignableFrom(p.getType())) {
+							} else if (isIdentifierArrayParameter(p)) {
+								codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex));
+								parameterIndex++;
 								invoke(codeBuilder, REFERENCE_BOUND_TO_ARRAY);
 							} else if (BindingEnvironment.class.isAssignableFrom(p.getType())) {
+								codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex));
+								parameterIndex++;
 								invoke(codeBuilder, REFERENCE_BOUND_BY);
 							} else {
 								// Should have been rejected in the validation loop above
