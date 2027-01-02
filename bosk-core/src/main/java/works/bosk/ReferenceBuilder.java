@@ -66,7 +66,7 @@ final class ReferenceBuilder {
 				throw new InvalidTypeException("Reference type mismatch on " + methodName(method) + ": " + e.getMessage(), e);
 			}
 			for (Parameter p: method.getParameters()) {
-				if (!Identifier.class.isAssignableFrom(p.getType())
+				if (!isIdentifierParameter(p)
 					&& !Identifier[].class.isAssignableFrom(p.getType())
 					&& !BindingEnvironment.class.isAssignableFrom(p.getType())) {
 					throw new InvalidTypeException("Unexpected parameter type " + p.getType().getSimpleName() + " on " + methodName(method));
@@ -129,6 +129,10 @@ final class ReferenceBuilder {
 	@NonNull
 	private static String methodName(Method method) {
 		return method.getDeclaringClass().getSimpleName() + "." + method.getName();
+	}
+
+	private static boolean isIdentifierParameter(Parameter p) {
+		return Identifier.class.isAssignableFrom(p.getType());
 	}
 
 	static final Method REFERENCE_BOUND_TO_ARRAY;
