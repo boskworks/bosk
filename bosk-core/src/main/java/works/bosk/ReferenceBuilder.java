@@ -98,10 +98,32 @@ final class ReferenceBuilder {
 						while (parameterIndex < parameters.length) {
 							Parameter p = parameters[parameterIndex];
 							if (isIdentifierParameter(p)) {
-								codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex));
-								parameterIndex++;
-								invoke(codeBuilder, REFERENCE_BOUND_TO_ID);
+								// Bind adjacent Identifier parameters in one call
+								// so binding copies each path node once.
+								int runStart = parameterIndex;
+								while (parameterIndex < parameters.length
+									&& isIdentifierParameter(parameters[parameterIndex])) {
+									parameterIndex++;
+								}
+								int runLength = parameterIndex - runStart;
+								if (runLength == 1) {
+									// A single identifier uses the direct overload
+									// and avoids a one-element array.
+									codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(runStart));
+									invoke(codeBuilder, REFERENCE_BOUND_TO_ID);
+								} else {
+									codeBuilder.loadConstant(runLength);
+									codeBuilder.anewarray(GeneratedClass.cd(Identifier.class));
+									for (int i = 0; i < runLength; i++) {
+										codeBuilder.dup();
+										codeBuilder.loadConstant(i);
+										codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(runStart + i));
+										codeBuilder.aastore();
+									}
+									invoke(codeBuilder, REFERENCE_BOUND_TO_ARRAY);
+								}
 							} else if (isIdentifierArrayParameter(p)) {
+								assert parameterIndex == parameters.length - 1;
 								codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex));
 								parameterIndex++;
 								invoke(codeBuilder, REFERENCE_BOUND_TO_ARRAY);
@@ -164,6 +186,5 @@ final class ReferenceBuilder {
 			throw new AssertionError(e);
 		}
 	}
-
 
 }
