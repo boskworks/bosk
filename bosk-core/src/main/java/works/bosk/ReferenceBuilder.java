@@ -65,9 +65,14 @@ final class ReferenceBuilder {
 				// Add some troubleshooting info for the user
 				throw new InvalidTypeException("Reference type mismatch on " + methodName(method) + ": " + e.getMessage(), e);
 			}
-			for (Parameter p: method.getParameters()) {
-				if (!Identifier.class.isAssignableFrom(p.getType())
-					&& !Identifier[].class.isAssignableFrom(p.getType())
+			Parameter[] parameters = method.getParameters();
+			for (int parameterIndex = 0; parameterIndex < parameters.length; parameterIndex++) {
+				Parameter p = parameters[parameterIndex];
+				if (isIdentifierArrayParameter(p)) {
+					if (parameterIndex < parameters.length - 1) {
+						throw new InvalidTypeException("Identifier array parameter must be last on " + methodName(method));
+					}
+				} else if (!isIdentifierParameter(p)
 					&& !BindingEnvironment.class.isAssignableFrom(p.getType())) {
 					throw new InvalidTypeException("Unexpected parameter type " + p.getType().getSimpleName() + " on " + methodName(method));
 				}
@@ -88,14 +93,43 @@ final class ReferenceBuilder {
 					cb.withMethodBody(method.getName(), GeneratedClass.mtd(method.getReturnType(), method.getParameterTypes()), PUBLIC.mask(), codeBuilder -> {
 						lineInfo(codeBuilder, origin);
 						currier.pushCurried(codeBuilder, method.getName(), binding.result(), Reference.class);
+						Parameter[] parameters = method.getParameters();
 						int parameterIndex = 0;
-						for (Parameter p: method.getParameters()) {
-							codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex++));
-							if (Identifier.class.isAssignableFrom(p.getType())) {
-								invoke(codeBuilder, REFERENCE_BOUND_TO_ID);
-							} else if (Identifier[].class.isAssignableFrom(p.getType())) {
+						while (parameterIndex < parameters.length) {
+							Parameter p = parameters[parameterIndex];
+							if (isIdentifierParameter(p)) {
+								// Bind adjacent Identifier parameters in one call
+								// so binding copies each path node once.
+								int runStart = parameterIndex;
+								while (parameterIndex < parameters.length
+									&& isIdentifierParameter(parameters[parameterIndex])) {
+									parameterIndex++;
+								}
+								int runLength = parameterIndex - runStart;
+								if (runLength == 1) {
+									// A single identifier uses the direct overload
+									// and avoids a one-element array.
+									codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(runStart));
+									invoke(codeBuilder, REFERENCE_BOUND_TO_ID);
+								} else {
+									codeBuilder.loadConstant(runLength);
+									codeBuilder.anewarray(GeneratedClass.cd(Identifier.class));
+									for (int i = 0; i < runLength; i++) {
+										codeBuilder.dup();
+										codeBuilder.loadConstant(i);
+										codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(runStart + i));
+										codeBuilder.aastore();
+									}
+									invoke(codeBuilder, REFERENCE_BOUND_TO_ARRAY);
+								}
+							} else if (isIdentifierArrayParameter(p)) {
+								assert parameterIndex == parameters.length - 1;
+								codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex));
+								parameterIndex++;
 								invoke(codeBuilder, REFERENCE_BOUND_TO_ARRAY);
 							} else if (BindingEnvironment.class.isAssignableFrom(p.getType())) {
+								codeBuilder.loadLocal(REFERENCE, codeBuilder.parameterSlot(parameterIndex));
+								parameterIndex++;
 								invoke(codeBuilder, REFERENCE_BOUND_BY);
 							} else {
 								// Should have been rejected in the validation loop above
@@ -131,6 +165,14 @@ final class ReferenceBuilder {
 		return method.getDeclaringClass().getSimpleName() + "." + method.getName();
 	}
 
+	private static boolean isIdentifierParameter(Parameter p) {
+		return Identifier.class.isAssignableFrom(p.getType());
+	}
+
+	private static boolean isIdentifierArrayParameter(Parameter p) {
+		return Identifier[].class.isAssignableFrom(p.getType());
+	}
+
 	static final Method REFERENCE_BOUND_TO_ARRAY;
 	static final Method REFERENCE_BOUND_TO_ID;
 	static final Method REFERENCE_BOUND_BY;
@@ -138,16 +180,10 @@ final class ReferenceBuilder {
 	static {
 		try {
 			REFERENCE_BOUND_TO_ARRAY = Reference.class.getDeclaredMethod("boundTo", Identifier[].class);
-			REFERENCE_BOUND_TO_ID = Runtime.class.getDeclaredMethod("boundTo", Reference.class, Identifier.class);
+			REFERENCE_BOUND_TO_ID = Reference.class.getDeclaredMethod("boundTo", Identifier.class);
 			REFERENCE_BOUND_BY = Reference.class.getDeclaredMethod("boundBy", BindingEnvironment.class);
 		} catch (NoSuchMethodException e) {
 			throw new AssertionError(e);
-		}
-	}
-
-	public static final class Runtime {
-		public static Reference<?> boundTo(Reference<?> ref, Identifier id) {
-			return ref.boundTo(id);
 		}
 	}
 

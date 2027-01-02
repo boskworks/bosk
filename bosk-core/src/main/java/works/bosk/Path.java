@@ -346,6 +346,26 @@ public abstract class Path implements Iterable<String> {
 	public abstract Path boundBy(BindingEnvironment bindings);
 
 	/**
+	 * Equivalent to {@code boundBy(parametersFrom(asList(id)))}.
+	 *
+	 * @param id the value substituted for this path's first parameter
+	 * @return a path like this one, but with its first parameter bound to the given value
+	 * @throws IllegalArgumentException if this path has no parameters
+	 */
+	public final Path boundTo(Identifier id) {
+		return boundToFirst(id);
+	}
+
+	/**
+	 * Binds this path's first parameter to {@code id}.
+	 *
+	 * @param id the value substituted for this path's first parameter
+	 * @return a path like this one, but with its first parameter bound to {@code id}
+	 * @throws IllegalArgumentException if this path has no parameters
+	 */
+	protected abstract Path boundToFirst(Identifier id);
+
+	/**
 	 * Equivalent to {@code boundBy(parametersFrom(asList(ids)))}.
 	 *
 	 * @return a path like this one, but with the first N parameters bound to the given values,
@@ -604,6 +624,11 @@ public abstract class Path implements Iterable<String> {
 		}
 
 		@Override
+		protected Path boundToFirst(Identifier id) {
+			throw new IllegalArgumentException("Path has no parameters: " + this);
+		}
+
+		@Override
 		protected Path boundToImpl(Identifier[] ids, int[] nextIdIndex) {
 			return this;
 		}
@@ -648,6 +673,17 @@ public abstract class Path implements Iterable<String> {
 				}
 			}
 			return rebuildIfChanged(newPrefix, newSegment);
+		}
+
+		@Override
+		protected Path boundToFirst(Identifier id) {
+			if (prefix().isDefinite()) {
+				assert isParameterSegment(segment());
+				assert id != null;
+				return prefix().then(id.toString());
+			} else {
+				return rebuildIfChanged(prefix().boundToFirst(id), segment());
+			}
 		}
 
 		@Override
@@ -717,6 +753,11 @@ public abstract class Path implements Iterable<String> {
 		@Override
 		public Path boundBy(BindingEnvironment bindings) {
 			return this;
+		}
+
+		@Override
+		protected Path boundToFirst(Identifier id) {
+			throw new IllegalArgumentException("Path has no parameters: " + this);
 		}
 
 		@Override

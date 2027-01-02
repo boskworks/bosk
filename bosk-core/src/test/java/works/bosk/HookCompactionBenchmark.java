@@ -100,16 +100,9 @@ public class HookCompactionBenchmark {
 		}
 	}
 
+	// JMH requires @State on the concrete class; the shared cursor supplies the behavior.
 	@State(Scope.Thread)
-	public static class Cursor {
-		private int next;
-
-		int nextIndex(int size) {
-			int result = next;
-			next = (next + 1 == size) ? 0 : next + 1;
-			return result;
-		}
-	}
+	public static class Cursor extends BenchmarkCursor {}
 
 	@Benchmark
 	@BenchmarkMode(AverageTime)
@@ -125,4 +118,5 @@ public class HookCompactionBenchmark {
 		Reference<Entry> ref = state.anyEntry.boundTo(state.ids[i]);
 		state.bosk.driver().submitReplacement(ref, state.replacement(i));
 	}
+
 }

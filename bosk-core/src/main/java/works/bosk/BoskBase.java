@@ -564,11 +564,13 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		 * and must return a subtype of {@link Reference}.
 		 * <p>
 		 * The path string in {@link works.bosk.annotations.ReferencePath} may contain parameter placeholders (e.g. <code>-id-</code>).
-		 * Any parameters in the method signature are used to bind those placeholders
-		 * in the order they appear.
-		 * There can be one or more {@link Identifier} values to bind individual parameters,
-		 * optionally followed by a {@link BindingEnvironment}, {@link Identifier} array,
-		 * or {@link Identifier} varargs, to bind any remaining parameters.
+		 * Any parameters in the method signature bind those placeholders,
+		 * applied in the order they appear.
+		 * {@link Identifier} parameters bind by position,
+		 * and a {@link BindingEnvironment} binds by name;
+		 * these may be mixed in any order.
+		 * An {@link Identifier} array or {@link Identifier} varargs parameter
+		 * may only be the last parameter.
 		 * The path may contain more placeholders than can be bound by the method parameters,
 		 * in which case the returned {@link Reference} will still have unbound parameters.
 		 * <p>
@@ -639,6 +641,11 @@ abstract sealed class BoskBase<R extends StateTreeNode> permits Bosk {
 		@Override
 		public final Reference<T> boundBy(BindingEnvironment bindings) {
 			return newReference(path.boundBy(bindings), pathInfo);
+		}
+
+		@Override
+		public final Reference<T> boundTo(Identifier id) {
+			return newReference(path.boundTo(id), pathInfo);
 		}
 
 		@Override

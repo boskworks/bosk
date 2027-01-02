@@ -21,6 +21,7 @@ public sealed interface CatalogReference<E extends Entity>
 
 	@Override CatalogReference<E> boundBy(BindingEnvironment bindings);
 	@Override default CatalogReference<E> boundBy(Path definitePath) { return this.boundBy(parametersFrom(definitePath)); }
+	@Override CatalogReference<E> boundTo(Identifier id);
 	@Override CatalogReference<E> boundTo(Identifier... ids);
 
 	/**

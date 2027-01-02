@@ -114,6 +114,15 @@ public sealed interface Reference<T> permits
 	Reference<T> boundBy(BindingEnvironment bindings);
 
 	/**
+	 * Equivalent to {@code boundTo(new Identifier[]{id})}, but without allocating an array.
+	 *
+	 * @param id the value substituted for this reference's first parameter
+	 * @return a reference like this one, but with its first parameter bound to the given value
+	 * @throws IllegalArgumentException if this reference has no parameters
+	 */
+	Reference<T> boundTo(Identifier id);
+
+	/**
 	 * @return a reference like this one, but with the first N parameters bound to
 	 * the given values, where N is the number of <code>ids</code>
 	 * @throws IllegalArgumentException if this reference has fewer parameters than

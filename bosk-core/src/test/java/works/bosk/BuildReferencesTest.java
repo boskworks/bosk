@@ -74,6 +74,19 @@ public class BuildReferencesTest extends AbstractBoskTest {
 	}
 
 	@Test
+	void mixIdAndIdentifierArray() {
+		assertEquals(teb.childrenRef(parentID).then(childID), refs.child(parentID, new Identifier[]{childID}));
+	}
+
+	@Test
+	void mixBindingEnvironmentAndId() {
+		var env = BindingEnvironment.Builder.empty()
+			.bind("entity", parentID)
+			.build();
+		assertEquals(teb.childrenRef(parentID).then(childID), refs.child(env, childID));
+	}
+
+	@Test
 	void catalogReference() {
 		assertEquals(teb.childrenRef(parentID), refs.children(parentID));
 	}
@@ -106,6 +119,12 @@ public class BuildReferencesTest extends AbstractBoskTest {
 
 		@ReferencePath("/entities/-entity-/children/-child-")
 		Reference<TestChild> child(Identifier entity, BindingEnvironment env);
+
+		@ReferencePath("/entities/-entity-/children/-child-")
+		Reference<TestChild> child(Identifier entity, Identifier[] childIds);
+
+		@ReferencePath("/entities/-entity-/children/-child-")
+		Reference<TestChild> child(BindingEnvironment env, Identifier child);
 
 		@ReferencePath("/entities/-entity-/children")
 		CatalogReference<TestChild> children(Identifier entity);

@@ -24,6 +24,7 @@ public sealed interface SideTableReference<K extends Entity, V>
 	SideTableReference<K, V> boundBy(BindingEnvironment bindings);
 
 	@Override default SideTableReference<K,V> boundBy(Path definitePath) { return this.boundBy(parametersFrom(definitePath)); }
+	@Override SideTableReference<K,V> boundTo(Identifier id);
 	@Override SideTableReference<K,V> boundTo(Identifier... ids);
 
 	Class<K> keyClass();

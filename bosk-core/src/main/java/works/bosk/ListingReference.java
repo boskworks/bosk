@@ -18,6 +18,7 @@ public sealed interface ListingReference<E extends Entity>
 
 	@Override ListingReference<E> boundBy(BindingEnvironment bindings);
 	@Override default ListingReference<E> boundBy(Path definitePath) { return this.boundBy(parametersFrom(definitePath)); }
+	@Override ListingReference<E> boundTo(Identifier id);
 	@Override ListingReference<E> boundTo(Identifier... ids);
 
 }

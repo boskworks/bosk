@@ -330,6 +330,12 @@ class ReferenceTest extends AbstractBoskTest {
 		Reference<TestChild> anyChild = bosk.rootReference()
 			.then(TestChild.class, new BoundToOnlyPath(Path.fromParameterized("/entities/-entity-/children/-child-")));
 		assertEquals(refs.anyChild(parentID), anyChild.boundTo(parentID));
+		assertEquals(refs.anyChild(parentID), anyChild.boundTo(new Identifier[]{parentID}));
+	}
+
+	@Test
+	void referenceBinding_parameterlessReference_throws() {
+		assertThrows(IllegalArgumentException.class, () -> bosk.rootReference().boundTo(Identifier.from("parent")));
 	}
 
 	@Test
@@ -344,6 +350,9 @@ class ReferenceTest extends AbstractBoskTest {
 		assertEquals(refs.children(parentID), children.boundTo(parentID));
 		assertEquals(refs.oddChildren(parentID), listing.boundTo(parentID));
 		assertEquals(refs.stringSideTable(parentID), sideTable.boundTo(parentID));
+		assertEquals(refs.children(parentID), children.boundTo(new Identifier[]{parentID}));
+		assertEquals(refs.oddChildren(parentID), listing.boundTo(new Identifier[]{parentID}));
+		assertEquals(refs.stringSideTable(parentID), sideTable.boundTo(new Identifier[]{parentID}));
 	}
 
 	@Test
@@ -382,7 +391,7 @@ class ReferenceTest extends AbstractBoskTest {
 
 	/**
 	 * Delegates to another path, but fails if bound through {@link #boundBy}
-	 * rather than {@link #boundTo}.
+	 * rather than {@link #boundTo(Identifier)} or {@link #boundTo(Identifier...)}.
 	 * This lets tests prove which binding path the code under test used.
 	 */
 	private static final class BoundToOnlyPath extends Path {
@@ -397,6 +406,11 @@ class ReferenceTest extends AbstractBoskTest {
 		@Override
 		public Path boundBy(BindingEnvironment bindings) {
 			throw new AssertionError("Expected binding through Path.boundTo");
+		}
+
+		@Override
+		protected Path boundToFirst(Identifier id) {
+			return delegate.boundTo(id);
 		}
 
 		@Override
