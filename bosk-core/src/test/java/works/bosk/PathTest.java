@@ -581,15 +581,29 @@ class PathTest {
 		assertBoundToMatchesCanonical(template, x);
 		assertBoundToMatchesCanonical(template, x, y);
 		assertEquals(Path.of("a", "x", "b", "-q-", "c"), template.boundTo(x));
+		// assertBoundToMatchesCanonical uses the varargs overload; this checks the single-identifier overload.
+		assertEquals(template.boundBy(template.parametersFrom(asList(x))), template.boundTo(x));
 		assertEquals(Path.of("a", "x", "b", "y", "c"), template.boundTo(x, y));
+	}
+
+	@Test
+	void boundTo_singleId_leavesLaterParametersUnbound() {
+		Path template = Path.of("-p-", "a", "-q-", "b", "-r-", "c");
+		Path bound = template.boundTo(Identifier.from("x"));
+		assertEquals(Path.of("x", "a", "-q-", "b", "-r-", "c"), bound);
+		assertEquals(2, bound.numParameters());
 	}
 
 	@Test
 	void boundTo_preservesUnchangedPrefix() {
 		Path template = Path.of("a", "b", "-p-", "c");
-		Path bound = template.boundTo(Identifier.from("x"));
+		Identifier x = Identifier.from("x");
+		Path bound = template.boundTo(x);
 		assertEquals(Path.of("a", "b", "x", "c"), bound);
 		assertSame(template.truncatedTo(2), bound.truncatedTo(2));
+		Path varargsBound = template.boundTo(new Identifier[]{x});
+		assertEquals(Path.of("a", "b", "x", "c"), varargsBound);
+		assertSame(template.truncatedTo(2), varargsBound.truncatedTo(2));
 	}
 
 	@Test
@@ -601,15 +615,19 @@ class PathTest {
 	}
 
 	@Test
-	void boundTo_definitePathWithId_throws() {
+	void boundTo_definitePath_throws() {
+		Identifier x = Identifier.from("x");
+		assertThrows(IllegalArgumentException.class, () -> Path.empty().boundTo(x));
 		Path path = Path.of("a", "b");
-		assertThrows(IllegalArgumentException.class, () -> path.boundTo(Identifier.from("x")));
+		assertThrows(IllegalArgumentException.class, () -> path.boundTo(x));
+		assertThrows(IllegalArgumentException.class, () -> path.boundTo(new Identifier[]{x}));
 	}
 
 	@Test
 	void boundTo_nullId_throwsAssertionError() {
 		Path path = Path.of("a", "-p-");
 		assertThrows(AssertionError.class, () -> path.boundTo((Identifier) null));
+		assertThrows(AssertionError.class, () -> path.boundTo(new Identifier[]{null}));
 	}
 
 	@Test

@@ -158,17 +158,12 @@ final class ReferenceBuilder {
 	static {
 		try {
 			REFERENCE_BOUND_TO_ARRAY = Reference.class.getDeclaredMethod("boundTo", Identifier[].class);
-			REFERENCE_BOUND_TO_ID = Runtime.class.getDeclaredMethod("boundTo", Reference.class, Identifier.class);
+			REFERENCE_BOUND_TO_ID = Reference.class.getDeclaredMethod("boundTo", Identifier.class);
 			REFERENCE_BOUND_BY = Reference.class.getDeclaredMethod("boundBy", BindingEnvironment.class);
 		} catch (NoSuchMethodException e) {
 			throw new AssertionError(e);
 		}
 	}
 
-	public static final class Runtime {
-		public static Reference<?> boundTo(Reference<?> ref, Identifier id) {
-			return ref.boundTo(id);
-		}
-	}
 
 }

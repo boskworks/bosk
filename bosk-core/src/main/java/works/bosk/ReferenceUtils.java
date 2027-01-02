@@ -33,6 +33,7 @@ public final class ReferenceUtils {
 	private interface CovariantOverrides<T> {
 		Reference<T> boundBy(BindingEnvironment bindings);
 		Reference<T> boundBy(Path definitePath);
+		Reference<T> boundTo(Identifier id);
 		Reference<T> boundTo(Identifier... ids);
 	}
 
@@ -43,6 +44,11 @@ public final class ReferenceUtils {
 		@Override
 		public CatalogReference<E> boundBy(BindingEnvironment bindings) {
 			return new CatalogRef<>(ref.boundBy(bindings), entryClass());
+		}
+
+		@Override
+		public CatalogReference<E> boundTo(Identifier id) {
+			return new CatalogRef<>(ref.boundTo(id), entryClass());
 		}
 
 		@Override
@@ -78,6 +84,11 @@ public final class ReferenceUtils {
 		@Override
 		public ListingReference<E> boundBy(BindingEnvironment bindings) {
 			return new ListingRef<>(ref.boundBy(bindings));
+		}
+
+		@Override
+		public ListingReference<E> boundTo(Identifier id) {
+			return new ListingRef<>(ref.boundTo(id));
 		}
 
 		@Override
@@ -126,6 +137,11 @@ public final class ReferenceUtils {
 		@Override
 		public SideTableReference<K, V> boundBy(BindingEnvironment bindings) {
 			return new SideTableRef<>(ref.boundBy(bindings), keyClass(), valueClass());
+		}
+
+		@Override
+		public SideTableReference<K, V> boundTo(Identifier id) {
+			return new SideTableRef<>(ref.boundTo(id), keyClass(), valueClass());
 		}
 
 		@Override
